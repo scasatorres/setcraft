@@ -226,6 +226,8 @@ test('7: the button works again once the server says the wait is over', async ({
   )
   await page.goto('/')
   await button(page, 'Entrar con Spotify').click()
+  // The notice, not the disabled button: that one is also disabled while waiting.
+  await expect(page.getByRole('alert')).toContainText('Demasiados intentos')
   await expect(button(page, 'Entrar con Spotify')).toHaveAttribute('aria-disabled', 'true')
 
   await page.clock.fastForward(31_000)
