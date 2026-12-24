@@ -1,28 +1,52 @@
 <script setup lang="ts">
+import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { locales, storeLocale, type Locale } from './locale'
+import { useRoute } from 'vue-router'
+import { locales } from './locale'
+import { useLanguage } from './useLanguage'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const { locale, choose } = useLanguage()
+const route = useRoute()
 
-function choose(next: Locale) {
-  locale.value = next
-  document.documentElement.lang = next
-  storeLocale(next)
-}
+// The sets list uses the whole width; the rest are narrow forms.
+const width = computed(() => (route.path === '/' ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
+// One tab title per screen, in the chosen language.
+watchEffect(() => {
+  const key = route.meta.title
+  document.title = typeof key === 'string' ? `${t(key)} | setcraft` : 'setcraft'
+})
+const links = [
+  { to: '/', name: 'sessions' },
+  { to: '/cuenta', name: 'account' },
+]
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-dvh max-w-md flex-col gap-8 px-4 py-6">
-    <header class="flex items-center justify-between">
-      <span class="text-xl font-bold tracking-tight text-neon">setcraft</span>
-      <div role="group" :aria-label="t('language.label')" class="flex gap-1">
+  <!-- Nothing until the first route is resolved, so the header does not change under the eyes. -->
+  <div v-if="route.matched.length" class="mx-auto flex min-h-dvh flex-col gap-6 px-4 pb-12" :class="width">
+    <header class="flex flex-wrap items-center justify-between gap-x-4 border-b border-edge py-3">
+      <RouterLink to="/" class="inline-flex min-h-11 items-center text-xl font-bold tracking-tight text-neon">
+        setcraft
+      </RouterLink>
+      <nav v-if="route.meta.signedIn" :aria-label="t('nav.label')" class="flex gap-1">
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          :to="link.to"
+          class="inline-flex min-h-11 items-center border-b-3 border-transparent px-2.5 text-muted aria-[current=page]:border-neon aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+        >
+          {{ t(`nav.${link.name}`) }}
+        </RouterLink>
+      </nav>
+      <div v-else role="group" :aria-label="t('language.label')" class="flex gap-1">
         <button
           v-for="option in locales"
           :key="option"
           type="button"
           :lang="option"
           :aria-pressed="locale === option"
-          class="min-h-11 rounded-lg border border-edge px-3 text-sm text-muted aria-pressed:border-neon aria-pressed:text-ink"
+          class="btn px-3 text-sm aria-pressed:border-neon aria-pressed:bg-neon/10 aria-pressed:text-neon"
           @click="choose(option)"
         >
           {{ t(`language.${option}`) }}

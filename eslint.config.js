@@ -6,7 +6,7 @@ import ts from 'typescript-eslint'
 import moduleBoundaries from './eslint-rules/module-boundaries.js'
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '.vercel/', 'playwright-report/', 'test-results/']),
+  globalIgnores(['**/dist/', '.vercel/', 'playwright-report/', 'test-results/', 'docs/design/']),
   js.configs.recommended,
   ts.configs.recommended,
   vue.configs['flat/recommended'],

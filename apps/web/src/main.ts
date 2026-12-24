@@ -1,14 +1,9 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
-import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import { createAppI18n } from './i18n'
-import StatusView from './views/StatusView.vue'
+import { createAppRouter } from './router'
 import './style.css'
 
-const router = createRouter({
-  history: createWebHistory(),
-  routes: [{ path: '/:path(.*)*', component: StatusView }],
-})
-
-createApp(App).use(createPinia()).use(router).use(createAppI18n()).mount('#app')
+// Pinia first: the router guard reads the session store.
+createApp(App).use(createPinia()).use(createAppRouter()).use(createAppI18n()).mount('#app')

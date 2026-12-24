@@ -1,20 +1,43 @@
 import { defineConfig, devices } from '@playwright/test'
+import { API_AHEAD, SPOTIFY, testDatabaseUrl, WEB, WEB_WITHOUT_SPOTIFY } from './e2e/env'
 
 // Runs against the production build: the bundled API function and the built web.
-// Own ports, so a running `pnpm dev` does not get in the way.
-const env = { PORT: '3100' }
+// Own ports and database, so a running `pnpm dev` does not get in the way.
+const DATABASE_URL = testDatabaseUrl()
+const spotify = {
+  SPOTIFY_CLIENT_ID: 'fake',
+  OWNER_SPOTIFY_ID: 'owner-id',
+  APP_SECRET: 'fictitious-secret-only-for-browser-tests',
+  PUBLIC_URL: WEB,
+  SPOTIFY_ACCOUNTS_URL: SPOTIFY,
+  SPOTIFY_API_URL: SPOTIFY,
+}
+const unset = Object.fromEntries(Object.keys(spotify).map((name) => [name, '']))
+const api = (port: string, settings: Record<string, string>) => ({
+  env: { PORT: port, DATABASE_URL, ...settings },
+  url: `http://127.0.0.1:${port}/api/health`,
+})
+const apiSpecs = /.*\.api\.spec\.ts/
 
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  use: { baseURL: 'http://127.0.0.1:4173', locale: 'es-ES', trace: 'retain-on-failure' },
+  // One owner, one IP and one database: the tests cannot run at the same time.
+  workers: 1,
+  use: { baseURL: WEB, locale: 'es-ES', trace: 'retain-on-failure', actionTimeout: 5_000 },
   projects: [
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'api', testMatch: apiSpecs },
+    { name: 'mobile', testIgnore: apiSpecs, use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', testIgnore: apiSpecs, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: [
-    { command: 'node scripts/serve-function.mjs', url: 'http://127.0.0.1:3100/api/health', env },
-    { command: 'pnpm --filter @setcraft/web preview', url: 'http://127.0.0.1:4173', env },
+    { command: 'node e2e/fake-spotify.mjs', url: `${SPOTIFY}/_mode` },
+    // The first API prepares the database before it listens.
+    { command: 'node e2e/prepare-db.mjs && node scripts/serve-function.mjs', ...api('3100', spotify) },
+    { command: 'node scripts/serve-function.mjs', ...api('3101', unset) },
+    { command: 'node --import ./e2e/clock-ahead.mjs scripts/serve-function.mjs', ...api(new URL(API_AHEAD).port, spotify) },
+    { command: 'pnpm --filter @setcraft/web preview', url: WEB, env: { PORT: '3100' } },
+    { command: 'pnpm --filter @setcraft/web preview --port 4174 --bypass-lock', url: WEB_WITHOUT_SPOTIFY, env: { PORT: '3101' } },
   ],
 })

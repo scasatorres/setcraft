@@ -251,14 +251,16 @@ save_answer() {
 load_settings() {
   local key value
   for key in TF_VAR_project_name TF_VAR_neon_org_id TF_VAR_vercel_team TF_VAR_production_domain \
-    TF_VAR_database_url_version TF_VAR_github_repository TF_VAR_neon_region TF_VAR_vercel_region; do
+    TF_VAR_database_url_version TF_VAR_app_secret_version TF_VAR_github_repository TF_VAR_neon_region \
+    TF_VAR_vercel_region; do
     if [[ -z "${!key:-}" ]]; then
       value=$(_existing "$key" || true)
       [[ -z "$value" ]] || export "$key=$value"
     fi
   done
   # These are never asked for: keep the ones given in the environment.
-  for key in TF_VAR_database_url_version TF_VAR_github_repository TF_VAR_neon_region TF_VAR_vercel_region; do
+  for key in TF_VAR_database_url_version TF_VAR_app_secret_version TF_VAR_github_repository \
+    TF_VAR_neon_region TF_VAR_vercel_region; do
     [[ -z "${!key:-}" ]] || write_env "$key" "${!key}"
   done
 }
@@ -487,6 +489,8 @@ done
 load_settings
 value=$(ENV_FILE="$repo_env" _existing SPOTIFY_CLIENT_ID || true)
 [[ -z "$value" ]] || export TF_VAR_spotify_client_id="$value"
+value=$(ENV_FILE="$repo_env" _existing OWNER_SPOTIFY_ID || true)
+[[ -z "$value" ]] || export TF_VAR_owner_spotify_id="$value"
 
 banner "setcraft: puesta en producción"
 
@@ -544,13 +548,12 @@ deploy_production || fail "No se ha publicado el despliegue."
 local expected
 expected=$(tf output -raw production_domain) || fail "Ha fallado «terraform output»."
 find_domain "$expected" || fail "No he podido consultar los dominios del proyecto en Vercel."
-if [[ "$DOMAIN" != "$expected" ]]; then
-  warn "La dirección de producción es $DOMAIN, no $expected."
-  write_env TF_VAR_production_domain "$DOMAIN"
-  export TF_VAR_production_domain
-fi
+[[ "$DOMAIN" == "$expected" ]] || warn "La dirección de producción es $DOMAIN, no $expected."
+# PUBLIC_URL comes from it: saved even when it is the expected one.
+write_env TF_VAR_production_domain "$DOMAIN"
+export TF_VAR_production_domain
 check_site "$DOMAIN" || fail "La web publicada no responde como debe."
-open_url "https://$DOMAIN/"
+open_url "https://$DOMAIN/estado"
 step "La página de estado debe mostrar la API y la base de datos operativas."
 step "En el resumen del despliegue en Vercel, comprueba que la región de la función es fra1."
 warn "Terraform no gestiona todos los ajustes de Vercel."
@@ -568,15 +571,23 @@ ENV_FILE="$repo_env"
 ask SPOTIFY_CLIENT_ID "Client ID:"
 [[ "$SPOTIFY_CLIENT_ID" =~ ^[A-Za-z0-9]{32}$ ]] || { warn "Un Client ID tiene 32 letras y números."; exit 1; }
 write_env SPOTIFY_CLIENT_ID "$SPOTIFY_CLIENT_ID"
+step "Tu ID de usuario de Spotify: en tu perfil, copia el enlace; es lo que va tras «/user/» y antes de «?»."
+step "Solo esa cuenta podrá entrar. Añádela también a los usuarios de la app, en el panel."
+ask OWNER_SPOTIFY_ID "Tu ID de usuario de Spotify:"
+[[ "$OWNER_SPOTIFY_ID" =~ ^[^[:space:]/?:]+$ ]] || { warn "Escribe solo el ID, sin el enlace ni espacios."; exit 1; }
+write_env OWNER_SPOTIFY_ID "$OWNER_SPOTIFY_ID"
 ENV_FILE="$config_dir/setup.env"
-export TF_VAR_spotify_client_id="$SPOTIFY_CLIENT_ID"
-say "Lo llevo a Vercel con Terraform. La app aún no lo usa; llegará en el siguiente despliegue."
+export TF_VAR_spotify_client_id="$SPOTIFY_CLIENT_ID" TF_VAR_owner_spotify_id="$OWNER_SPOTIFY_ID"
+say "Lo llevo a Vercel con Terraform, junto con la dirección pública, y vuelvo a publicar."
 local applied=0 incomplete=0
 apply_infra || applied=$?
 case "$applied" in
-  0) ;;
+  0)
+    # Vercel only reads the variables when it deploys.
+    deploy_production || fail "No se ha publicado el despliegue."
+    check_site "$DOMAIN" || fail "La web publicada no responde como debe." ;;
   2) incomplete=1
-     SKIPPED+=("SPOTIFY_CLIENT_ID en Vercel: vuelve a ejecutar el asistente y aplica el plan") ;;
+     SKIPPED+=("SPOTIFY_CLIENT_ID en Vercel, con OWNER_SPOTIFY_ID y PUBLIC_URL: vuelve a ejecutar el asistente y aplica el plan") ;;
   *) fail "No se ha podido llevar SPOTIFY_CLIENT_ID a Vercel." ;;
 esac
 

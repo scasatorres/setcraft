@@ -43,13 +43,25 @@ variable "database_url_version" {
 }
 
 variable "spotify_client_id" {
-  description = "Client ID of the Spotify app (not a secret). The app does not use it yet."
+  description = "Client ID of the Spotify app (not a secret)."
   type        = string
   default     = ""
 }
 
+variable "owner_spotify_id" {
+  description = "Spotify user ID of the owner, the only account that can sign in."
+  type        = string
+  default     = ""
+}
+
+variable "app_secret_version" {
+  description = "Raise it to send a new APP_SECRET to Vercel. Everyone has to sign in again."
+  type        = number
+  default     = 1
+}
+
 variable "production_domain" {
-  description = "Set it only if Vercel gave the project an address other than <project_name>.vercel.app."
+  description = "Address of production, such as name.vercel.app. PUBLIC_URL is only set with it."
   type        = string
   default     = null
 }

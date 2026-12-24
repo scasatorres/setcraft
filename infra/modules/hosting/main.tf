@@ -33,9 +33,30 @@ variable "spotify_client_id" {
   type = string
 }
 
+variable "owner_spotify_id" {
+  type = string
+}
+
+variable "app_secret" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
+variable "app_secret_version" {
+  type = number
+}
+
+variable "public_url" {
+  type = string
+}
+
 resource "vercel_project" "this" {
   name         = var.name
   node_version = "24.x"
+
+  # The API reads VERCEL to know it can trust the client address of the proxy.
+  automatically_expose_system_environment_variables = true
 
   git_repository = {
     type              = "github"
@@ -78,6 +99,35 @@ resource "vercel_project_environment_variable" "spotify_client_id" {
   project_id = vercel_project.this.id
   key        = "SPOTIFY_CLIENT_ID"
   value      = var.spotify_client_id
+  target     = ["production"]
+  sensitive  = false
+}
+
+resource "vercel_project_environment_variable" "app_secret" {
+  project_id       = vercel_project.this.id
+  key              = "APP_SECRET"
+  value_wo         = var.app_secret
+  value_wo_version = var.app_secret_version
+  target           = ["production"]
+  sensitive        = true
+}
+
+resource "vercel_project_environment_variable" "owner_spotify_id" {
+  count = var.owner_spotify_id == "" ? 0 : 1
+
+  project_id = vercel_project.this.id
+  key        = "OWNER_SPOTIFY_ID"
+  value      = var.owner_spotify_id
+  target     = ["production"]
+  sensitive  = true
+}
+
+resource "vercel_project_environment_variable" "public_url" {
+  count = var.public_url == "" ? 0 : 1
+
+  project_id = vercel_project.this.id
+  key        = "PUBLIC_URL"
+  value      = var.public_url
   target     = ["production"]
   sensitive  = false
 }
