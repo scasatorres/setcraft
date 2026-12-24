@@ -46,7 +46,7 @@ La primera puesta en marcha se hace con el asistente, desde tu equipo:
 ./scripts/setup-wizard.sh
 ```
 
-Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel sin escribirlas en disco, aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify: pide el «Client ID» y tu ID de usuario, los lleva a Vercel junto con la dirección pública y vuelve a publicar. Se puede volver a ejecutar; en los ajustes opcionales, `-` borra el valor guardado.
+Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel una sola vez y las guarda en el llavero de macOS, nunca en un archivo (`./scripts/setup-wizard.sh --olvidar-claves` las borra; sin macOS se piden cada vez). Después aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify: pide el «Client ID» y tu ID de usuario, los lleva a Vercel junto con la dirección pública y vuelve a publicar. Se puede volver a ejecutar; en los ajustes opcionales, `-` borra el valor guardado.
 
 Antes de migrar exige que tu copia esté limpia y en el último commit de `main` en GitHub, para que las migraciones y el despliegue sean del mismo código.
 
