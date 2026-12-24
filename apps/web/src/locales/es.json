@@ -1,0 +1,10 @@
+{
+  "language": { "label": "Idioma", "es": "Español", "en": "English" },
+  "status": {
+    "title": "Estado del sistema",
+    "services": { "api": "API", "database": "Base de datos" },
+    "values": { "checking": "Comprobando…", "up": "Operativa", "down": "Caída", "unknown": "Sin datos" },
+    "error": "Algo no responde. Vuelve a intentarlo en unos segundos.",
+    "retry": "Comprobar de nuevo"
+  }
+}
