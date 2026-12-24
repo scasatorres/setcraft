@@ -501,7 +501,8 @@ describe('invitations', () => {
 
       expect((await login).headers.get('location')).toBe('/entrar?estado=caducada')
     } finally {
-      holder.release()
+      // Destroyed, not returned to the pool: a failure above would leave the lock held.
+      holder.release(true)
     }
     expect(await members()).toBe(0)
   })
