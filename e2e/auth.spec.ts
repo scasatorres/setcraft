@@ -35,6 +35,7 @@ test('1: the owner signs in with Spotify, reaches the sets and stays after reloa
   await button(page, 'Entrar con Spotify').click()
 
   await expect(title(page)).toHaveText('Mis sesiones')
+  await expect(page).toHaveTitle('Mis sesiones | setcraft')
   await page.reload()
   await expect(title(page)).toHaveText('Mis sesiones')
   await page.goto('/entrar')
@@ -48,11 +49,13 @@ test('2: another account is told it needs an invitation', async ({ page }) => {
   await button(page, 'Entrar con Spotify').click()
 
   await expect(page.getByText('Necesitas una invitación')).toBeVisible()
+  await expect(page).toHaveTitle('Entrar | setcraft')
   await expect(button(page, 'Entrar con otra cuenta')).toBeVisible()
   expect(await count('users')).toBe(0)
 
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.getByText('You need an invitation')).toBeVisible()
+  await expect(page).toHaveTitle('Sign in | setcraft')
 })
 
 test('3: a denied permission shows a message and can be retried', async ({ page }) => {

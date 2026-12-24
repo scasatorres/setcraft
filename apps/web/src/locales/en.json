@@ -25,6 +25,7 @@
     "account": "Account"
   },
   "access": {
+    "tab": "Sign in",
     "title": "Build your set in phases",
     "intro": "Choose style, BPM and length. Adjust the proposal and send it to a private Spotify playlist to mix at home with rekordbox.",
     "enter": "Sign in with Spotify",

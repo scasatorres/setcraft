@@ -39,6 +39,11 @@ const action = computed(() => {
   return 'access.enter'
 })
 
+// The mockup drops the privacy note where it has nothing to add.
+const withPrivacy = computed(
+  () => !['intentos', 'borrado', 'sin-alta'].includes(state.value ?? ''),
+)
+
 async function enter() {
   if (busy.value || state.value === 'intentos') return
   busy.value = true
@@ -79,7 +84,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       >
         {{ t(action) }}
       </button>
-      <p class="text-sm text-muted">{{ t('access.privacy') }}</p>
+      <p v-if="withPrivacy" class="text-sm text-muted">{{ t('access.privacy') }}</p>
     </div>
   </main>
 </template>

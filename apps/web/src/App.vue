@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { locales } from './locale'
@@ -10,7 +10,12 @@ const { locale, choose } = useLanguage()
 const route = useRoute()
 
 // The sets list uses the whole width; the rest are narrow forms.
-const width = computed(() => (route.path === '/' ? 'max-w-6xl lg:px-8' : 'max-w-[30rem]'))
+const width = computed(() => (route.path === '/' ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
+// One tab title per screen, in the chosen language.
+watchEffect(() => {
+  const key = route.meta.title
+  document.title = typeof key === 'string' ? `${t(key)} | setcraft` : 'setcraft'
+})
 const links = [
   { to: '/', name: 'sessions' },
   { to: '/cuenta', name: 'account' },
@@ -41,7 +46,7 @@ const links = [
           type="button"
           :lang="option"
           :aria-pressed="locale === option"
-          class="btn px-3 text-sm aria-pressed:border-neon aria-pressed:text-neon"
+          class="btn px-3 text-sm aria-pressed:border-neon aria-pressed:bg-neon/10 aria-pressed:text-neon"
           @click="choose(option)"
         >
           {{ t(`language.${option}`) }}

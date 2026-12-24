@@ -25,6 +25,7 @@
     "account": "Cuenta"
   },
   "access": {
+    "tab": "Entrar",
     "title": "Prepara tu sesión por fases",
     "intro": "Elige estilo, BPM y duración. Ajusta la propuesta y llévala a una lista privada de Spotify para mezclarla en casa con rekordbox.",
     "enter": "Entrar con Spotify",

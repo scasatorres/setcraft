@@ -9,10 +9,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', component: SessionsView, meta: { signedIn: true } },
-      { path: '/cuenta', component: AccountView, meta: { signedIn: true } },
-      { path: '/entrar', component: AccessView },
-      { path: '/estado', component: StatusView },
+      { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title' } },
+      { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title' } },
+      { path: '/entrar', component: AccessView, meta: { title: 'access.tab' } },
+      { path: '/estado', component: StatusView, meta: { title: 'status.title' } },
       { path: '/:path(.*)*', redirect: '/' },
     ],
   })
