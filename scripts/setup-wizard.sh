@@ -200,6 +200,9 @@ finish() {
 # Without `security` (not a Mac) they are asked for every time.
 KEYCHAIN_SERVICE=setcraft
 KEY_ACCOUNTS=(neon-api-key vercel-token)
+# Accounts whose key was typed in this run: the only ones worth saving. A key
+# from the environment may be a temporary one.
+TYPED_KEYS=""
 
 has_keychain() { command -v security >/dev/null; }
 
@@ -215,13 +218,14 @@ read_key() {
     say "Uso la clave guardada en el llavero."
   else
     ask_secret "$1" "$3"
+    TYPED_KEYS+=" $2 "
   fi
 }
 
 # save_key account value. Through stdin, out of the process list. No program is
 # trusted with it (-T ""), so macOS asks before anyone reads it.
 save_key() {
-  has_keychain || return 0
+  has_keychain && [[ "$TYPED_KEYS" == *" $1 "* ]] || return 0
   [[ "$2" =~ ^[A-Za-z0-9._~-]+$ ]] || { note "No guardo la clave: tiene caracteres inesperados."; return 0; }
   security delete-generic-password -s "$KEYCHAIN_SERVICE" -a "$1" >/dev/null 2>&1 || true
   printf 'add-generic-password -s %s -a %s -T "" -w "%s"\n' "$KEYCHAIN_SERVICE" "$1" "$2" \

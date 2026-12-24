@@ -77,7 +77,7 @@ esac`,
   security: `echo "security $*" >> "$FX/argv"
 case "$1" in
   find-*) [[ -n "\${SAVED:-}" ]] || exit 44; if [[ "$5" == neon-api-key ]]; then echo ${neonKey}; else echo ${vercelToken}; fi ;;
-  delete-*) exit 44 ;;
+  delete-*) exit "\${DELETE_STATUS:-44}" ;;
   -i) cat >> "$FX/keychain" ;;
 esac`,
   open: 'exit 0',
@@ -162,6 +162,27 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     expect(run.status).toBe(0)
     expect(run.output).not.toContain('Pega la clave de Neon')
     expect(run.output).not.toContain('Pega el token de Vercel')
+  })
+
+  it('prefers the environment to the keychain, and does not overwrite the saved keys with it', () => {
+    const run = wizard(sandbox(), {}, { SAVED: '1', NEON_API_KEY: 'temporary-neon-key' })
+
+    expect(run.output).toContain('Uso NEON_API_KEY del entorno.')
+    expect(run.log('argv')).not.toContain('find-generic-password -s setcraft -a neon-api-key')
+    expect(run.log('keychain')).toBe('')
+  })
+
+  it('says so when a saved key cannot be deleted', () => {
+    const box = sandbox()
+    for (const log of ['steps', 'argv']) writeFileSync(join(box.fx, log), '')
+    const result = spawnSync('bash', [join(box.repo, 'scripts/setup-wizard.sh'), '--olvidar-claves'], {
+      env: { PATH: `${box.fx}/bin:/usr/bin:/bin`, HOME: box.home, FX: box.fx, DELETE_STATUS: '51' },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stdout).not.toContain('Claves borradas')
   })
 
   it('saves no key when Terraform fails', () => {
