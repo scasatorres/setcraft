@@ -40,7 +40,7 @@
       },
       "sin-alta": {
         "title": "Spotify does not admit your account yet",
-        "text": "Ask the owner to add your account in the Spotify dashboard, then try again."
+        "text": "Ask the owner to add your account in the Spotify dashboard, then open your invitation link again."
       },
       "denegado": {
         "title": "You did not give permission in Spotify",
@@ -175,7 +175,7 @@
       "left": "Left"
     },
     "when": {
-      "pending": "Expires on {date}",
+      "pending": "Expires today | Expires in {n} day | Expires in {n} days",
       "used": "Joined on {date}",
       "expired": "Expired on {date}",
       "revoked": "Revoked on {date}",

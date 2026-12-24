@@ -12,5 +12,6 @@ const styles = {
   <div class="flex flex-col gap-2 rounded-lg border border-l-4 bg-deck px-4 py-3" :class="styles[props.kind].box" :role="styles[props.kind].role">
     <strong :class="styles[props.kind].title">{{ title }}</strong>
     <p>{{ text }}</p>
+    <slot />
   </div>
 </template>

@@ -31,29 +31,40 @@ const list = {
   ],
 }
 
-describe('a failed action on the invitations screen', () => {
-  // Only the network is replaced: reading the list works, every change fails.
-  beforeEach(() => {
-    localStorage.setItem('setcraft.locale', 'es')
-    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) =>
-      (init.method ?? 'GET') === 'GET' ? Response.json(list) : new Response(null, { status: 500 }),
-    )
-  })
-  afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => localStorage.setItem('setcraft.locale', 'es'))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  document.body.innerHTML = ''
+})
 
-  async function open() {
-    const view = mount(InvitationsView, {
-      attachTo: document.body,
-      global: { plugins: [createPinia(), createAppRouter(createMemoryHistory()), createAppI18n()] },
-    })
+// Only the network and the clock are replaced.
+function network(answer: (method: string) => Response | Promise<Response>) {
+  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => answer(init.method ?? 'GET'))
+}
+
+async function open() {
+  const view = mount(InvitationsView, {
+    attachTo: document.body,
+    global: { plugins: [createPinia(), createAppRouter(createMemoryHistory()), createAppI18n()] },
+  })
+  await flushPromises()
+  const button = (text: string) => view.findAll('button').find((b) => b.text() === text)!
+  const press = async (text: string) => {
+    await button(text).trigger('click')
     await flushPromises()
-    const press = async (text: string) => {
-      const button = view.findAll('button').find((b) => b.text() === text)!
-      await button.trigger('click')
-      await flushPromises()
-    }
-    return { view, press }
   }
+  const submit = async (label: string) => {
+    await view.find('input#invitation-label').setValue(label)
+    await view.find('form').trigger('submit')
+    await flushPromises()
+  }
+  return { view, button, press, submit }
+}
+
+describe('a failed action on the invitations screen', () => {
+  // Reading the list works, every change fails.
+  beforeEach(() => network((method) => (method === 'GET' ? Response.json(list) : new Response(null, { status: 500 }))))
 
   /** The notice has the focus, which also scrolls it into view. */
   function expectNoticeFocused() {
@@ -80,12 +91,109 @@ describe('a failed action on the invitations screen', () => {
   })
 
   it('takes the user to the notice after creating', async () => {
-    const { view } = await open()
-    await view.find('input#invitation-label').setValue('Lucía')
-    await view.find('form').trigger('submit')
-    await flushPromises()
+    const { view, submit } = await open()
+    await submit('Lucía')
 
     expectNoticeFocused()
     view.unmount()
+  })
+})
+
+describe('the invitations screen', () => {
+  const entry = list.invitations[0]!
+
+  it('offers to load again inside the error notice', async () => {
+    let answers = 0
+    network(() => (answers++ ? Response.json(list) : new Response(null, { status: 500 })))
+    const { view, press } = await open()
+    expect(view.find('[role="alert"] button').text()).toBe('Volver a cargar')
+
+    await press('Volver a cargar')
+
+    expect(view.text()).toContain('Noa')
+  })
+
+  it.each([
+    ['es', '2026-12-30T12:00:00', 'Caduca en 5 días'],
+    ['es', '2026-12-26T09:00:00', 'Caduca en 1 día'],
+    ['es', '2026-12-25T23:00:00', 'Caduca hoy'],
+    ['en', '2026-12-30T12:00:00', 'Expires in 5 days'],
+    ['en', '2026-12-26T09:00:00', 'Expires in 1 day'],
+    ['en', '2026-12-25T23:00:00', 'Expires today'],
+  ])('says in %s how long a link expiring on %s has left', async (locale, expiresAt, text) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T22:00:00') })
+    localStorage.setItem('setcraft.locale', locale)
+    network(() =>
+      Response.json({ ...list, invitations: [{ ...entry, expiresAt: new Date(expiresAt).toISOString() }] }),
+    )
+
+    const { view } = await open()
+
+    expect(view.find('li').text()).toContain(text)
+  })
+
+  it('puts the panel of Spotify and the removal of who left in one row', async () => {
+    network(() =>
+      Response.json({ ...list, invitations: [{ ...entry, status: 'left', usedAt: entry.createdAt }] }),
+    )
+
+    const { view } = await open()
+
+    const row = view.find('li a').element.parentElement!
+    expect([...row.children].map((child) => child.textContent!.trim())).toEqual([
+      'Abrir el panel de Spotify',
+      'Quitar de la lista',
+    ])
+  })
+
+  it('does not let the revocation be cancelled while it is being done', async () => {
+    let answer: (response: Response) => void = () => {}
+    network((method) =>
+      method === 'GET' ? Response.json(list) : new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    const { view, button, press } = await open()
+    await press('Anular')
+    await press('Anular invitación')
+    expect(button('Cancelar').attributes('aria-disabled')).toBe('true')
+
+    await press('Cancelar')
+
+    expect(view.find('dialog').element.open).toBe(true)
+    answer(new Response(null, { status: 204 }))
+    await flushPromises()
+    expect(view.find('dialog').element.open).toBe(false)
+  })
+
+  it('takes the user to the full notice when the seats ran out meanwhile', async () => {
+    let taken = 1
+    network((method) => {
+      if (method === 'GET') return Response.json({ ...list, seats: { people: 0, pending: taken, max: 5 } })
+      taken = 5
+      return new Response(null, { status: 409 })
+    })
+    const { view, submit } = await open()
+
+    await submit('Lucía')
+
+    expect(view.find('form').exists()).toBe(false)
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement?.textContent).toContain('No quedan plazas')
+  })
+
+  it('tells with the copy button that the link is shown only once', async () => {
+    network((method) =>
+      method === 'GET'
+        ? Response.json(list)
+        : Response.json(
+            { link: 'https://setcraft.example/invitacion#abc', label: 'Lucía', expiresAt: entry.expiresAt },
+            { status: 201 },
+          ),
+    )
+    const { view, button, submit } = await open()
+
+    await submit('Lucía')
+
+    const described = button('Copiar enlace').attributes('aria-describedby')!
+    expect(view.find(`#${described}`).text()).toContain('no se volverá a mostrar')
   })
 })

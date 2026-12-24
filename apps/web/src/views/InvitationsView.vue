@@ -23,6 +23,7 @@ const linkField = useTemplateRef<HTMLInputElement>('linkField')
 const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
 const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
 const failureNotice = useTemplateRef<HTMLDivElement>('failureNotice')
+const fullNotice = useTemplateRef<HTMLDivElement>('fullNotice')
 
 const taken = computed(() => store.seats.people + store.seats.pending)
 const full = computed(() => taken.value >= store.seats.max)
@@ -40,10 +41,18 @@ const marks = {
 const day = (date: string, month: 'short' | 'long' = 'short') =>
   new Intl.DateTimeFormat(locale.value, { day: 'numeric', month }).format(new Date(date))
 
+/** Calendar days from today: 0 for what expires today. */
+function daysLeft(date: string) {
+  const midnight = (value: Date) => new Date(value).setHours(0, 0, 0, 0)
+  // Rounded: a day with a clock change does not last 24 hours.
+  return Math.max(0, Math.round((midnight(new Date(date)) - midnight(new Date())) / 86_400_000))
+}
+
 function when(invitation: Invitation) {
   const { status, expiresAt, usedAt, revokedAt } = invitation
   if (status === 'used') return t('invitations.when.used', { date: day(usedAt!) })
   if (status === 'revoked') return t('invitations.when.revoked', { date: day(revokedAt!) })
+  if (status === 'pending') return t('invitations.when.pending', daysLeft(expiresAt))
   return t(`invitations.when.${status}`, { date: day(expiresAt) })
 }
 
@@ -65,6 +74,11 @@ async function create() {
   copied.value = null
   const result = await run(() => store.create(label.value))
   if (result === 'failed') return focusFailure()
+  if (result === 'conflict') {
+    // The seats ran out meanwhile: the form is gone, and the notice says why.
+    await nextTick()
+    return fullNotice.value?.focus()
+  }
   if (result !== 'done') return
   label.value = ''
   await nextTick()
@@ -145,19 +159,25 @@ onUnmounted(store.forgetLink)
       <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
     </div>
 
-    <template v-else-if="store.status === 'error'">
-      <AppNotice kind="error" :title="t('invitations.error.title')" :text="t('invitations.error.text')" />
+    <AppNotice
+      v-else-if="store.status === 'error'"
+      kind="error"
+      :title="t('invitations.error.title')"
+      :text="t('invitations.error.text')"
+    >
       <div>
         <button type="button" class="btn" @click="store.load">{{ t('invitations.error.reload') }}</button>
       </div>
-    </template>
+    </AppNotice>
 
     <template v-else>
       <div v-if="store.created" class="flex flex-col gap-2 rounded-lg border border-l-4 border-up bg-deck px-4 py-3">
         <strong class="text-up wrap-anywhere" role="status">
           {{ t('invitations.created.title', { label: store.created.label }) }}
         </strong>
-        <p>{{ t('invitations.created.text', { date: day(store.created.expiresAt, 'long') }) }}</p>
+        <p id="invitation-once">
+          {{ t('invitations.created.text', { date: day(store.created.expiresAt, 'long') }) }}
+        </p>
         <label for="invitation-link" class="sr-only">{{ t('invitations.created.field') }}</label>
         <input
           id="invitation-link"
@@ -167,7 +187,13 @@ onUnmounted(store.forgetLink)
           :value="store.created.link"
         />
         <div class="flex flex-wrap items-center gap-2">
-          <button ref="copyButton" type="button" class="btn btn-primary" @click="copy">
+          <button
+            ref="copyButton"
+            type="button"
+            class="btn btn-primary"
+            aria-describedby="invitation-once"
+            @click="copy"
+          >
             {{ t('invitations.created.copy') }}
           </button>
           <span role="status">{{ copied ? t(`invitations.created.copied.${copied}`) : '' }}</span>
@@ -175,11 +201,13 @@ onUnmounted(store.forgetLink)
         <p class="text-sm text-muted">{{ t('invitations.created.reminder') }}</p>
       </div>
 
-      <AppNotice v-if="full" kind="warning" :title="t('invitations.full.title')" :text="t('invitations.full.text')" />
+      <div v-if="full" ref="fullNotice" tabindex="-1">
+        <AppNotice kind="warning" :title="t('invitations.full.title')" :text="t('invitations.full.text')" />
+      </div>
       <form v-else class="flex flex-col gap-4 rounded-xl border border-edge bg-deck p-4" novalidate @submit.prevent="create">
         <h2 class="text-xl font-semibold">{{ t('invitations.form.title') }}</h2>
         <div class="flex flex-col gap-1">
-          <label for="invitation-label" class="font-semibold">{{ t('invitations.form.label') }}</label>
+          <label for="invitation-label" class="text-[0.9375rem] font-semibold">{{ t('invitations.form.label') }}</label>
           <input
             id="invitation-label"
             ref="labelField"
@@ -195,8 +223,8 @@ onUnmounted(store.forgetLink)
           <span v-if="missingLabel" id="label-error" role="alert" class="text-sm font-medium text-down">
             {{ t('invitations.form.missing') }}
           </span>
-          <span id="label-hint" class="text-sm text-muted">{{ t('invitations.form.hint') }}</span>
         </div>
+        <span id="label-hint" class="text-sm text-muted">{{ t('invitations.form.hint') }}</span>
         <div>
           <button type="submit" class="btn btn-primary" :aria-disabled="busy">{{ t('invitations.form.create') }}</button>
         </div>
@@ -219,8 +247,22 @@ onUnmounted(store.forgetLink)
                 {{ t(`invitations.status.${invitation.status}`) }}
               </span>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-sm text-muted">{{ when(invitation) }}</span>
+            <!-- Who left has more to read: the text goes on its own, above the two actions. -->
+            <p v-if="invitation.status === 'left'" class="text-sm text-muted">{{ when(invitation) }}</p>
+            <!-- One row even on narrow screens: there the text of the link wraps instead. -->
+            <div
+              class="flex items-center justify-between gap-2"
+              :class="invitation.status === 'left' ? '' : 'flex-wrap'"
+            >
+              <a
+                v-if="invitation.status === 'left'"
+                href="https://developer.spotify.com/dashboard"
+                rel="noreferrer"
+                class="inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3"
+              >
+                {{ t('invitations.panel') }}
+              </a>
+              <span v-else class="text-sm text-muted">{{ when(invitation) }}</span>
               <button
                 v-if="invitation.status === 'pending'"
                 type="button"
@@ -233,7 +275,7 @@ onUnmounted(store.forgetLink)
               <button
                 v-else-if="invitation.status !== 'used'"
                 type="button"
-                class="btn"
+                class="btn shrink-0"
                 :aria-label="t('invitations.removeOf', { label: invitation.label })"
                 :aria-disabled="busy"
                 @click="remove(invitation.id)"
@@ -241,14 +283,6 @@ onUnmounted(store.forgetLink)
                 {{ t('invitations.remove') }}
               </button>
             </div>
-            <a
-              v-if="invitation.status === 'left'"
-              href="https://developer.spotify.com/dashboard"
-              rel="noreferrer"
-              class="inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
-            >
-              {{ t('invitations.panel') }}
-            </a>
           </li>
         </ul>
       </section>
@@ -265,7 +299,9 @@ onUnmounted(store.forgetLink)
         >
           {{ t('invitations.revoke.confirm') }}
         </button>
-        <button type="button" class="btn" @click="dialog?.close()">{{ t('invitations.revoke.cancel') }}</button>
+        <button type="button" class="btn" :aria-disabled="busy" @click="busy || dialog?.close()">
+          {{ t('invitations.revoke.cancel') }}
+        </button>
       </div>
     </AppDialog>
   </main>

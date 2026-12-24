@@ -40,7 +40,7 @@
       },
       "sin-alta": {
         "title": "Spotify todavía no admite tu cuenta",
-        "text": "Pide al propietario que añada tu cuenta en el panel de Spotify y vuelve a intentarlo."
+        "text": "Pide al propietario que añada tu cuenta en el panel de Spotify y vuelve a abrir tu enlace de invitación."
       },
       "denegado": {
         "title": "No diste permiso en Spotify",
@@ -175,7 +175,7 @@
       "left": "Se fue"
     },
     "when": {
-      "pending": "Caduca el {date}",
+      "pending": "Caduca hoy | Caduca en {n} día | Caduca en {n} días",
       "used": "Entró el {date}",
       "expired": "Caducó el {date}",
       "revoked": "Anulada el {date}",
