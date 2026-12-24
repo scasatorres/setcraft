@@ -9,12 +9,12 @@
   "scripts": {
     "dev": "node scripts/with-db.mjs \"pnpm db:migrate && pnpm --parallel --filter './apps/*' dev\"",
     "db:generate": "pnpm --filter @setcraft/api db:generate",
-    "db:migrate": "pnpm --filter @setcraft/api db:migrate",
+    "db:migrate": "node scripts/with-db.mjs \"pnpm --filter @setcraft/api db:migrate\"",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
-    "test": "node scripts/with-db.mjs \"vitest run\"",
+    "test": "node scripts/with-db.mjs --local \"vitest run\"",
     "build": "pnpm --filter @setcraft/web build && node scripts/build-vercel.mjs",
-    "e2e": "node scripts/with-db.mjs \"pnpm db:migrate && pnpm build && playwright test\""
+    "e2e": "node scripts/with-db.mjs --local \"pnpm db:migrate && pnpm build && playwright test\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
