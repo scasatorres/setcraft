@@ -36,7 +36,7 @@ Pensado para Vercel (web y API en el mismo dominio) y Neon. Todavía no está de
 - Las migraciones no se aplican al desplegar. Ejecútalas a mano desde tu equipo, pegando la cadena cuando la pida para que no quede en el historial:
 
 ```sh
-read -rs "DATABASE_URL?Cadena de Neon: " && DATABASE_URL="$DATABASE_URL" pnpm db:migrate; unset DATABASE_URL
+read -rs "DATABASE_URL?Cadena de Neon: " && DATABASE_URL="$DATABASE_URL" pnpm --filter @setcraft/api db:migrate; unset DATABASE_URL
 ```
 
 La orden `read` es de zsh; en bash, `read -rsp "Cadena de Neon: " DATABASE_URL`.

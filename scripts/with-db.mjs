@@ -14,8 +14,19 @@ for (const name of ['DATABASE_URL', 'PORT']) {
   if (!process.env[name]) delete process.env[name]
 }
 
-const local = ['127.0.0.1', 'localhost', '[::1]']
-if (localOnly && process.env.DATABASE_URL && !local.includes(new URL(process.env.DATABASE_URL).hostname)) {
+function isLocal(connectionString) {
+  const local = ['127.0.0.1', 'localhost', '[::1]']
+  try {
+    const url = new URL(connectionString)
+    // pg gives the `host` query parameter priority over the host of the URL.
+    return local.includes(url.hostname) && local.includes(url.searchParams.get('host') ?? url.hostname)
+  } catch {
+    // Not printed: the value may hold a password.
+    return false
+  }
+}
+
+if (localOnly && process.env.DATABASE_URL && !isLocal(process.env.DATABASE_URL)) {
   console.error('Tests only run against a local database. Unset DATABASE_URL.')
   process.exit(1)
 }
