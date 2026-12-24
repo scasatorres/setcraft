@@ -1,5 +1,5 @@
 // The whole wizard, run on a copy of the script in a temporary directory, with a
-// temporary HOME and fake terraform, curl, pnpm and open. Nothing real is reached.
+// temporary HOME and fake terraform, curl, pnpm, git and open. Nothing real is reached.
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -64,6 +64,14 @@ case "$*" in
   */api/health*) step health; echo '{"api":"up","database":"up"}' ;;
   *) step site; echo '<div id="app"></div>' ;;
 esac`,
+  // DIRTY and BEHIND stand for uncommitted changes and a HEAD other than main's.
+  git: `echo "git $*" >> "$FX/argv"; env >> "$FX/git.env"
+case "$1" in
+  status) step git-status; [[ -z "\${DIRTY:-}" ]] || echo "?? $DIRTY" ;;
+  fetch) step fetch ;;
+  rev-parse) step rev-parse; if [[ "$2" == HEAD && -n "\${BEHIND:-}" ]]; then echo def456; else echo abc123; fi ;;
+  *) echo "unexpected git $*" >&2; exit 1 ;;
+esac`,
   open: 'exit 0',
   'xdg-open': 'exit 0',
 }
@@ -96,7 +104,7 @@ function wizard(box = sandbox(), answers: Answers = {}, env: Record<string, stri
     '', // stage 6
     '',
   ].join('\n')
-  for (const log of ['steps', 'argv', 'pnpm.env', 'curl.env']) writeFileSync(join(box.fx, log), '')
+  for (const log of ['steps', 'argv', 'pnpm.env', 'curl.env', 'git.env']) writeFileSync(join(box.fx, log), '')
   const result = spawnSync('bash', [join(box.repo, 'scripts/setup-wizard.sh')], {
     env: { PATH: `${box.fx}/bin:/usr/bin:/bin`, HOME: box.home, FX: box.fx, POLL_SECONDS: '0', ...env },
     input,
@@ -121,7 +129,7 @@ const filesUnder = (dir: string): string[] =>
   })
 
 const allSteps = [
-  'init', 'plan', 'apply', 'install', 'neon', 'migrate', 'deploy', 'status',
+  'init', 'plan', 'apply', 'install', 'git-status', 'fetch', 'rev-parse', 'rev-parse', 'neon', 'migrate', 'deploy', 'status',
   'output', 'domains', 'site', 'health', 'plan', 'apply',
 ]
 
@@ -149,13 +157,14 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     for (const key of [neonKey, vercelToken]) {
       expect(run.log('pnpm.env')).not.toContain(key)
       expect(run.log('curl.env')).not.toContain(key)
+      expect(run.log('git.env')).not.toContain(key)
     }
   })
 
   it('does not pass keys exported in the calling shell to pnpm or curl', () => {
     const run = wizard(undefined, {}, { NEON_API_KEY: 'exported-neon', VERCEL_API_TOKEN: 'exported-vercel' })
 
-    expect(run.log('pnpm.env') + run.log('curl.env')).not.toMatch(/exported-(neon|vercel)/)
+    expect(run.log('pnpm.env') + run.log('curl.env') + run.log('git.env')).not.toMatch(/exported-(neon|vercel)/)
   })
 
   it('keeps the state outside the repository', () => {
@@ -174,6 +183,14 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     expect(second.file('home/.config/setcraft/setup.env')).toBe("TF_VAR_project_name='setcraft'\n")
   })
 
+  it('keeps the organization and team given in the environment when left empty', () => {
+    const run = wizard(undefined, {}, { TF_VAR_neon_org_id: 'org-fake', TF_VAR_vercel_team: 'team_fake' })
+    const saved = run.file('home/.config/setcraft/setup.env')
+
+    expect(saved).toContain("TF_VAR_neon_org_id='org-fake'")
+    expect(saved).toContain("TF_VAR_vercel_team='team_fake'")
+  })
+
   it('keeps a project name given in the environment when the question is left empty', () => {
     const run = wizard(undefined, {}, { TF_VAR_project_name: 'my-other-name' })
 
@@ -189,33 +206,60 @@ describe('nothing is applied without confirmation', { timeout: 30_000 }, () => {
     expect(run.steps).toEqual(['init', 'plan'])
   })
 
-  it('does not migrate or deploy when the migrations are declined', () => {
+  const expectIncomplete = (run: ReturnType<typeof wizard>) => {
+    expect(run.status).toBe(0)
+    expect(run.output).toContain('Puesta en marcha incompleta')
+    expect(run.output).not.toContain('Setup complete')
+  }
+
+  it('does not migrate or deploy when the migrations are declined, and says it is incomplete', () => {
     const run = wizard(undefined, { migrate: 'n' })
 
-    expect(run.steps).not.toContain('migrate')
-    expect(run.steps).not.toContain('deploy')
-    expect(run.output).not.toContain('Setup complete')
+    expectIncomplete(run)
+    for (const step of ['neon', 'migrate', 'deploy']) expect(run.steps).not.toContain(step)
   })
 
-  it('does not deploy when publishing is declined', () => {
+  it('does not deploy when publishing is declined, and says it is incomplete', () => {
     const run = wizard(undefined, { publish: 'n' })
 
+    expectIncomplete(run)
     expect(run.steps).not.toContain('deploy')
-    expect(run.output).not.toContain('Setup complete')
   })
 
-  it('does not apply the second plan when it is declined', () => {
+  it('does not apply a declined second plan, and says it is incomplete', () => {
     const run = wizard(undefined, { secondPlan: 'n' })
 
-    expect(run.steps.filter((s) => s === 'apply')).toHaveLength(1)
+    expectIncomplete(run)
+    expect(run.steps.filter((step) => step === 'apply')).toHaveLength(1)
     expect(run.output).toContain('SPOTIFY_CLIENT_ID en Vercel')
+  })
+})
+
+describe('only the published code goes to production', { timeout: 30_000 }, () => {
+  it.each([
+    ['there are uncommitted changes', { DIRTY: 'apps/api/drizzle/0001_new.sql' }, 'cambios sin confirmar'],
+    ['HEAD is not the last commit of main', { BEHIND: '1' }, 'no está en el último commit de main'],
+  ])('neither migrates nor deploys when %s', (_, env: Record<string, string>, message) => {
+    const run = wizard(undefined, {}, env)
+
+    expect(run.status).not.toBe(0)
+    expect(run.output).toContain(message)
+    expect(run.output).not.toContain('Setup complete')
+    for (const step of ['neon', 'migrate', 'deploy']) expect(run.steps).not.toContain(step)
+  })
+
+  it('compares with main of the deployed repository and deploys the checked commit', () => {
+    const run = wizard()
+
+    expect(run.log('argv')).toContain('fetch --quiet https://github.com/scasatorres/setcraft.git main')
+    expect(run.log('argv')).toContain('"sha": "abc123"')
   })
 })
 
 describe('a failing command', () => {
   const failures = [
-    'init', 'plan', 'apply', 'install', 'neon', 'migrate', 'deploy', 'status',
-    'output', 'domains', 'site', 'health', 'plan@2', 'apply@2',
+    'init', 'plan', 'apply', 'install', 'git-status', 'fetch', 'rev-parse', 'neon', 'migrate',
+    'deploy', 'status', 'output', 'domains', 'site', 'health', 'plan@2', 'apply@2',
   ]
 
   // The warning mark is how the wizard says what went wrong, beyond the tool's own error.

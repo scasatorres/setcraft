@@ -37,7 +37,9 @@ La primera puesta en marcha se hace con el asistente, desde tu equipo:
 ./scripts/setup-wizard.sh
 ```
 
-Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel sin escribirlas en disco, aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify. Se puede volver a ejecutar.
+Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel sin escribirlas en disco, aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify. Se puede volver a ejecutar; en los ajustes opcionales, `-` borra el valor guardado.
+
+Antes de migrar exige que tu copia esté limpia y en el último commit de `main` en GitHub, para que las migraciones y el despliegue sean del mismo código.
 
 - El estado de Terraform vive fuera del repositorio, en `~/.config/setcraft/terraform/`. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Haz copia; si lo pierdes hay que importar los recursos.
 - Si cambias la contraseña en Neon, sube `TF_VAR_database_url_version` (por defecto 1), aplica, vuelve a desplegar y conserva ese valor.

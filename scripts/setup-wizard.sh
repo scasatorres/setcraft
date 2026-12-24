@@ -217,6 +217,105 @@ ask_keep() {
   [[ -n "${!key}" ]] || printf -v "$key" '%s' "$preset"
 }
 
+# Like ask_keep, for a setting that may be empty: "-" clears it.
+ask_optional() {
+  [[ -z "${!1:-}$(_existing "$1" || true)" ]] || note "Escribe «-» para borrar el valor actual."
+  ask_keep "$@"
+  [[ "${!1}" != "-" ]] || printf -v "$1" '%s' ""
+}
+
+# forget_env KEY removes it from ENV_FILE.
+forget_env() {
+  local tmp
+  [[ -f "$ENV_FILE" ]] || return 0
+  tmp=$(mktemp)
+  grep -vE "^${1}=" "$ENV_FILE" > "$tmp" || true
+  cat "$tmp" > "$ENV_FILE"
+  rm -f "$tmp"
+}
+
+# Saves an answer for the next runs and hands it to Terraform. An empty value is
+# not the same as unset for Terraform.
+save_answer() {
+  if [[ -n "${!1:-}" ]]; then
+    write_env "$1" "${!1}"
+    export "${1?}"
+  else
+    forget_env "$1"
+    unset "$1"
+  fi
+}
+
+# Forgetting one of these would make Terraform undo it on the next run. The
+# environment wins over the saved value.
+load_settings() {
+  local key value
+  for key in TF_VAR_project_name TF_VAR_neon_org_id TF_VAR_vercel_team TF_VAR_production_domain \
+    TF_VAR_database_url_version TF_VAR_github_repository TF_VAR_neon_region TF_VAR_vercel_region; do
+    if [[ -z "${!key:-}" ]]; then
+      value=$(_existing "$key" || true)
+      [[ -z "$value" ]] || export "$key=$value"
+    fi
+  done
+  # These are never asked for: keep the ones given in the environment.
+  for key in TF_VAR_database_url_version TF_VAR_github_repository TF_VAR_neon_region TF_VAR_vercel_region; do
+    [[ -z "${!key:-}" ]] || write_env "$key" "${!key}"
+  done
+}
+
+# The closing notice when a step was declined: finish would claim it is complete.
+incomplete_notice() {
+  local item
+  SKIPPED+=("$@" "Guardar una copia de $STATE en un sitio seguro")
+  warn "Puesta en marcha incompleta. Falta por hacer:"
+  for item in "${SKIPPED[@]}"; do note "  - $item"; done
+}
+
+# The migrations run from this folder and Vercel builds main from GitHub: both
+# must be the same code. Sets HEAD_SHA.
+require_published_code() {
+  local changes published
+  changes=$(git status --porcelain --untracked-files=all) \
+    || { warn "No puedo consultar Git en $PWD."; return 1; }
+  [[ -z "$changes" ]] \
+    || { warn "Hay cambios sin confirmar en $PWD: haz commit y fusiónalos en main, o apártalos."; return 1; }
+  git fetch --quiet "https://github.com/$GITHUB_REPOSITORY.git" main \
+    || { warn "No he podido traer main de $GITHUB_REPOSITORY."; return 1; }
+  HEAD_SHA=$(git rev-parse HEAD) && published=$(git rev-parse FETCH_HEAD) || return 1
+  [[ "$HEAD_SHA" == "$published" ]] \
+    || { warn "Esta copia no está en el último commit de main de $GITHUB_REPOSITORY: cambia a main y actualízala."; return 1; }
+}
+
+# Sets TEAM_QUERY for the Vercel API from a team ID, a slug or nothing.
+team_query() {
+  case "$1" in
+    "") TEAM_QUERY="" ;;
+    team_*) TEAM_QUERY="?teamId=$1" ;;
+    *) TEAM_QUERY="?slug=$1" ;;
+  esac
+}
+
+# True only if Vercel answers that there is no such project.
+project_is_gone() {
+  local code
+  team_query "${TF_VAR_vercel_team:-}"
+  code=$(printf 'header = "Authorization: Bearer %s"\n' "$VERCEL_API_TOKEN" \
+    | curl -K - -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+      "https://api.vercel.com/v9/projects/$1$TEAM_QUERY") || return 1
+  [[ "$code" == 404 ]]
+}
+
+# Takes the variables of a project that no longer exists out of the local state.
+forget_orphan_variables() {
+  local address addresses=()
+  while IFS= read -r address; do
+    addresses+=("$address")
+  done < <(jq -r '.resources[] | select(.type == "vercel_project_environment_variable")
+    | "\(.module).\(.type).\(.name)"' "$STATE")
+  ((${#addresses[@]})) || return 0
+  tf state rm -backup="$STATE.before-cleanup" "${addresses[@]}"
+}
+
 # vercel_api PATH [curl options]. The token goes through stdin, out of the process list.
 vercel_api() {
   local path="$1"
@@ -249,10 +348,14 @@ repair_project_state() {
     tf state rm -backup="$STATE.before-reimport" "$address" || return 1
   fi
   say "Vuelvo a importar el proyecto de Vercel en el estado de Terraform."
-  tf import -input=false "$address" "$id" || {
-    warn "No he podido importar el proyecto. Si ya lo borraste en Vercel, borra $pending y vuelve a ejecutar."
-    return 1
-  }
+  if ! tf import -input=false "$address" "$id"; then
+    project_is_gone "$id" || {
+      warn "No he podido importar el proyecto; se reintentará al volver a ejecutar."
+      return 1
+    }
+    say "El proyecto ya no existe en Vercel: lo quito del estado para crearlo de nuevo."
+    forget_orphan_variables || return 1
+  fi
   rm -f "$pending"
 }
 
@@ -299,11 +402,7 @@ read_project() {
   team=$(jq -r 'first(.resources[] | select(.type == "vercel_project")
     | .instances[0].attributes.team_id) // empty' "$STATE")
   [[ -n "$PROJECT_ID" ]] || { warn "El estado de Terraform no tiene el proyecto de Vercel."; return 1; }
-  case "$team" in
-    "") TEAM_QUERY="" ;;
-    team_*) TEAM_QUERY="?teamId=$team" ;;
-    *) TEAM_QUERY="?slug=$team" ;;
-  esac
+  team_query "$team"
 }
 
 # Sets DOMAIN to the vercel.app address that really belongs to the project: the
@@ -321,9 +420,10 @@ find_domain() {
 deploy_production() {
   local body answer id state="" attempt
   body=$(jq -n --arg name "$TF_VAR_project_name" --arg id "$PROJECT_ID" \
-    --arg org "${GITHUB_REPOSITORY%/*}" --arg repo "${GITHUB_REPOSITORY#*/}" \
+    --arg org "${GITHUB_REPOSITORY%/*}" --arg repo "${GITHUB_REPOSITORY#*/}" --arg sha "${HEAD_SHA:-}" \
     '{name: $name, project: $id, target: "production",
-      gitSource: {type: "github", org: $org, repo: $repo, ref: "main"}}')
+      gitSource: ({type: "github", org: $org, repo: $repo, ref: "main"}
+        + if $sha == "" then {} else {sha: $sha} end)}')
   answer=$(vercel_api "/v13/deployments$TEAM_QUERY" -H 'Content-Type: application/json' -d "$body") || return 1
   id=$(printf '%s' "$answer" | jq -r '.id // empty')
   [[ -n "$id" ]] || { warn "Vercel no ha creado el despliegue."; return 1; }
@@ -372,7 +472,7 @@ TOTAL_STAGES=6
 export -n NEON_API_KEY VERCEL_API_TOKEN
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-local repo_env="$PWD/.env" config_dir="$HOME/.config/setcraft" tool key value
+local repo_env="$PWD/.env" config_dir="$HOME/.config/setcraft" tool value
 STATE="$config_dir/terraform/terraform.tfstate"
 umask 077
 mkdir -p "$config_dir/terraform"
@@ -380,18 +480,11 @@ mkdir -p "$config_dir/terraform"
 ENV_FILE="$config_dir/setup.env"
 trap 'rm -f "$STATE.tfplan"' EXIT
 
-for tool in terraform jq curl pnpm; do
+for tool in terraform jq curl pnpm git; do
   command -v "$tool" >/dev/null || { warn "Falta $tool. Instálalo y vuelve a ejecutar el asistente."; exit 1; }
 done
 
-# Forgetting one of these would make Terraform undo it on the next run.
-for key in TF_VAR_project_name TF_VAR_neon_org_id TF_VAR_vercel_team TF_VAR_production_domain TF_VAR_database_url_version; do
-  if [[ -z "${!key:-}" ]]; then
-    value=$(_existing "$key" || true)
-    [[ -z "$value" ]] || export "$key=$value"
-  fi
-done
-[[ -z "${TF_VAR_database_url_version:-}" ]] || write_env TF_VAR_database_url_version "$TF_VAR_database_url_version"
+load_settings
 value=$(ENV_FILE="$repo_env" _existing SPOTIFY_CLIENT_ID || true)
 [[ -z "$value" ]] || export TF_VAR_spotify_client_id="$value"
 
@@ -403,12 +496,12 @@ open_url "https://console.neon.tech/app/settings/api-keys"
 step "Crea la cuenta de Neon (plan gratuito) si no la tienes, y una clave de API."
 step "Si tu cuenta usa organizaciones, apunta su identificador (empieza por «org-»)."
 [[ -n "${NEON_API_KEY:-}" ]] && say "Uso NEON_API_KEY del entorno." || ask_secret NEON_API_KEY "Pega la clave de Neon (no se muestra):"
-ask_keep TF_VAR_neon_org_id "Identificador de la organización de Neon (vacío si no tienes):"
+ask_optional TF_VAR_neon_org_id "Identificador de la organización de Neon (vacío si no tienes):"
 open_url "https://vercel.com/account/settings/tokens"
 step "Crea la cuenta de Vercel (plan Hobby, solo uso no comercial) si no la tienes, y un token."
 step "Busca en los ajustes el identificador o «slug» de tu equipo: indicarlo evita un fallo del proveedor."
 [[ -n "${VERCEL_API_TOKEN:-}" ]] && say "Uso VERCEL_API_TOKEN del entorno." || ask_secret VERCEL_API_TOKEN "Pega el token de Vercel (no se muestra):"
-ask_keep TF_VAR_vercel_team "Equipo de Vercel (vacío si no lo encuentras):"
+ask_optional TF_VAR_vercel_team "Equipo de Vercel (vacío si no lo encuentras):"
 [[ -n "$NEON_API_KEY" && -n "$VERCEL_API_TOKEN" ]] || { warn "Faltan las claves."; exit 1; }
 # ask_secret leaves new variables unexported; be explicit.
 export -n NEON_API_KEY VERCEL_API_TOKEN
@@ -416,10 +509,9 @@ note "El nombre da la dirección https://<nombre>.vercel.app. Intro sin nada: se
 ask_keep TF_VAR_project_name "Nombre del proyecto:"
 TF_VAR_project_name="${TF_VAR_project_name:-setcraft}"
 [[ "$TF_VAR_project_name" =~ ^[a-z0-9][a-z0-9-]{2,50}$ ]] || { warn "Solo minúsculas, números y guiones."; exit 1; }
-for key in TF_VAR_project_name TF_VAR_neon_org_id TF_VAR_vercel_team; do
-  # An empty value is not the same as unset for Terraform.
-  if [[ -n "${!key}" ]]; then write_env "$key" "${!key}"; export "${key?}"; else unset "$key"; fi
-done
+save_answer TF_VAR_project_name
+save_answer TF_VAR_neon_org_id
+save_answer TF_VAR_vercel_team
 GITHUB_REPOSITORY="${TF_VAR_github_repository:-scasatorres/setcraft}"
 pause
 
@@ -437,10 +529,17 @@ apply_infra || fail "No se ha aplicado la infraestructura."
 
 stage "Migraciones, despliegue y comprobación"
 pnpm install --frozen-lockfile || fail "Ha fallado «pnpm install»."
-confirm "¿Aplico las migraciones a la base de Neon? (y = sí)" || exit 0
+if ! confirm "¿Aplico las migraciones a la base de Neon? (y = sí)"; then
+  incomplete_notice "Migraciones, despliegue y app de Spotify: vuelve a ejecutar el asistente"
+  exit 0
+fi
+require_published_code || fail "No aplico las migraciones ni publico."
 migrate_database || fail "No se han aplicado las migraciones."
 read_project || fail "No he podido leer el proyecto de Vercel."
-confirm "¿Publico en producción la rama main de GitHub? (y = sí)" || exit 0
+if ! confirm "¿Publico en producción la rama main de GitHub? (y = sí)"; then
+  incomplete_notice "Despliegue y app de Spotify: vuelve a ejecutar el asistente"
+  exit 0
+fi
 deploy_production || fail "No se ha publicado el despliegue."
 local expected
 expected=$(tf output -raw production_domain) || fail "Ha fallado «terraform output»."
@@ -488,12 +587,10 @@ step "Abre tu app, busca la gestión de usuarios y añade el nombre y el correo 
 note "No los escribas aquí ni en el repositorio."
 pause
 
-SKIPPED+=("Guardar una copia de $STATE en un sitio seguro")
-# finish announces a complete setup: not true with a step declined.
 if ((incomplete)); then
-  warn "Puesta en marcha incompleta. Falta por hacer:"
-  for value in "${SKIPPED[@]}"; do note "  - $value"; done
+  incomplete_notice
 else
+  SKIPPED+=("Guardar una copia de $STATE en un sitio seguro")
   finish
 fi
 }
