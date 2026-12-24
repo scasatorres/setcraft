@@ -17,3 +17,6 @@ test-results/
 *.tfvars.json
 *.tfplan
 crash.log
+
+# Mockups live in the vault; DESIGN.md is versioned.
+docs/design/
