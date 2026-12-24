@@ -196,6 +196,58 @@ finish() {
 # Helpers first; every stage stays inside run_wizard.
 # ──────────────────────────────────────────────────────────────────────────
 
+# The API keys of Neon and Vercel live in the macOS keychain, never in a file.
+# Without `security` (not a Mac) they are asked for every time.
+KEYCHAIN_SERVICE=setcraft
+KEY_ACCOUNTS=(neon-api-key vercel-token)
+# Accounts whose key was typed in this run: the only ones worth saving. A key
+# from the environment may be a temporary one.
+TYPED_KEYS=""
+
+has_keychain() { command -v security >/dev/null; }
+
+# read_key VAR account prompt: the environment wins, then the keychain, then ask.
+read_key() {
+  local value=""
+  if [[ -n "${!1:-}" ]]; then say "Uso $1 del entorno."; return 0; fi
+  if has_keychain; then
+    value=$(security find-generic-password -s "$KEYCHAIN_SERVICE" -a "$2" -w 2>/dev/null) || value=""
+  fi
+  if [[ -n "$value" ]]; then
+    printf -v "$1" '%s' "$value"
+    say "Uso la clave guardada en el llavero."
+  else
+    ask_secret "$1" "$3"
+    TYPED_KEYS+=" $2 "
+  fi
+}
+
+# save_key account value. Through stdin, out of the process list. No program is
+# trusted with it (-T ""), so macOS asks before anyone reads it.
+save_key() {
+  has_keychain && [[ "$TYPED_KEYS" == *" $1 "* ]] || return 0
+  [[ "$2" =~ ^[A-Za-z0-9._~-]+$ ]] || { note "No guardo la clave: tiene caracteres inesperados."; return 0; }
+  security delete-generic-password -s "$KEYCHAIN_SERVICE" -a "$1" >/dev/null 2>&1 || true
+  printf 'add-generic-password -s %s -a %s -T "" -w "%s"\n' "$KEYCHAIN_SERVICE" "$1" "$2" \
+    | security -i >/dev/null || warn "No he podido guardar la clave en el llavero."
+}
+
+forget_keys() {
+  has_keychain || return 0
+  local account status failed=0
+  for account in "${KEY_ACCOUNTS[@]}"; do
+    status=0
+    security delete-generic-password -s "$KEYCHAIN_SERVICE" -a "$account" >/dev/null 2>&1 || status=$?
+    # 44: there was no such key.
+    if ((status != 0 && status != 44)); then
+      warn "No he podido borrar «$account»: bórrala en Acceso a Llaveros."
+      failed=1
+    fi
+  done
+  ((failed)) && return 1
+  say "Claves borradas del llavero."
+}
+
 # Terraform gets the API keys; no other command does.
 tf() {
   NEON_API_KEY="$NEON_API_KEY" VERCEL_API_TOKEN="$VERCEL_API_TOKEN" terraform -chdir=infra "$@"
@@ -467,6 +519,7 @@ check_site() {
 }
 
 run_wizard() {
+if [[ "${1:-}" == --olvidar-claves ]]; then forget_keys; return; fi
 
 TOTAL_STAGES=6
 
@@ -495,16 +548,16 @@ value=$(ENV_FILE="$repo_env" _existing OWNER_SPOTIFY_ID || true)
 banner "setcraft: puesta en producción"
 
 stage "Cuentas y claves de Neon y Vercel"
-note "Las claves no se escriben en disco: se piden en cada ejecución."
+note "Las claves se guardan en el llavero de macOS cuando Terraform las ha usado bien. Si macOS pregunta al leerlas, pulsa «Permitir», no «Permitir siempre»."
 open_url "https://console.neon.tech/app/settings/api-keys"
 step "Crea la cuenta de Neon (plan gratuito) si no la tienes, y una clave de API."
 step "Si tu cuenta usa organizaciones, apunta su identificador (empieza por «org-»)."
-[[ -n "${NEON_API_KEY:-}" ]] && say "Uso NEON_API_KEY del entorno." || ask_secret NEON_API_KEY "Pega la clave de Neon (no se muestra):"
+read_key NEON_API_KEY neon-api-key "Pega la clave de Neon (no se muestra):"
 ask_optional TF_VAR_neon_org_id "Identificador de la organización de Neon (vacío si no tienes):"
 open_url "https://vercel.com/account/settings/tokens"
 step "Crea la cuenta de Vercel (plan Hobby, solo uso no comercial) si no la tienes, y un token."
 step "Busca en los ajustes el identificador o «slug» de tu equipo: indicarlo evita un fallo del proveedor."
-[[ -n "${VERCEL_API_TOKEN:-}" ]] && say "Uso VERCEL_API_TOKEN del entorno." || ask_secret VERCEL_API_TOKEN "Pega el token de Vercel (no se muestra):"
+read_key VERCEL_API_TOKEN vercel-token "Pega el token de Vercel (no se muestra):"
 ask_optional TF_VAR_vercel_team "Equipo de Vercel (vacío si no lo encuentras):"
 [[ -n "$NEON_API_KEY" && -n "$VERCEL_API_TOKEN" ]] || { warn "Faltan las claves."; exit 1; }
 # ask_secret leaves new variables unexported; be explicit.
@@ -529,7 +582,9 @@ pause "Pulsa Intro cuando Vercel tenga acceso al repositorio."
 stage "Infraestructura con Terraform"
 note "El estado queda en $STATE"
 tf init -input=false -backend-config="path=$STATE" || fail "Ha fallado «terraform init»."
-apply_infra || fail "No se ha aplicado la infraestructura."
+apply_infra || fail "No se ha aplicado la infraestructura. Si la causa es una clave caducada o borrada: ./scripts/setup-wizard.sh --olvidar-claves."
+save_key neon-api-key "$NEON_API_KEY"
+save_key vercel-token "$VERCEL_API_TOKEN"
 
 stage "Migraciones, despliegue y comprobación"
 pnpm install --frozen-lockfile || fail "Ha fallado «pnpm install»."

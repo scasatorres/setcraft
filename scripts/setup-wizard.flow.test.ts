@@ -73,6 +73,13 @@ case "$1" in
   rev-parse) step rev-parse; if [[ "$2" == HEAD && -n "\${BEHIND:-}" ]]; then echo def456; else echo abc123; fi ;;
   *) echo "unexpected git $*" >&2; exit 1 ;;
 esac`,
+  // Never the real keychain. SAVED stands for keys kept by an earlier run.
+  security: `echo "security $*" >> "$FX/argv"
+case "$1" in
+  find-*) [[ -n "\${SAVED:-}" ]] || exit 44; if [[ "$5" == neon-api-key ]]; then echo ${neonKey}; else echo ${vercelToken}; fi ;;
+  delete-*) exit "\${DELETE_STATUS:-44}" ;;
+  -i) cat >> "$FX/keychain" ;;
+esac`,
   open: 'exit 0',
   'xdg-open': 'exit 0',
 }
@@ -99,7 +106,7 @@ type Answers = Partial<
 function wizard(box = sandbox(), answers: Answers = {}, env: Record<string, string> = {}) {
   const a = { plan: 'y', migrate: 'y', publish: 'y', secondPlan: 'y', project: '', client: clientId, owner: ownerId, ...answers }
   const input = [
-    '', neonKey, '', vercelToken, '', a.project, '', // stage 1
+    '', ...(env.SAVED ? [] : [neonKey]), '', ...(env.SAVED ? [] : [vercelToken]), '', a.project, '', // stage 1
     '', // stage 2
     a.plan, // stage 3
     a.migrate, a.publish, '', // stage 4
@@ -137,6 +144,72 @@ const allSteps = [
 ]
 
 describe('whole wizard', { timeout: 30_000 }, () => {
+  it('keeps the API keys in the keychain, out of the arguments, once Terraform used them', () => {
+    const run = wizard()
+
+    expect(run.status).toBe(0)
+    expect(run.log('keychain')).toBe(
+      `add-generic-password -s setcraft -a neon-api-key -T "" -w "${neonKey}"\n` +
+        `add-generic-password -s setcraft -a vercel-token -T "" -w "${vercelToken}"\n`,
+    )
+    expect(run.log('argv')).not.toContain(neonKey)
+    expect(run.log('argv')).not.toContain(vercelToken)
+  })
+
+  it('does not ask for saved keys again', () => {
+    const run = wizard(sandbox(), {}, { SAVED: '1' })
+
+    expect(run.status).toBe(0)
+    expect(run.output).not.toContain('Pega la clave de Neon')
+    expect(run.output).not.toContain('Pega el token de Vercel')
+  })
+
+  it('prefers the environment to the keychain, and does not overwrite the saved keys with it', () => {
+    const run = wizard(sandbox(), {}, { SAVED: '1', NEON_API_KEY: 'temporary-neon-key' })
+
+    expect(run.output).toContain('Uso NEON_API_KEY del entorno.')
+    expect(run.log('argv')).not.toContain('find-generic-password -s setcraft -a neon-api-key')
+    expect(run.log('keychain')).toBe('')
+  })
+
+  it('says so when a saved key cannot be deleted', () => {
+    const box = sandbox()
+    for (const log of ['steps', 'argv']) writeFileSync(join(box.fx, log), '')
+    const result = spawnSync('bash', [join(box.repo, 'scripts/setup-wizard.sh'), '--olvidar-claves'], {
+      env: { PATH: `${box.fx}/bin:/usr/bin:/bin`, HOME: box.home, FX: box.fx, DELETE_STATUS: '51' },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stdout + result.stderr).toContain('No he podido borrar')
+    expect(result.stdout).not.toContain('Claves borradas')
+  })
+
+  it('saves no key when Terraform fails', () => {
+    const run = wizard(sandbox(), {}, { FAIL: 'apply@1' })
+
+    expect(run.status).not.toBe(0)
+    expect(run.log('keychain')).toBe('')
+    expect(run.output).toContain('--olvidar-claves')
+  })
+
+  it('deletes the saved keys on request, and does nothing else', () => {
+    const box = sandbox()
+    for (const log of ['steps', 'argv']) writeFileSync(join(box.fx, log), '')
+    const result = spawnSync('bash', [join(box.repo, 'scripts/setup-wizard.sh'), '--olvidar-claves'], {
+      env: { PATH: `${box.fx}/bin:/usr/bin:/bin`, HOME: box.home, FX: box.fx },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+
+    expect(result.status).toBe(0)
+    expect(readFileSync(join(box.fx, 'argv'), 'utf8')).toBe(
+      'security delete-generic-password -s setcraft -a neon-api-key\n' +
+        'security delete-generic-password -s setcraft -a vercel-token\n',
+    )
+  })
+
   it('walks the six stages in order and finishes', () => {
     const run = wizard()
 

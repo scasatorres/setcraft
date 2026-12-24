@@ -22,5 +22,5 @@ Generador de sesiones de DJ. Ficha, decisiones y plan: vault, `Proyectos/setcraf
 
 ## Producción
 
-- El despliegue se define con Terraform. Estado fuera del repositorio; claves solo por entorno.
+- El despliegue se define con Terraform. Estado fuera del repositorio; claves por entorno o en el llavero de macOS, nunca en archivos.
 - Ningún agente ejecuta el asistente ni `terraform apply` sin permiso.
