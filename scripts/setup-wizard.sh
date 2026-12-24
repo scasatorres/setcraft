@@ -439,9 +439,19 @@ check_site() {
 }
 
 # The connection string of the state database as Neon shows it, without
-# channel_binding: the pg backend of Terraform rejects it.
+# channel_binding: the pg backend of Terraform rejects it. For Neon,
+# sslmode=verify-full: with "require" Terraform does not send the server name
+# (SNI) and Neon answers "Endpoint ID is not specified".
 clean_connection() {
-  printf '%s' "$1" | sed -E 's/([?&])channel_binding=[^&]*(&|$)/\1/; s/[?&]$//'
+  local url
+  url=$(printf '%s' "$1" | sed -E 's/([?&])channel_binding=[^&]*(&|$)/\1/; s/[?&]$//')
+  if [[ "$url" =~ @[^/?]+\.neon\.tech(:[0-9]+)?/ ]]; then
+    url=${url/sslmode=require/sslmode=verify-full}
+    if [[ "$url" != *sslmode=* ]]; then
+      [[ "$url" == *\?* ]] && url+="&sslmode=verify-full" || url+="?sslmode=verify-full"
+    fi
+  fi
+  printf '%s' "$url"
 }
 
 # Number of resources of a Terraform state read from stdin; none if it is empty.
