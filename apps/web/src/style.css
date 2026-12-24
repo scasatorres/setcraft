@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+/* Dark "DJ booth" palette. */
+@theme {
+  --color-booth: #0b0b10;
+  --color-deck: #16161f;
+  --color-edge: #2a2a38;
+  --color-ink: #f2f2f7;
+  --color-muted: #a0a0b2;
+  --color-neon: #22d3ee;
+  --color-up: #34d399;
+  --color-down: #fb7185;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-booth text-ink antialiased;
+}
