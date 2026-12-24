@@ -1,6 +1,43 @@
 # setcraft
 
-Prepara sesiones de DJ por fases a partir de estilo, BPM y popularidad, y las exporta a Spotify. En construcción: por ahora el propietario puede entrar con Spotify, salir y borrar sus datos. El estado de la API y de la base de datos está en `/estado`.
+Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
+
+**Estado:** en construcción. Hoy la base está en producción: el propietario entra con Spotify, sale del dispositivo y borra sus datos. Todavía no genera sesiones ni exporta listas.
+
+## El problema
+
+Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popularidad, repartirlas en fases (calentamiento, subida, pico, cierre) y ordenarlas para que las transiciones funcionen. setcraft busca proponer ese reparto, dejar editarlo y llevarlo a una lista privada de Spotify para mezclarlo con rekordbox. Es una herramienta personal, para su propietario y hasta 5 amigos, que es lo que Spotify admite en una app sin empresa detrás.
+
+## Lo que demuestra
+
+- **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify.
+- **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
+- **Defensas de la API:** comprobación de `Origin` en las escrituras, límite de intentos de acceso en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales.
+- **Entrega continua:** fusionar en `main` prueba, aplica Terraform, migra, publica y comprueba. El plan que borre o recree la base de datos o el proyecto se frena.
+- **Pruebas contra lo que se publica:** Vitest con PostgreSQL real; Playwright, en móvil y escritorio, sobre la función empaquetada y un Spotify simulado.
+
+## Arquitectura
+
+Monorepo pnpm, TypeScript de punta a punta.
+
+| Parte | Qué es |
+| --- | --- |
+| `apps/web` | Vue 3, Vite, Pinia, Vue Router, vue-i18n (español e inglés) y Tailwind |
+| `apps/api` | Express 5, Zod, Drizzle y PostgreSQL |
+| `packages/shared` | Esquemas Zod del contrato entre la web y la API |
+| `infra/` | Terraform: Neon y Vercel |
+
+La API es un monolito modular (`identity`, `catalog`, `sets`, `export`; por ahora solo `identity` tiene código). Cada módulo se importa solo por su índice, y una regla de lint propia lo impide de otro modo. Spotify queda detrás de una interfaz (`MusicService`), que los tests sustituyen.
+
+## Decisiones
+
+| Decisión | Motivo |
+| --- | --- |
+| Monolito modular con puertos solo para lo externo | Ligero ahora y sin reescribir si crece |
+| Spotify solo en los bordes y guardando solo identificadores | No da BPM ni tonalidad a apps personales y su política restringe analizar su contenido |
+| Web y API en el mismo dominio | Cookie de primera parte y sin CORS |
+| Vercel y Neon en plan gratuito | Coste cero, para uso no comercial |
+| Infraestructura en Terraform y despliegue solo desde CI | Repetible, y nada se publica sin pasar las pruebas |
 
 ## Arrancar en local
 
@@ -68,8 +105,6 @@ Necesita Terraform, `jq`, `curl` y `gh` con la sesión iniciada. Antes, crea a m
 - Crea en GitHub el entorno `production` (solo `main`), sube los secretos y las variables, lanza `Deploy` y espera.
 
 El token de Vercel debe tener como «Scope» el equipo y todos sus proyectos: limitado a un solo proyecto, Terraform falla con `team_unauthorized`.
-
-El entorno `infra-approval`, que creaban versiones anteriores del asistente, ya no se usa: puedes borrarlo a mano en los ajustes del repositorio («Environments»).
 
 Hasta la primera ejecución del asistente, el workflow falla en el plan porque faltan los secretos, y no publica nada.
 
