@@ -1,0 +1,257 @@
+// The whole wizard, run on a copy of the script in a temporary directory, with a
+// temporary HOME and fake terraform, curl, pnpm and open. Nothing real is reached.
+import { spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const script = resolve(import.meta.dirname, 'setup-wizard.sh')
+const neonKey = 'fake-neon-key-1234'
+const vercelToken = 'fake-vercel-token-5678'
+const dbUrl = 'postgres://app:fake-db-password@db.example.com/setcraft'
+const clientId = 'a'.repeat(32)
+
+const state = JSON.stringify({
+  resources: [
+    {
+      type: 'neon_project',
+      instances: [{ attributes: { id: 'neon-1', database_name: 'setcraft', database_user: 'setcraft' } }],
+    },
+    {
+      type: 'vercel_project',
+      instances: [{ attributes: { id: 'prj_1', team_id: null }, identity: { team_id: 'team_1', project_id: 'prj_1' } }],
+    },
+  ],
+})
+
+// FAIL names one step, optionally "@n" for its nth call only.
+const prelude = `#!/usr/bin/env bash
+step() { echo "$1" >> "$FX/steps"; n=$(grep -cx "$1" "$FX/steps")
+  if [[ "\${FAIL:-}" == "$1" || "\${FAIL:-}" == "$1@$n" ]]; then echo "fake error in $1" >&2; exit 1; fi; }
+`
+const fakes: Record<string, string> = {
+  terraform: `echo "terraform $*" >> "$FX/argv"
+case "$2" in
+  init) step init ;;
+  plan) step plan ;;
+  apply) step apply; cp "$FX/state.json" "$HOME/.config/setcraft/terraform/terraform.tfstate" ;;
+  output) step output; printf setcraft.vercel.app ;;
+  *) step "$2" ;;
+esac`,
+  pnpm: `echo "pnpm $*" >> "$FX/argv"; env >> "$FX/pnpm.env"
+case "$*" in
+  install*) step install ;;
+  *db:migrate) step migrate ;;
+esac`,
+  curl: `echo "curl $*" >> "$FX/argv"; env >> "$FX/curl.env"
+[[ "$1" == -K ]] && cat > /dev/null
+case "$*" in
+  *connection_uri*) step neon; printf '{"uri":"%s"}' "$(cat "$FX/db-url")" ;;
+  */domains*) step domains; echo '{"domains":[{"name":"setcraft.vercel.app","verified":true,"redirect":null}]}' ;;
+  *-d*/v13/deployments*) step deploy; echo '{"id":"dpl_1"}' ;;
+  */v13/deployments/*) echo status >> "$FX/steps"
+    if [[ "\${FAIL:-}" == status ]]; then echo '{"readyState":"ERROR"}'; else echo '{"readyState":"READY"}'; fi ;;
+  */api/health*) step health; echo '{"api":"up","database":"up"}' ;;
+  *) step site; echo '<div id="app"></div>' ;;
+esac`,
+  open: 'exit 0',
+  'xdg-open': 'exit 0',
+}
+
+function sandbox() {
+  const root = mkdtempSync(join(tmpdir(), 'wizard-flow-'))
+  const fx = join(root, 'fx')
+  const repo = join(root, 'repo')
+  const home = join(root, 'home')
+  for (const dir of [fx, join(fx, 'bin'), join(repo, 'scripts'), join(repo, 'infra'), home])
+    mkdirSync(dir, { recursive: true })
+  copyFileSync(script, join(repo, 'scripts/setup-wizard.sh'))
+  writeFileSync(join(fx, 'state.json'), state)
+  writeFileSync(join(fx, 'db-url'), dbUrl)
+  for (const [name, body] of Object.entries(fakes))
+    writeFileSync(join(fx, 'bin', name), prelude + body + '\n', { mode: 0o755 })
+  return { root, fx, repo, home }
+}
+
+type Answers = Partial<Record<'plan' | 'migrate' | 'publish' | 'secondPlan' | 'project' | 'client', string>>
+
+function wizard(box = sandbox(), answers: Answers = {}, env: Record<string, string> = {}) {
+  const a = { plan: 'y', migrate: 'y', publish: 'y', secondPlan: 'y', project: '', client: clientId, ...answers }
+  const input = [
+    '', neonKey, '', vercelToken, '', a.project, '', // stage 1
+    '', // stage 2
+    a.plan, // stage 3
+    a.migrate, a.publish, '', // stage 4
+    a.client, a.secondPlan, // stage 5
+    '', // stage 6
+    '',
+  ].join('\n')
+  for (const log of ['steps', 'argv', 'pnpm.env', 'curl.env']) writeFileSync(join(box.fx, log), '')
+  const result = spawnSync('bash', [join(box.repo, 'scripts/setup-wizard.sh')], {
+    env: { PATH: `${box.fx}/bin:/usr/bin:/bin`, HOME: box.home, FX: box.fx, POLL_SECONDS: '0', ...env },
+    input,
+    encoding: 'utf8',
+    timeout: 30_000,
+  })
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
+  return {
+    box,
+    status: result.status,
+    output: result.stdout + result.stderr,
+    steps: read(join(box.fx, 'steps')).split('\n').filter(Boolean),
+    log: (name: string) => read(join(box.fx, name)),
+    file: (path: string) => read(join(box.root, path)),
+  }
+}
+
+const filesUnder = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    return statSync(path).isDirectory() ? filesUnder(path) : [path]
+  })
+
+const allSteps = [
+  'init', 'plan', 'apply', 'install', 'neon', 'migrate', 'deploy', 'status',
+  'output', 'domains', 'site', 'health', 'plan', 'apply',
+]
+
+describe('whole wizard', { timeout: 30_000 }, () => {
+  it('walks the six stages in order and finishes', () => {
+    const run = wizard()
+
+    expect(run.output).toContain('Setup complete')
+    expect(run.status).toBe(0)
+    expect(run.output.match(/Stage \d\/6/g)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Stage ${n}/6`))
+    expect(run.steps).toEqual(allSteps)
+  })
+
+  it('keeps secrets out of the screen, the disk, the arguments and other tools', () => {
+    const run = wizard()
+    const written = [...filesUnder(run.box.repo), ...filesUnder(run.box.home)]
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('\n')
+
+    for (const secret of [neonKey, vercelToken, 'fake-db-password']) {
+      expect(run.output).not.toContain(secret)
+      expect(run.log('argv')).not.toContain(secret)
+      expect(written).not.toContain(secret)
+    }
+    for (const key of [neonKey, vercelToken]) {
+      expect(run.log('pnpm.env')).not.toContain(key)
+      expect(run.log('curl.env')).not.toContain(key)
+    }
+  })
+
+  it('does not pass keys exported in the calling shell to pnpm or curl', () => {
+    const run = wizard(undefined, {}, { NEON_API_KEY: 'exported-neon', VERCEL_API_TOKEN: 'exported-vercel' })
+
+    expect(run.log('pnpm.env') + run.log('curl.env')).not.toMatch(/exported-(neon|vercel)/)
+  })
+
+  it('keeps the state outside the repository', () => {
+    const run = wizard()
+
+    expect(run.log('argv')).toContain(`path=${run.box.home}/.config/setcraft/terraform/terraform.tfstate`)
+    expect(filesUnder(run.box.repo).filter((f) => f.includes('tfstate'))).toEqual([])
+  })
+
+  it('can be run again, without duplicating what it saved', () => {
+    const first = wizard()
+    const second = wizard(first.box, { client: '' })
+
+    expect(second.status).toBe(0)
+    expect(second.file('repo/.env')).toBe(`SPOTIFY_CLIENT_ID='${clientId}'\n`)
+    expect(second.file('home/.config/setcraft/setup.env')).toBe("TF_VAR_project_name='setcraft'\n")
+  })
+
+  it('keeps a project name given in the environment when the question is left empty', () => {
+    const run = wizard(undefined, {}, { TF_VAR_project_name: 'my-other-name' })
+
+    expect(run.file('home/.config/setcraft/setup.env')).toContain("TF_VAR_project_name='my-other-name'")
+  })
+})
+
+describe('nothing is applied without confirmation', { timeout: 30_000 }, () => {
+  it('does not apply a declined plan and stops', () => {
+    const run = wizard(undefined, { plan: 'n' })
+
+    expect(run.status).not.toBe(0)
+    expect(run.steps).toEqual(['init', 'plan'])
+  })
+
+  it('does not migrate or deploy when the migrations are declined', () => {
+    const run = wizard(undefined, { migrate: 'n' })
+
+    expect(run.steps).not.toContain('migrate')
+    expect(run.steps).not.toContain('deploy')
+    expect(run.output).not.toContain('Setup complete')
+  })
+
+  it('does not deploy when publishing is declined', () => {
+    const run = wizard(undefined, { publish: 'n' })
+
+    expect(run.steps).not.toContain('deploy')
+    expect(run.output).not.toContain('Setup complete')
+  })
+
+  it('does not apply the second plan when it is declined', () => {
+    const run = wizard(undefined, { secondPlan: 'n' })
+
+    expect(run.steps.filter((s) => s === 'apply')).toHaveLength(1)
+    expect(run.output).toContain('SPOTIFY_CLIENT_ID en Vercel')
+  })
+})
+
+describe('a failing command', () => {
+  const failures = [
+    'init', 'plan', 'apply', 'install', 'neon', 'migrate', 'deploy', 'status',
+    'output', 'domains', 'site', 'health', 'plan@2', 'apply@2',
+  ]
+
+  // The warning mark is how the wizard says what went wrong, beyond the tool's own error.
+  it.each(failures)('%s: stops with its message, and a second run finishes', (fail) => {
+    const first = wizard(undefined, {}, { FAIL: fail })
+
+    expect.soft(first.status, 'exit code').not.toBe(0)
+    expect.soft(first.output, 'success reported').not.toContain('Setup complete')
+    expect.soft(first.output, 'message from the wizard').toMatch(/⚠ (?!Terraform no gestiona)/)
+
+    const second = wizard(first.box)
+
+    expect(second.status).toBe(0)
+    expect(second.output).toContain('Setup complete')
+  }, 30_000)
+})
+
+describe('stage 4', () => {
+  const health = (body: string) => {
+    const box = sandbox()
+    const curl = join(box.fx, 'bin/curl')
+    writeFileSync(curl, readFileSync(curl, 'utf8').replace('{"api":"up","database":"up"}', body))
+    return wizard(box)
+  }
+
+  it.each([
+    ['database down', '{"api":"up","database":"down"}'],
+    ['API down', '{"api":"down","database":"up"}'],
+    ['no database field', '{"api":"up"}'],
+    ['not JSON', 'Internal Server Error'],
+    ['empty', ''],
+  ])('does not report success with %s', (_, body) => {
+    const run = health(body)
+
+    expect(run.status).not.toBe(0)
+    expect(run.output).not.toContain('Setup complete')
+    expect(run.output).not.toContain('da API y base de datos operativas.')
+  }, 30_000)
+})

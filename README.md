@@ -29,14 +29,20 @@ pnpm e2e
 
 ## Producción
 
-Pensado para Vercel (web y API en el mismo dominio) y Neon. Todavía no está desplegado.
+Vercel (web y API en el mismo dominio) y Neon (PostgreSQL 17, Fráncfort), en sus planes gratuitos. Terraform (1.17) define ambos en `infra/`: `modules/database` es Neon y `modules/hosting` es Vercel. Todavía no está desplegado.
 
-- En Vercel, define `DATABASE_URL` con la cadena de conexión de Neon (con `sslmode=require`). No la guardes en el repositorio.
-- Define también `ENABLE_EXPERIMENTAL_COREPACK=1` para que Vercel use la versión de pnpm del proyecto (sin comprobar hasta el primer despliegue).
-- Las migraciones no se aplican al desplegar. Ejecútalas a mano desde tu equipo, pegando la cadena cuando la pida para que no quede en el historial:
+La primera puesta en marcha se hace con el asistente, desde tu equipo:
 
 ```sh
-read -rs "DATABASE_URL?Cadena de Neon: " && DATABASE_URL="$DATABASE_URL" pnpm --filter @setcraft/api db:migrate; unset DATABASE_URL
+./scripts/setup-wizard.sh
 ```
 
-La orden `read` es de zsh; en bash, `read -rsp "Cadena de Neon: " DATABASE_URL`.
+Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel sin escribirlas en disco, aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify. Se puede volver a ejecutar.
+
+- El estado de Terraform vive fuera del repositorio, en `~/.config/setcraft/terraform/`. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Haz copia; si lo pierdes hay que importar los recursos.
+- Si cambias la contraseña en Neon, sube `TF_VAR_database_url_version` (por defecto 1), aplica, vuelve a desplegar y conserva ese valor.
+- Vercel despliega cada cambio de `main`, pero **no aplica las migraciones**. Con un esquema nuevo, vuelve a ejecutar el asistente o copia la cadena directa de la consola de Neon y pégala cuando la pida esta orden de zsh, para que no quede en el historial:
+  `read -rs "DATABASE_URL?Cadena de Neon: " && DATABASE_URL="$DATABASE_URL" pnpm --filter @setcraft/api db:migrate; unset DATABASE_URL`
+- Cambios en `infra/`: ejecuta el asistente, o `terraform -chdir=infra init -backend-config="path=$HOME/.config/setcraft/terraform/terraform.tfstate"` y `apply`, con `NEON_API_KEY`, `VERCEL_API_TOKEN` y los `TF_VAR_*` en el entorno. Los que guardó el asistente están en `~/.config/setcraft/setup.env`; `TF_VAR_spotify_client_id` es el `SPOTIFY_CLIENT_ID` de `.env`. Si omites alguno, Terraform deshará ese ajuste.
+- Si Terraform falla con «Unexpected Identity Change» (fallo del proveedor de Vercel 5.34.0 sin equipo), vuelve a ejecutar el asistente: reimporta el proyecto.
+- A mano, en Vercel: acceso de su app de GitHub al repositorio y exclusión del uso de datos para entrenar IA.
