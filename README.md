@@ -45,10 +45,12 @@ Vercel (web y API en el mismo dominio) y Neon (PostgreSQL 17, Fráncfort), en su
 Al fusionar un pull request en `main`, el workflow `Deploy` (`.github/workflows/deploy.yml`):
 
 1. Ejecuta las comprobaciones de la CI. Si fallan, no toca producción.
-2. Calcula el plan de Terraform. Si propone cambios, espera tu aprobación en GitHub («Review deployments», entorno `infra-approval`) y entonces vuelve a planificar y aplica ese plan, solo si sus recursos y acciones son los que se calcularon antes. Si los rechazas, falla, el plan ha cambiado o `infra-approval` ya no tiene revisores, no sigue.
+2. Calcula el plan de Terraform y lo aplica sin pedir aprobación: la revisión es la del pull request. Si el plan borra o recrea el proyecto de Vercel o el de Neon, falla antes de aplicar nada y nombra el recurso.
 3. Aplica las migraciones, construye, publica en Vercel y comprueba `/`, `/api/health` y el inicio de login. Si algo no responde bien, la ejecución falla.
 
-Vercel no publica por su cuenta (`vercel.json`), tampoco vistas previas. Las migraciones deben ser compatibles hacia atrás: se aplican mientras la versión anterior sigue publicada. `Deploy` también se puede lanzar a mano sobre `main`, desde la pestaña Actions. Solo toca producción desde el último commit de `main`: repetir («Re-run») una ejecución antigua, o aprobarla cuando `main` ya ha avanzado, falla.
+Vercel no publica por su cuenta (`vercel.json`), tampoco vistas previas. Las migraciones deben ser compatibles hacia atrás: se aplican mientras la versión anterior sigue publicada. `Deploy` también se puede lanzar a mano sobre `main`, desde la pestaña Actions. Solo toca producción desde el último commit de `main`: repetir («Re-run») una ejecución antigua falla.
+
+Para borrar o recrear uno de esos dos proyectos a propósito, lanza `Deploy` a mano sobre `main` marcando `allow_destroy` (un `push` nunca lo permite). Mientras no se haga o se corrija el código, cada fusión fallará en ese paso. El proyecto de Neon tiene además `prevent_destroy` en `infra/modules/database`: mientras siga ahí, Terraform rechaza el plan aunque se marque `allow_destroy`.
 
 Tras un [Instant Rollback](https://vercel.com/docs/instant-rollback) en Vercel, los despliegues nuevos no se asignan solos al dominio hasta deshacerlo (promoviendo otro despliegue).
 
@@ -63,7 +65,11 @@ Necesita Terraform, `jq`, `curl` y `gh` con la sesión iniciada. Antes, crea a m
 - Pide las claves de Neon y Vercel y esa cadena una sola vez, y las guarda en el llavero de macOS, nunca en un archivo (`./scripts/setup-wizard.sh --olvidar-claves` las borra; sin macOS se piden cada vez).
 - Si el nuevo backend está vacío, le copia (tras preguntar) el estado que hubiera en `~/.config/setcraft/terraform/`; si ya tiene recursos, no lo toca. Después enseña el plan. No aplica nada.
 - Guía el alta de la app de Spotify.
-- Crea en GitHub los entornos `production` (solo `main`) e `infra-approval` (tú como revisor), sube los secretos y las variables, lanza `Deploy` y espera.
+- Crea en GitHub el entorno `production` (solo `main`), sube los secretos y las variables, lanza `Deploy` y espera.
+
+El token de Vercel debe tener como «Scope» el equipo y todos sus proyectos: limitado a un solo proyecto, Terraform falla con `team_unauthorized`.
+
+El entorno `infra-approval`, que creaban versiones anteriores del asistente, ya no se usa: puedes borrarlo a mano en los ajustes del repositorio («Environments»).
 
 Hasta la primera ejecución del asistente, el workflow falla en el plan porque faltan los secretos, y no publica nada.
 

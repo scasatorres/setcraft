@@ -26,11 +26,12 @@ const settings = {
 const login =
   'https://accounts.spotify.com/authorize?client_id=client&redirect_uri=https%3A%2F%2Fsetcraft.vercel.app%2Fapi%2Fauth%2Fcallback'
 
-const plan = (actions = ['update'], address = 'module.hosting.vercel_project.this', value = 'old') =>
+const plan = (actions = ['update'], type = 'vercel_project') =>
   JSON.stringify({
     format_version: '1.2',
-    resource_changes: [{ address, change: { actions, after: { value: `fake-plan-${value}` } } }],
-    output_changes: { production_domain: { actions: ['no-op'], after: `fake-plan-${value}` } },
+    resource_changes: [
+      { address: `module.x.${type}.this`, type, change: { actions, after: { value: 'fake-plan-value' } } },
+    ],
   })
 
 const prelude = `#!/usr/bin/env bash
@@ -41,10 +42,9 @@ const fakes: Record<string, string> = {
 case "$2" in
   init) step init ;;
   plan) step plan
-    for arg in "$@"; do [[ "$arg" != -out=* ]] || { echo plan > "\${arg#-out=}"; echo "\${arg#-out=}" >> "$FX/plan-files"; }; done
-    exit "\${PLAN_STATUS:-0}" ;;
-  show) step show; [[ -f "$4" ]] && printf '%s' "$PLAN_JSON" ;;
-  apply) [[ -f "\${@: -1}" ]] || exit 1; step apply ;;
+    for arg in "$@"; do [[ "$arg" != -out=* ]] || { echo plan > "\${arg#-out=}"; echo "\${arg#-out=}" >> "$FX/plan-files"; }; done ;;
+  show) step show; [[ -f "$4" ]] && printf '%s' "$PLAN_JSON"; exit "\${SHOW_STATUS:-0}" ;;
+  apply) [[ -f "\${@: -1}" ]] || exit 1; [[ -z "\${CANCEL:-}" ]] || kill -TERM "$PPID"; step apply ;;
   output)
     [[ "\${NO_OUTPUT:-}" != "$4" ]] || exit 1
     [[ "\${EMPTY_OUTPUT:-}" != "$4" ]] || exit 0
@@ -67,7 +67,6 @@ esac`,
   curl: `echo "curl $*" >> "$FX/argv"; env >> "$FX/curl.env"
 [[ "$1" == -K ]] && cat > /dev/null
 case "$*" in
-  */environments/infra-approval*) step reviewers; printf '%s' "$ENVIRONMENT" ;;
   *connection_uri*) step neon; printf '{"uri":"${dbUrl}"}' ;;
   */domains*) step domains; printf '{"domains":[{"name":"%s","verified":true,"redirect":null}]}' "\${REAL_DOMAIN:-setcraft.vercel.app}" ;;
   */api/health*) step health; if [[ -n "\${HEALTH:-}" ]]; then echo "$HEALTH"; else echo '{"api":"up","database":"up"}'; fi ;;
@@ -76,7 +75,7 @@ case "$*" in
 esac`,
 }
 
-function deploy(command: string, env: Record<string, string> = {}) {
+function deploy(command: string, env: Record<string, string> = {}, extra: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-'))
   const fx = join(root, 'fx')
   const repo = join(root, 'repo')
@@ -84,7 +83,7 @@ function deploy(command: string, env: Record<string, string> = {}) {
     mkdirSync(dir, { recursive: true })
   for (const file of ['deploy.sh', 'setup-wizard.sh'])
     copyFileSync(resolve(import.meta.dirname, file), join(repo, 'scripts', file))
-  for (const [name, body] of Object.entries(fakes))
+  for (const [name, body] of Object.entries({ ...fakes, ...extra }))
     writeFileSync(join(fx, 'bin', name), prelude + body + '\n', { mode: 0o755 })
   const result = spawnSync('bash', [join(repo, 'scripts/deploy.sh'), command], {
     env: {
@@ -92,15 +91,9 @@ function deploy(command: string, env: Record<string, string> = {}) {
       HOME: root,
       FX: fx,
       POLL_SECONDS: '0',
-      GITHUB_OUTPUT: join(fx, 'github-output'),
       LOGIN_ANSWER: JSON.stringify({ url: login }),
       PLAN_JSON: plan(),
       RUNNER_TEMP: root,
-      GITHUB_TOKEN: 'fake-github-token',
-      GITHUB_REPOSITORY: 'owner/setcraft',
-      ENVIRONMENT: JSON.stringify({
-        protection_rules: [{ type: 'required_reviewers', reviewers: [{ type: 'User' }] }],
-      }),
       ...secrets,
       ...settings,
       ...env,
@@ -117,27 +110,31 @@ function deploy(command: string, env: Record<string, string> = {}) {
   }
 }
 
-describe('plan', () => {
-  it.each([
-    ['0', 'false'],
-    ['2', 'true'],
-  ])('with exit code %s of Terraform, says changes=%s', (code, changes) => {
-    const run = deploy('plan', { PLAN_STATUS: code })
+describe('apply', () => {
+  const apply = (env: Record<string, string> = {}) => deploy('apply', env)
+
+  it('applies the plan it has just saved and checked, without asking, and deletes it', () => {
+    const run = apply()
+    const file = run.log('plan-files').trim()
 
     expect(run.status).toBe(0)
-    expect(run.log('github-output')).toMatch(new RegExp(`^changes=${changes}\ndigest=[0-9a-f]{64}\n$`))
-    expect(run.log('argv')).toContain('plan -input=false -detailed-exitcode')
+    expect(run.steps).toEqual(['init', 'plan', 'show', 'apply'])
+    expect(run.log('argv')).toContain(`show -json ${file}\n`)
+    expect(run.log('argv')).toContain(`apply -input=false ${file}\n`)
+    expect(existsSync(file)).toBe(false)
   })
 
-  it('fails when the plan fails, without saying anything about changes', () => {
-    const run = deploy('plan', { PLAN_STATUS: '1' })
+  it('keeps the owner ID, the keys and the values of the plan out of the arguments and the log', () => {
+    const run = apply()
 
-    expect(run.status).not.toBe(0)
-    expect(run.log('github-output')).toBe('')
+    for (const secret of [...Object.values(secrets), 'fake-owner-id', 'fake-plan-value']) {
+      expect(run.log('argv')).not.toContain(secret)
+      expect(run.output).not.toContain(secret)
+    }
   })
 
   it('leaves unset the settings that arrive empty', () => {
-    const env = deploy('plan').log('terraform.env')
+    const env = apply().log('terraform.env')
 
     expect(env).toContain('TF_VAR_vercel_team=team_1\n')
     expect(env).toContain('TF_VAR_owner_spotify_id=fake-owner-id\n')
@@ -148,7 +145,7 @@ describe('plan', () => {
   it.each(['NEON_API_KEY', 'VERCEL_API_TOKEN', 'PG_CONN_STR', ...Object.keys(settings).slice(0, 5)])(
     'does not reach Terraform without %s',
     (name) => {
-      const run = deploy('plan', { [name]: '' })
+      const run = apply({ [name]: '' })
 
       expect(run.status).not.toBe(0)
       expect(run.output).toContain(name)
@@ -156,90 +153,123 @@ describe('plan', () => {
     },
   )
 
-  it('deletes the saved plan, and prints none of its values', () => {
-    const run = deploy('plan', { PLAN_STATUS: '2' })
-    const file = run.log('plan-files').trim()
+  describe.each(['vercel_project', 'neon_project'])('a plan that deletes a %s', (type) => {
+    it.each([[['delete']], [['delete', 'create']], [['create', 'delete']]])(
+      'with actions %j applies nothing, and names it',
+      (actions) => {
+        for (const env of [{}, { ALLOW_DESTROY: '' }, { ALLOW_DESTROY: 'false' }] as Record<string, string>[]) {
+          const run = apply({ PLAN_JSON: plan(actions, type), ...env })
 
-    expect(file).not.toBe('')
-    expect(existsSync(file)).toBe(false)
-    expect(run.output + run.log('github-output') + run.log('argv')).not.toContain('fake-plan-old')
+          expect(run.status).not.toBe(0)
+          expect(run.output).toContain(`borra o recrea module.x.${type}.this`)
+          expect(run.output).not.toContain('fake-plan-value')
+          expect(run.steps).not.toContain('apply')
+          expect(existsSync(run.log('plan-files').trim())).toBe(false)
+        }
+      },
+    )
+
+    it('is applied when the run allows it', () => {
+      const run = apply({ PLAN_JSON: plan(['delete', 'create'], type), ALLOW_DESTROY: 'true' })
+
+      expect(run.status).toBe(0)
+      expect(run.steps).toContain('apply')
+    })
   })
 
-  it('fails when the plan cannot be read, without saying anything about changes', () => {
-    for (const env of [{ FAIL: 'show' }, { PLAN_JSON: '' }, { PLAN_JSON: '{}' }]) {
-      const run = deploy('plan', env)
+  it.each([
+    ['updates a project', plan(['update'])],
+    ['creates a project', plan(['create'], 'neon_project')],
+    ['replaces another resource', plan(['delete', 'create'], 'vercel_project_environment_variable')],
+    ['changes nothing', '{"format_version":"1.2"}'],
+  ])('applies a plan that %s', (_, json) => {
+    const run = apply({ PLAN_JSON: json })
 
-      expect(run.status).not.toBe(0)
-      expect(run.log('github-output')).toBe('')
-    }
+    expect(run.status).toBe(0)
+    expect(run.steps).toContain('apply')
+  })
+
+  it.each([
+    ['cannot be shown', { FAIL: 'show' }],
+    ['comes back empty', { PLAN_JSON: '' }],
+    ['is not a plan', { PLAN_JSON: '{}' }],
+  ])('applies nothing when the plan %s', (_, env: Record<string, string>) => {
+    const run = apply(env)
+
+    expect(run.status).not.toBe(0)
+    expect(run.steps).not.toContain('apply')
+  })
+
+  it.each(['init', 'plan', 'apply'])('fails when %s fails', (step) => {
+    const run = apply({ FAIL: step })
+
+    expect(run.status).not.toBe(0)
+    expect(run.steps.at(-1)).toBe(step)
   })
 })
 
-// The digest that the plan job publishes for a plan.
-const digestOf = (json: string) =>
-  /digest=(\w+)/.exec(deploy('plan', { PLAN_JSON: json }).log('github-output'))![1]!
-
-describe('apply', () => {
-  const approved = digestOf(plan())
-  const apply = (env: Record<string, string> = {}) => deploy('apply', { PLAN_DIGEST: approved, ...env })
-
-  it('applies the plan it has just saved, and deletes it', () => {
-    const run = apply()
-    const file = run.log('plan-files').trim()
-
-    expect(run.status).toBe(0)
-    expect(run.steps).toEqual(['reviewers', 'init', 'plan', 'show', 'apply'])
-    expect(run.log('argv')).toContain(`apply -input=false ${file}\n`)
-    expect(run.log('argv')).not.toContain('-auto-approve')
-    expect(existsSync(file)).toBe(false)
+describe('the check of the plan does not fail open', () => {
+  const change = (address: string, type: string, actions: string[], rest: object = {}) => ({
+    address,
+    type,
+    change: { actions },
+    ...rest,
   })
-
-  it('keeps the owner ID, the keys and the values of the plan out of the arguments and the log', () => {
-    const run = apply()
-
-    for (const secret of [...Object.values(secrets), 'fake-owner-id', 'fake-github-token', 'fake-plan-old']) {
-      expect(run.log('argv')).not.toContain(secret)
-      expect(run.output).not.toContain(secret)
-    }
-    for (const log of ['curl.env', 'terraform.env']) expect(run.log(log)).not.toContain('fake-github-token')
-  })
-
-  it('applies a plan where only the values differ', () => {
-    expect(apply({ PLAN_JSON: plan(['update'], 'module.hosting.vercel_project.this', 'new') }).status).toBe(0)
-  })
-
-  it.each([
-    ['the actions differ', { PLAN_JSON: plan(['delete', 'create']) }],
-    ['the addresses differ', { PLAN_JSON: plan(['update'], 'module.database.neon_project.this') }],
-    ['no plan was approved', { PLAN_DIGEST: '' }],
-  ])('applies nothing when %s', (_, env: Record<string, string>) => {
-    const run = apply(env)
-
+  const json = (...changes: object[]) => JSON.stringify({ format_version: '1.2', resource_changes: changes })
+  const refused = (run: ReturnType<typeof deploy>) => {
     expect(run.status).not.toBe(0)
-    expect(run.output).toContain('no es el aprobado')
+    expect(run.steps).toContain('show')
     expect(run.steps).not.toContain('apply')
     expect(existsSync(run.log('plan-files').trim())).toBe(false)
+  }
+
+  it.each([
+    ['is cut short', { PLAN_JSON: plan(['delete']).slice(0, 60) }],
+    ['has something after the JSON', { PLAN_JSON: `${plan()} not json` }],
+    ['is null', { PLAN_JSON: 'null' }],
+    ['is shown in full by a command that then fails', { SHOW_STATUS: '1' }],
+  ])('applies nothing when the plan %s', (_, env: Record<string, string>) => {
+    refused(deploy('apply', env))
   })
 
   it.each([
-    ['has no rules, as one that GitHub has just created', { ENVIRONMENT: '{"protection_rules":[]}' }],
-    ['only has other rules', { ENVIRONMENT: '{"protection_rules":[{"type":"wait_timer"}]}' }],
-    ['has nobody to review', { ENVIRONMENT: '{"protection_rules":[{"type":"required_reviewers","reviewers":[]}]}' }],
-    ['cannot be read', { FAIL: 'reviewers' }],
-  ])('applies nothing when «infra-approval» %s', (_, env: Record<string, string>) => {
-    const run = apply(env)
+    ['fails', 'exit 2'],
+    ['is killed', 'kill -KILL $$'],
+  ])('applies nothing when jq %s', (_, jq) => {
+    refused(deploy('apply', {}, { jq }))
+  })
+
+  it('names every project, in nested modules, with indexes and deposed objects', () => {
+    const run = deploy('apply', {
+      PLAN_JSON: json(
+        change('module.a.module.b.neon_project.this["eu"]', 'neon_project', ['delete']),
+        change('vercel_project.this[0]', 'vercel_project', ['create', 'delete']),
+        change('module.hosting.vercel_project.old', 'vercel_project', ['delete'], { deposed: '00000001' }),
+        change('module.hosting.vercel_project.kept', 'vercel_project', ['no-op']),
+      ),
+    })
+
+    refused(run)
+    expect(run.output).toContain(
+      'borra o recrea module.a.module.b.neon_project.this["eu"] vercel_project.this[0] module.hosting.vercel_project.old: no aplico',
+    )
+    expect(run.output).not.toContain('kept')
+  })
+
+  it.each(['TRUE', '1', 'yes', ' true'])('does not take «%s» as leave to delete', (value) => {
+    refused(deploy('apply', { PLAN_JSON: plan(['delete']), ALLOW_DESTROY: value }))
+  })
+
+  it.each([
+    ['the apply fails', { FAIL: 'apply' }],
+    ['the run is cancelled during the apply', { CANCEL: '1' }],
+  ])('deletes the saved plan when %s', (_, env: Record<string, string>) => {
+    const run = deploy('apply', env)
 
     expect(run.status).not.toBe(0)
-    expect(run.output).toContain('infra-approval')
-    expect(run.steps).toEqual(['reviewers'])
-  })
-
-  it('asks for the environment of its own repository', () => {
-    expect(apply().log('argv')).toContain('https://api.github.com/repos/owner/setcraft/environments/infra-approval\n')
-  })
-
-  it('fails when the apply fails', () => {
-    expect(apply({ FAIL: 'apply' }).status).not.toBe(0)
+    expect(run.steps).toContain('apply')
+    expect(run.log('plan-files').trim()).not.toBe('')
+    expect(existsSync(run.log('plan-files').trim())).toBe(false)
   })
 })
 
@@ -316,9 +346,9 @@ describe('release', () => {
   })
 })
 
-describe.each(['plan', 'apply', 'release'])('%s of a run of GitHub Actions', (command) => {
+describe.each(['apply', 'release'])('%s of a run of GitHub Actions', (command) => {
   it('goes on when its commit is the tip of main', () => {
-    const run = deploy(command, { GITHUB_SHA: 'abc123', TIP: 'abc123', PLAN_DIGEST: digestOf(plan()) })
+    const run = deploy(command, { GITHUB_SHA: 'abc123', TIP: 'abc123' })
 
     expect(run.status).toBe(0)
     expect(run.log('argv')).toContain('git ls-remote origin refs/heads/main\n')
