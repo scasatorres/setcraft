@@ -2,8 +2,11 @@ terraform {
   # Ephemeral outputs and write-only arguments need 1.11 or later.
   required_version = ">= 1.17"
 
-  # The state holds secrets: its path is given to `init`, outside the repository.
-  backend "local" {}
+  # In its own Neon project, apart from the one it manages, with locking. The
+  # connection string comes from PG_CONN_STR, never from this repository.
+  backend "pg" {
+    schema_name = "setcraft"
+  }
 
   required_providers {
     neon = {

@@ -38,23 +38,44 @@ pnpm e2e
 
 ## Producción
 
-Vercel (web y API en el mismo dominio) y Neon (PostgreSQL 17, Fráncfort), en sus planes gratuitos. Terraform (1.17) define ambos en `infra/`: `modules/database` es Neon y `modules/hosting` es Vercel. Todavía no está desplegado.
+Vercel (web y API en el mismo dominio) y Neon (PostgreSQL 17, Fráncfort), en sus planes gratuitos. Terraform (1.17) define ambos en `infra/`: `modules/database` es Neon y `modules/hosting` es Vercel.
 
-La primera puesta en marcha se hace con el asistente, desde tu equipo:
+### Cómo se despliega
+
+Al fusionar un pull request en `main`, el workflow `Deploy` (`.github/workflows/deploy.yml`):
+
+1. Ejecuta las comprobaciones de la CI. Si fallan, no toca producción.
+2. Calcula el plan de Terraform. Si propone cambios, espera tu aprobación en GitHub («Review deployments», entorno `infra-approval`) y entonces vuelve a planificar y aplica ese plan, solo si sus recursos y acciones son los que se calcularon antes. Si los rechazas, falla, el plan ha cambiado o `infra-approval` ya no tiene revisores, no sigue.
+3. Aplica las migraciones, construye, publica en Vercel y comprueba `/`, `/api/health` y el inicio de login. Si algo no responde bien, la ejecución falla.
+
+Vercel no publica por su cuenta (`vercel.json`), tampoco vistas previas. Las migraciones deben ser compatibles hacia atrás: se aplican mientras la versión anterior sigue publicada. `Deploy` también se puede lanzar a mano sobre `main`, desde la pestaña Actions. Solo toca producción desde el último commit de `main`: repetir («Re-run») una ejecución antigua, o aprobarla cuando `main` ya ha avanzado, falla.
+
+Tras un [Instant Rollback](https://vercel.com/docs/instant-rollback) en Vercel, los despliegues nuevos no se asignan solos al dominio hasta deshacerlo (promoviendo otro despliegue).
+
+### Primera puesta en marcha y cambio de claves
 
 ```sh
 ./scripts/setup-wizard.sh
 ```
 
-Necesita Terraform, `jq`, `curl` y pnpm. Pide las claves de Neon y Vercel una sola vez y las guarda en el llavero de macOS, nunca en un archivo (`./scripts/setup-wizard.sh --olvidar-claves` las borra; sin macOS se piden cada vez). Después aplica Terraform tras enseñar el plan, aplica las migraciones, despliega la rama `main` de GitHub, comprueba `/` y `/api/health`, y guía el alta de la app de Spotify: pide el «Client ID» y tu ID de usuario, los lleva a Vercel junto con la dirección pública y vuelve a publicar. Se puede volver a ejecutar; en los ajustes opcionales, `-` borra el valor guardado.
+Necesita Terraform, `jq`, `curl` y `gh` con la sesión iniciada. Antes, crea a mano en Neon un proyecto aparte para el estado de Terraform y ten a mano su cadena de conexión directa. El asistente:
 
-Antes de migrar exige que tu copia esté limpia y en el último commit de `main` en GitHub, para que las migraciones y el despliegue sean del mismo código.
+- Pide las claves de Neon y Vercel y esa cadena una sola vez, y las guarda en el llavero de macOS, nunca en un archivo (`./scripts/setup-wizard.sh --olvidar-claves` las borra; sin macOS se piden cada vez).
+- Si el nuevo backend está vacío, le copia (tras preguntar) el estado que hubiera en `~/.config/setcraft/terraform/`; si ya tiene recursos, no lo toca. Después enseña el plan. No aplica nada.
+- Guía el alta de la app de Spotify.
+- Crea en GitHub los entornos `production` (solo `main`) e `infra-approval` (tú como revisor), sube los secretos y las variables, lanza `Deploy` y espera.
 
-- El estado de Terraform vive fuera del repositorio, en `~/.config/setcraft/terraform/`. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Haz copia; si lo pierdes hay que importar los recursos.
-- Si cambias la contraseña en Neon, sube `TF_VAR_database_url_version` (por defecto 1), aplica, vuelve a desplegar y conserva ese valor.
-- Vercel despliega cada cambio de `main`, pero **no aplica las migraciones**. Con un esquema nuevo, vuelve a ejecutar el asistente o copia la cadena directa de la consola de Neon y pégala cuando la pida esta orden de zsh, para que no quede en el historial:
-  `read -rs "DATABASE_URL?Cadena de Neon: " && DATABASE_URL="$DATABASE_URL" pnpm --filter @setcraft/api db:migrate; unset DATABASE_URL`
-- Cambios en `infra/`: ejecuta el asistente, o `terraform -chdir=infra init -backend-config="path=$HOME/.config/setcraft/terraform/terraform.tfstate"` y `apply`, con `NEON_API_KEY`, `VERCEL_API_TOKEN` y los `TF_VAR_*` en el entorno. Los que guardó el asistente están en `~/.config/setcraft/setup.env`; `TF_VAR_spotify_client_id` y `TF_VAR_owner_spotify_id` son `SPOTIFY_CLIENT_ID` y `OWNER_SPOTIFY_ID` de `.env`. Si omites alguno, Terraform deshará ese ajuste. `PUBLIC_URL` sale de `TF_VAR_production_domain`.
-- Terraform genera `APP_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `TF_VAR_app_secret_version` (por defecto 1), aplica, vuelve a desplegar y conserva ese valor.
-- Si Terraform falla con «Unexpected Identity Change» (fallo del proveedor de Vercel 5.34.0 sin equipo), vuelve a ejecutar el asistente: reimporta el proyecto.
+Hasta la primera ejecución del asistente, el workflow falla en el plan porque faltan los secretos, y no publica nada.
+
+Para cambiar una clave (por ejemplo, cuando caduque el token de Vercel): `--olvidar-claves` y vuelve a ejecutar el asistente. Para cambiar un ajuste, edita la variable del entorno `production` en GitHub o vuelve a ejecutar el asistente (en los opcionales, `-` borra el valor). El asistente parte de las variables de GitHub: prevalecen sobre lo guardado en tu equipo.
+
+| En el entorno `production` | Nombres |
+| --- | --- |
+| Secretos | `NEON_API_KEY`, `VERCEL_API_TOKEN`, `TF_STATE_CONN_STR`, `OWNER_SPOTIFY_ID` |
+| Variables | `SPOTIFY_CLIENT_ID`, `PROJECT_NAME`, `VERCEL_TEAM`, `PRODUCTION_DOMAIN`, y si hacen falta `NEON_ORG_ID`, `DATABASE_URL_VERSION`, `APP_SECRET_VERSION`, `REPOSITORY`, `NEON_REGION`, `VERCEL_REGION` |
+
+- El estado de Terraform está en el esquema `setcraft` del proyecto de Neon aparte, con bloqueo. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Si pierdes ese proyecto hay que importar los recursos; conserva el archivo local como copia.
+- Si cambias la contraseña en Neon, sube la variable `DATABASE_URL_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
+- Terraform genera `APP_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `APP_SECRET_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
+- Quien controle `main` o tu cuenta de GitHub controla Neon y Vercel.
 - A mano, en Vercel: acceso de su app de GitHub al repositorio y exclusión del uso de datos para entrenar IA.

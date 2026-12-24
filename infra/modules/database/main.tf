@@ -58,3 +58,15 @@ output "database_url" {
   sensitive   = true
   ephemeral   = true
 }
+
+output "project_id" {
+  value = neon_project.this.id
+}
+
+output "database_name" {
+  value = neon_project.this.database_name
+}
+
+output "database_user" {
+  value = neon_project.this.database_user
+}

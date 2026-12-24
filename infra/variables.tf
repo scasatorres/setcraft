@@ -52,6 +52,8 @@ variable "owner_spotify_id" {
   description = "Spotify user ID of the owner, the only account that can sign in."
   type        = string
   default     = ""
+  # The logs of the CI are public.
+  sensitive = true
 }
 
 variable "app_secret_version" {

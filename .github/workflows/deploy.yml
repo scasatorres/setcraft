@@ -1,0 +1,134 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # The setup wizard launches it by hand.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time: a run half way is never cancelled. A run launched on another
+# branch gets its own group: in this one it would displace a pending run of main.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      digest: ${{ steps.plan.outputs.digest }}
+    env:
+      TF_VAR_project_name: ${{ vars.PROJECT_NAME }}
+      TF_VAR_vercel_team: ${{ vars.VERCEL_TEAM }}
+      TF_VAR_production_domain: ${{ vars.PRODUCTION_DOMAIN }}
+      TF_VAR_spotify_client_id: ${{ vars.SPOTIFY_CLIENT_ID }}
+      TF_VAR_neon_org_id: ${{ vars.NEON_ORG_ID }}
+      TF_VAR_database_url_version: ${{ vars.DATABASE_URL_VERSION }}
+      TF_VAR_app_secret_version: ${{ vars.APP_SECRET_VERSION }}
+      TF_VAR_github_repository: ${{ vars.REPOSITORY }}
+      TF_VAR_neon_region: ${{ vars.NEON_REGION }}
+      TF_VAR_vercel_region: ${{ vars.VERCEL_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - id: plan
+        run: ./scripts/deploy.sh plan
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
+          PG_CONN_STR: ${{ secrets.TF_STATE_CONN_STR }}
+          TF_VAR_owner_spotify_id: ${{ secrets.OWNER_SPOTIFY_ID }}
+
+  # Waits for the review of the owner. No secrets here.
+  approve:
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: infra-approval
+    steps:
+      - run: echo "Cambios de infraestructura aprobados."
+
+  # Plans again: a saved plan holds secrets and artifacts of this repository are public.
+  # It applies only if the addresses and actions are the approved ones.
+  apply:
+    needs: [plan, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      # To check that «infra-approval» still has reviewers.
+      actions: read
+    env:
+      TF_VAR_project_name: ${{ vars.PROJECT_NAME }}
+      TF_VAR_vercel_team: ${{ vars.VERCEL_TEAM }}
+      TF_VAR_production_domain: ${{ vars.PRODUCTION_DOMAIN }}
+      TF_VAR_spotify_client_id: ${{ vars.SPOTIFY_CLIENT_ID }}
+      TF_VAR_neon_org_id: ${{ vars.NEON_ORG_ID }}
+      TF_VAR_database_url_version: ${{ vars.DATABASE_URL_VERSION }}
+      TF_VAR_app_secret_version: ${{ vars.APP_SECRET_VERSION }}
+      TF_VAR_github_repository: ${{ vars.REPOSITORY }}
+      TF_VAR_neon_region: ${{ vars.NEON_REGION }}
+      TF_VAR_vercel_region: ${{ vars.VERCEL_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: ./scripts/deploy.sh apply
+        env:
+          PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
+          PG_CONN_STR: ${{ secrets.TF_STATE_CONN_STR }}
+          TF_VAR_owner_spotify_id: ${{ secrets.OWNER_SPOTIFY_ID }}
+
+  # Skipped when the changes are rejected or their apply fails.
+  release:
+    needs: [plan, apply]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.apply.result == 'success' ||
+      (needs.apply.result == 'skipped' && needs.plan.outputs.changes == 'false'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: ./scripts/deploy.sh release
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
+          PG_CONN_STR: ${{ secrets.TF_STATE_CONN_STR }}
