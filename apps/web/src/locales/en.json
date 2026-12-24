@@ -150,7 +150,8 @@
     },
     "full": {
       "title": "No seats left",
-      "text": "Spotify admits 5 people besides you. To create another one, revoke a pending invitation."
+      "text": "Spotify admits 5 people besides you. To create another one, revoke a pending invitation.",
+      "textNoPending": "Spotify admits 5 people besides you, and all of them are already in. Access cannot be withdrawn from setcraft yet."
     },
     "empty": {
       "title": "You have not invited anyone yet",

@@ -39,7 +39,7 @@ export function keepInvitation(code: string) {
 /** Asks whether the link serves, without spending it, and forgets it if it does not. */
 export async function checkInvitation(
   invitation: string,
-): Promise<LinkCheck | { retryAfter: number } | 'no-disponible'> {
+): Promise<LinkCheck | 'intentos' | 'no-disponible'> {
   try {
     const response = await fetch('/api/auth/invitation', {
       method: 'POST',
@@ -47,9 +47,7 @@ export async function checkInvitation(
       body: JSON.stringify({ invitation }),
       signal: AbortSignal.timeout(10_000),
     })
-    if (response.status === 429) {
-      return { retryAfter: Number(response.headers.get('retry-after')) || 600 }
-    }
+    if (response.status === 429) return 'intentos'
     if (!response.ok) return 'no-disponible'
     const link = linkCheckSchema.parse(await response.json())
     if (link.status !== 'valid') forgetInvitation()

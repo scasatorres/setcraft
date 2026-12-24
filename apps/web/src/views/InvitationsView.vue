@@ -111,13 +111,15 @@ async function follow(result: ActionResult | null) {
 }
 
 function askToRevoke(invitation: Invitation) {
+  // The confirmation could not be carried out, and closing it would look done.
+  if (busy.value) return
   revoking.value = invitation
   dialog.value?.open()
 }
 
 async function revoke() {
-  const { id, label: name } = revoking.value!
-  const result = await run(() => store.revoke(id, name))
+  const { id } = revoking.value!
+  const result = await run(() => store.revoke(id))
   // Closing gives the focus back to the opener, so it is moved afterwards.
   dialog.value?.close()
   await follow(result)
@@ -127,7 +129,11 @@ async function remove(id: string) {
   await follow(await run(() => store.remove(id)))
 }
 
-onMounted(store.load)
+async function load() {
+  if ((await store.load()) === 'expired') await router.push('/entrar')
+}
+
+onMounted(load)
 onUnmounted(store.forgetLink)
 </script>
 
@@ -166,7 +172,7 @@ onUnmounted(store.forgetLink)
       :text="t('invitations.error.text')"
     >
       <div>
-        <button type="button" class="btn" @click="store.load">{{ t('invitations.error.reload') }}</button>
+        <button type="button" class="btn" @click="load">{{ t('invitations.error.reload') }}</button>
       </div>
     </AppNotice>
 
@@ -202,7 +208,11 @@ onUnmounted(store.forgetLink)
       </div>
 
       <div v-if="full" ref="fullNotice" tabindex="-1">
-        <AppNotice kind="warning" :title="t('invitations.full.title')" :text="t('invitations.full.text')" />
+        <AppNotice
+          kind="warning"
+          :title="t('invitations.full.title')"
+          :text="t(store.seats.pending ? 'invitations.full.text' : 'invitations.full.textNoPending')"
+        />
       </div>
       <form v-else class="flex flex-col gap-4 rounded-xl border border-edge bg-deck p-4" novalidate @submit.prevent="create">
         <h2 class="text-xl font-semibold">{{ t('invitations.form.title') }}</h2>
@@ -268,6 +278,7 @@ onUnmounted(store.forgetLink)
                 type="button"
                 class="btn btn-danger"
                 :aria-label="t('invitations.revoke.of', { label: invitation.label })"
+                :aria-disabled="busy"
                 @click="askToRevoke(invitation)"
               >
                 {{ t('invitations.revoke.open') }}

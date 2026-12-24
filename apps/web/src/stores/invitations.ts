@@ -29,9 +29,10 @@ export const useInvitationsStore = defineStore('invitations', () => {
   }
 
   /** Reads the list again, leaving the current one on screen meanwhile. */
-  async function refresh() {
+  async function refresh(): Promise<'expired' | void> {
     try {
       const response = await send('')
+      if (response.status === 401) return 'expired'
       if (!response.ok) throw new Error()
       const body = invitationListSchema.parse(await response.json())
       list.value = body.invitations
@@ -42,9 +43,10 @@ export const useInvitationsStore = defineStore('invitations', () => {
     }
   }
 
+  /** 'expired' means the access is over: the list will not come. */
   async function load() {
     status.value = 'loading'
-    await refresh()
+    return refresh()
   }
 
   async function act(
@@ -58,7 +60,7 @@ export const useInvitationsStore = defineStore('invitations', () => {
       if (response.status === 401) return 'expired'
       if (response.ok) await onDone?.(response)
       else if (response.status !== 409) return 'failed'
-      await refresh()
+      if ((await refresh()) === 'expired') return 'expired'
       return response.ok ? 'done' : 'conflict'
     } catch {
       return 'failed'
@@ -71,9 +73,9 @@ export const useInvitationsStore = defineStore('invitations', () => {
       created.value = createdInvitationSchema.parse(await response.json())
     })
 
-  const revoke = (id: string, label: string) =>
+  const revoke = (id: string) =>
     act(`/${id}/revoke`, 'POST', undefined, async () => {
-      if (created.value?.label === label) created.value = null
+      if (created.value?.id === id) created.value = null
     })
 
   const remove = (id: string) => act(`/${id}`, 'DELETE')

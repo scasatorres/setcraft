@@ -20,12 +20,14 @@ type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
 /** For small bodies only: a label or the code of a link. */
 export const jsonBody = express.json({ limit: '1kb' })
 
-const stillPending = sql`${invitations.usedAt} is null and ${invitations.revokedAt} is null and ${invitations.expiresAt} > now()`
+// The time of the check, not `now()`: that is when the transaction began, maybe
+// before waiting for its turn, and another may have given the seat away since.
+const stillPending = sql`${invitations.usedAt} is null and ${invitations.revokedAt} is null and ${invitations.expiresAt} > clock_timestamp()`
 
 const status = sql<InvitationStatus>`case
   when ${invitations.usedAt} is not null then case when ${invitations.userId} is null then 'left' else 'used' end
   when ${invitations.revokedAt} is not null then 'revoked'
-  when ${invitations.expiresAt} <= now() then 'expired'
+  when ${invitations.expiresAt} <= clock_timestamp() then 'expired'
   else 'pending' end`
 
 /** Order of the list: what can still be acted on goes first. */
@@ -109,7 +111,11 @@ export function invitationsRouter(
           label: input.data.label,
           expiresAt: sql`now() + interval '7 days'`,
         })
-        .returning({ label: invitations.label, expiresAt: invitations.expiresAt })
+        .returning({
+          id: invitations.id,
+          label: invitations.label,
+          expiresAt: invitations.expiresAt,
+        })
       return row!
     })
     if (!created) {
@@ -118,6 +124,7 @@ export function invitationsRouter(
     }
     // After `#`, so the code never reaches a server nor its logs.
     const body: CreatedInvitation = {
+      id: created.id,
       link: `${publicUrl}/invitacion#${code}`,
       label: created.label,
       expiresAt: created.expiresAt.toISOString(),

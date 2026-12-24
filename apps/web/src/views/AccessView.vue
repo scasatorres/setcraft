@@ -80,14 +80,10 @@ async function checkLink() {
   const code = pendingInvitation()
   if (!code) return
   const result = await checkInvitation(code)
+  // Only the checks are limited, not the login: the screen stays as usual.
+  if (result === 'intentos') return
   if (result === 'no-disponible') link.value = 'no-disponible'
-  else if ('retryAfter' in result) {
-    link.value = 'intentos'
-    retry = setTimeout(() => {
-      link.value = null
-      void checkLink()
-    }, result.retryAfter * 1000)
-  } else {
+  else {
     linkExpiry.value = result.expiresAt ?? ''
     link.value = result.status === 'valid' ? 'invitacion' : linkStates[result.status]
   }

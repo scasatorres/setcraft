@@ -64,6 +64,7 @@ export const createInvitationSchema = z.object({ label: z.string().trim().min(1)
 
 /** Answer to it: the only time the link is given. */
 export const createdInvitationSchema = z.object({
+  id: z.uuid(),
   link: z.url(),
   label: z.string(),
   expiresAt: z.iso.datetime(),

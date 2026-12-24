@@ -39,14 +39,15 @@ afterEach(() => {
 })
 
 // Only the network and the clock are replaced.
-function network(answer: (method: string) => Response | Promise<Response>) {
-  vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => answer(init.method ?? 'GET'))
+function network(answer: (method: string, path: string) => Response | Promise<Response>) {
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => answer(init.method ?? 'GET', path))
 }
 
 async function open() {
+  const router = createAppRouter(createMemoryHistory())
   const view = mount(InvitationsView, {
     attachTo: document.body,
-    global: { plugins: [createPinia(), createAppRouter(createMemoryHistory()), createAppI18n()] },
+    global: { plugins: [createPinia(), router, createAppI18n()] },
   })
   await flushPromises()
   const button = (text: string) => view.findAll('button').find((b) => b.text() === text)!
@@ -59,7 +60,7 @@ async function open() {
     await view.find('form').trigger('submit')
     await flushPromises()
   }
-  return { view, button, press, submit }
+  return { view, router, button, press, submit }
 }
 
 describe('a failed action on the invitations screen', () => {
@@ -164,6 +165,45 @@ describe('the invitations screen', () => {
     expect(view.find('dialog').element.open).toBe(false)
   })
 
+  it('does not offer to revoke while another action is being done', async () => {
+    network((method) => (method === 'GET' ? Response.json(list) : new Promise<Response>(() => {})))
+    const { view, button, press, submit } = await open()
+    await submit('Lucía')
+    expect(button('Anular').attributes('aria-disabled')).toBe('true')
+
+    await press('Anular')
+
+    expect(view.find('dialog').element.open).toBe(false)
+  })
+
+  it.each(['Volver a cargar', null])('goes to the access screen when the access is over (%s)', async (retry) => {
+    let over = false
+    let reads = 0
+    network((_method, path) => {
+      // The access holds until the list is asked for; with a retry, that first read fails.
+      if (path === '/api/me' && !over) return Response.json({ role: 'owner' })
+      if (path === '/api/invitations' && retry && !reads++) return new Response(null, { status: 500 })
+      over = true
+      return Response.json({ error: 'session_expired' }, { status: 401 })
+    })
+    const { router, press } = await open()
+    if (retry) await press(retry)
+
+    expect(router.currentRoute.value.path).toBe('/entrar')
+  })
+
+  it.each([
+    [1, 4, 'anula una invitación pendiente'],
+    [0, 5, 'Todavía no se puede retirar un acceso'],
+  ])('explains full seats with %i pending invitations', async (pending, people, text) => {
+    network(() => Response.json({ ...list, seats: { people, pending, max: 5 } }))
+
+    const { view } = await open()
+
+    expect(view.text()).toContain(text)
+    expect(view.text().includes('anula una invitación')).toBe(pending > 0)
+  })
+
   it('takes the user to the full notice when the seats ran out meanwhile', async () => {
     let taken = 1
     network((method) => {
@@ -185,7 +225,7 @@ describe('the invitations screen', () => {
       method === 'GET'
         ? Response.json(list)
         : Response.json(
-            { link: 'https://setcraft.example/invitacion#abc', label: 'Lucía', expiresAt: entry.expiresAt },
+            { id: entry.id, link: 'https://setcraft.example/invitacion#abc', label: 'Lucía', expiresAt: entry.expiresAt },
             { status: 201 },
           ),
     )

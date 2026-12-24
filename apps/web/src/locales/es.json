@@ -150,7 +150,8 @@
     },
     "full": {
       "title": "No quedan plazas",
-      "text": "Spotify admite 5 personas además de ti. Para crear otra, anula una invitación pendiente."
+      "text": "Spotify admite 5 personas además de ti. Para crear otra, anula una invitación pendiente.",
+      "textNoPending": "Spotify admite 5 personas además de ti y ya han entrado todas. Todavía no se puede retirar un acceso desde setcraft."
     },
     "empty": {
       "title": "Aún no has invitado a nadie",

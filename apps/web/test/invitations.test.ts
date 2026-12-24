@@ -108,6 +108,7 @@ describe('the invitations screen', () => {
 
   const list = { seats: { people: 0, pending: 0, max: 5 }, invitations: [] }
   const link = {
+    id: '00000000-0000-4000-8000-000000000001',
     link: 'https://setcraft.example/invitacion#abc',
     label: 'Lucía',
     expiresAt: '2026-12-31T10:00:00.000Z',
@@ -123,6 +124,22 @@ describe('the invitations screen', () => {
     expect(store.status).toBe('ready')
 
     store.forgetLink()
+    expect(store.created).toBeNull()
+  })
+
+  it('drops the new link only when that invitation is revoked, not another with its label', async () => {
+    const other = '00000000-0000-4000-8000-000000000002'
+    answers['GET /api/invitations'] = [200, list]
+    answers['POST /api/invitations'] = [201, link]
+    answers[`POST /api/invitations/${other}/revoke`] = [204]
+    answers[`POST /api/invitations/${link.id}/revoke`] = [204]
+    const store = useInvitationsStore()
+    await store.create('Lucía')
+
+    await store.revoke(other)
+    expect(store.created).toEqual(link)
+
+    await store.revoke(link.id)
     expect(store.created).toBeNull()
   })
 

@@ -472,6 +472,40 @@ describe('invitations', () => {
     expect(stored).not.toContain(Buffer.from(code).toString('hex'))
   })
 
+  it('says which invitation was created', async () => {
+    const cookie = await owner()
+
+    const created = await call('/api/invitations', { method: 'POST', cookie, json: { label: 'x' } })
+
+    expect(created.body.id).toBe((await list(cookie)).invitations[0].id)
+  })
+
+  it('does not spend a link that expired while its login waited for its turn', async () => {
+    const code = await invite(await owner())
+    spotifyId = 'friend'
+    const { state, cookie } = await startLogin(code)
+    // Holds the turn of the invitations, as a simultaneous creation would.
+    const holder = await pool.connect()
+    try {
+      await holder.query("begin; select pg_advisory_xact_lock(hashtext('setcraft:invitations'))")
+      const login = call(`/api/auth/callback?code=abc&state=${state}`, { cookie })
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query(
+          `select 1 from pg_locks l join pg_database d on d.oid = l.database
+           where d.datname = current_database() and l.locktype = 'advisory' and not l.granted`,
+        )
+        expect(rows).toHaveLength(1)
+      })
+      // The link expires after the login began its transaction.
+      await holder.query('update invitations set expires_at = clock_timestamp(); commit')
+
+      expect((await login).headers.get('location')).toBe('/entrar?estado=caducada')
+    } finally {
+      holder.release()
+    }
+    expect(await members()).toBe(0)
+  })
+
   it.each([[{}], [{ label: '   ' }], [{ label: 'x'.repeat(41) }]])(
     'does not create one with %j',
     async (json) => {
