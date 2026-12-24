@@ -182,6 +182,7 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     })
 
     expect(result.status).toBe(1)
+    expect(result.stdout + result.stderr).toContain('No he podido borrar')
     expect(result.stdout).not.toContain('Claves borradas')
   })
 
