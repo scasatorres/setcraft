@@ -234,6 +234,20 @@ test('7: the button works again once the server says the wait is over', async ({
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('8: the button stays usable when the retry is sent back to the access screen', async ({ page }) => {
+  // Down, back for the retry, and down again when the guard checks.
+  const answers = [503, 200, 503]
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ status: answers.shift() ?? 503, json: { role: 'owner' } }),
+  )
+  await page.goto('/entrar')
+
+  await button(page, 'Intentar otra vez').click()
+
+  await expect.poll(() => answers.length).toBe(0)
+  await expect(button(page, 'Intentar otra vez')).toHaveAttribute('aria-disabled', 'false')
+})
+
 test('8: without Spotify settings the access screen says it is not available', async ({ page }) => {
   await page.goto(`${WEB_WITHOUT_SPOTIFY}/`)
 

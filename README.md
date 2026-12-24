@@ -20,7 +20,7 @@ Para usar otra base de datos, copia `.env.example` a `.env` y define `DATABASE_U
 Sin configurar, la app arranca y el acceso indica que no está disponible. Para entrar en local, define en `.env`:
 
 - `SPOTIFY_CLIENT_ID`: el «Client ID» de tu app en el [panel de Spotify](https://developer.spotify.com/dashboard), con `http://127.0.0.1:5173/api/auth/callback` como «Redirect URI».
-- `OWNER_SPOTIFY_ID`: tu ID de usuario de Spotify. Tu cuenta debe estar además en los usuarios de la app del panel.
+- `OWNER_SPOTIFY_ID`: tu ID de usuario de Spotify. Tu cuenta debe estar además en los usuarios de la app del panel. Si la cambias, los datos del propietario anterior se borran cuando entra el nuevo.
 - `APP_SECRET`: al menos 32 caracteres aleatorios (`openssl rand -base64 48`). Al cambiarlo, todos tienen que volver a entrar.
 - `PUBLIC_URL`: `http://127.0.0.1:5173`.
 
