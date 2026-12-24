@@ -34,7 +34,7 @@ La API es un monolito modular (`identity`, `catalog`, `sets`, `export`; por ahor
 | Decisión | Motivo |
 | --- | --- |
 | Monolito modular con puertos solo para lo externo | Ligero ahora y sin reescribir si crece |
-| Spotify solo en los bordes y guardando solo identificadores | No da BPM ni tonalidad a apps personales y su política restringe analizar su contenido |
+| Spotify solo en los bordes; de su contenido se guardan solo identificadores | No da BPM ni tonalidad a apps personales y su política restringe analizar su contenido |
 | Web y API en el mismo dominio | Cookie de primera parte y sin CORS |
 | Vercel y Neon en plan gratuito | Coste cero, para uso no comercial |
 | Infraestructura en Terraform y despliegue solo desde CI | Repetible, y nada se publica sin pasar las pruebas |

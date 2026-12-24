@@ -23,6 +23,6 @@ Generador de sesiones de DJ. Ficha, decisiones y plan: vault, `Proyectos/setcraf
 ## Producción
 
 - El despliegue se define con Terraform. Estado fuera del repositorio; claves por entorno o en el llavero de macOS, nunca en archivos.
-- Fusionar en `main` despliega sin aprobación (`.github/workflows/deploy.yml`). Borrar o recrear el proyecto de Vercel o de Neon falla salvo lanzando `Deploy` a mano con `allow_destroy`.
+- Fusionar en `main` despliega sin aprobación (`.github/workflows/deploy.yml`). Borrar o recrear el proyecto de Vercel o de Neon falla salvo lanzando `Deploy` a mano con `allow_destroy`; el de Neon exige además quitar `prevent_destroy` en `infra/modules/database`.
 - Las migraciones deben ser compatibles hacia atrás: se aplican con la versión anterior aún publicada.
 - Ningún agente ejecuta el asistente ni `terraform apply` sin permiso.
