@@ -1,0 +1,272 @@
+<script setup lang="ts">
+import type { Invitation } from '@setcraft/shared'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import AppDialog from '../components/AppDialog.vue'
+import AppNotice from '../components/AppNotice.vue'
+import { useInvitationsStore, type ActionResult } from '../stores/invitations'
+
+const { t, locale } = useI18n()
+const router = useRouter()
+const store = useInvitationsStore()
+
+const label = ref('')
+const missingLabel = ref(false)
+const failed = ref(false)
+const busy = ref(false)
+const copied = ref<'yes' | 'no' | null>(null)
+const revoking = ref<Invitation | null>(null)
+const dialog = useTemplateRef('dialog')
+const labelField = useTemplateRef<HTMLInputElement>('labelField')
+const linkField = useTemplateRef<HTMLInputElement>('linkField')
+const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
+const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
+const failureNotice = useTemplateRef<HTMLDivElement>('failureNotice')
+
+const taken = computed(() => store.seats.people + store.seats.pending)
+const full = computed(() => taken.value >= store.seats.max)
+const seatKind = (index: number) =>
+  index < store.seats.people ? 'bg-up border-up' : index < taken.value ? 'seat-pending' : 'border-line'
+
+const marks = {
+  pending: 'text-warn before:rounded-full',
+  used: 'text-up before:rounded-full before:bg-current',
+  expired: 'text-muted before:h-0',
+  revoked: 'text-muted before:h-0',
+  left: 'text-muted before:h-0',
+}
+
+const day = (date: string, month: 'short' | 'long' = 'short') =>
+  new Intl.DateTimeFormat(locale.value, { day: 'numeric', month }).format(new Date(date))
+
+function when(invitation: Invitation) {
+  const { status, expiresAt, usedAt, revokedAt } = invitation
+  if (status === 'used') return t('invitations.when.used', { date: day(usedAt!) })
+  if (status === 'revoked') return t('invitations.when.revoked', { date: day(revokedAt!) })
+  return t(`invitations.when.${status}`, { date: day(expiresAt) })
+}
+
+/** Runs one action at a time, and says if it could not be done. */
+async function run(action: () => Promise<ActionResult>) {
+  if (busy.value) return null
+  busy.value = true
+  failed.value = false
+  const result = await action()
+  busy.value = false
+  if (result === 'expired') await router.push('/entrar')
+  failed.value = result === 'failed'
+  return result
+}
+
+async function create() {
+  missingLabel.value = !label.value.trim()
+  if (missingLabel.value) return labelField.value?.focus()
+  copied.value = null
+  const result = await run(() => store.create(label.value))
+  if (result === 'failed') return focusFailure()
+  if (result !== 'done') return
+  label.value = ''
+  await nextTick()
+  copyButton.value?.focus()
+}
+
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(store.created!.link)
+    copied.value = 'yes'
+  } catch {
+    // No permission: left selected, to be copied by hand.
+    linkField.value?.select()
+    copied.value = 'no'
+  }
+}
+
+/** The notice is at the top, maybe out of sight: focusing it also scrolls to it. */
+async function focusFailure() {
+  await nextTick()
+  failureNotice.value?.focus()
+}
+
+/** After a change the button that was used is gone, so the focus goes to the list. */
+async function follow(result: ActionResult | null) {
+  if (result === 'failed') return focusFailure()
+  if (result !== 'done' && result !== 'conflict') return
+  await nextTick()
+  listTitle.value?.focus()
+}
+
+function askToRevoke(invitation: Invitation) {
+  revoking.value = invitation
+  dialog.value?.open()
+}
+
+async function revoke() {
+  const { id, label: name } = revoking.value!
+  const result = await run(() => store.revoke(id, name))
+  // Closing gives the focus back to the opener, so it is moved afterwards.
+  dialog.value?.close()
+  await follow(result)
+}
+
+async function remove(id: string) {
+  await follow(await run(() => store.remove(id)))
+}
+
+onMounted(store.load)
+onUnmounted(store.forgetLink)
+</script>
+
+<template>
+  <main class="flex flex-col gap-8">
+    <div class="flex flex-col gap-4">
+      <h1 class="text-[1.75rem] leading-tight font-bold">{{ t('invitations.title') }}</h1>
+      <div v-if="store.status === 'ready'" class="flex flex-col gap-2">
+        <div class="grid grid-cols-5 gap-1" aria-hidden="true">
+          <span v-for="(_, index) in store.seats.max" :key="index" class="h-3 rounded-xs border" :class="seatKind(index)" />
+        </div>
+        <p class="text-sm">
+          <strong class="tabular-nums">{{ t('invitations.seats', { taken, max: store.seats.max }) }}</strong>
+          {{ ' ' }}
+          <span class="text-muted">
+            ({{ t('invitations.people', store.seats.people) }}, {{ t('invitations.pending', store.seats.pending) }})
+          </span>
+        </p>
+      </div>
+    </div>
+
+    <div v-if="failed" ref="failureNotice" tabindex="-1">
+      <AppNotice kind="error" :title="t('invitations.failed.title')" :text="t('invitations.failed.text')" />
+    </div>
+
+    <div v-if="store.status === 'loading'" role="status" class="flex flex-col gap-2">
+      <span class="sr-only">{{ t('invitations.loading') }}</span>
+      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
+      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
+    </div>
+
+    <template v-else-if="store.status === 'error'">
+      <AppNotice kind="error" :title="t('invitations.error.title')" :text="t('invitations.error.text')" />
+      <div>
+        <button type="button" class="btn" @click="store.load">{{ t('invitations.error.reload') }}</button>
+      </div>
+    </template>
+
+    <template v-else>
+      <div v-if="store.created" class="flex flex-col gap-2 rounded-lg border border-l-4 border-up bg-deck px-4 py-3">
+        <strong class="text-up wrap-anywhere" role="status">
+          {{ t('invitations.created.title', { label: store.created.label }) }}
+        </strong>
+        <p>{{ t('invitations.created.text', { date: day(store.created.expiresAt, 'long') }) }}</p>
+        <label for="invitation-link" class="sr-only">{{ t('invitations.created.field') }}</label>
+        <input
+          id="invitation-link"
+          ref="linkField"
+          readonly
+          class="min-h-11 w-full rounded-lg border border-line bg-booth px-3"
+          :value="store.created.link"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+          <button ref="copyButton" type="button" class="btn btn-primary" @click="copy">
+            {{ t('invitations.created.copy') }}
+          </button>
+          <span role="status">{{ copied ? t(`invitations.created.copied.${copied}`) : '' }}</span>
+        </div>
+        <p class="text-sm text-muted">{{ t('invitations.created.reminder') }}</p>
+      </div>
+
+      <AppNotice v-if="full" kind="warning" :title="t('invitations.full.title')" :text="t('invitations.full.text')" />
+      <form v-else class="flex flex-col gap-4 rounded-xl border border-edge bg-deck p-4" novalidate @submit.prevent="create">
+        <h2 class="text-xl font-semibold">{{ t('invitations.form.title') }}</h2>
+        <div class="flex flex-col gap-1">
+          <label for="invitation-label" class="font-semibold">{{ t('invitations.form.label') }}</label>
+          <input
+            id="invitation-label"
+            ref="labelField"
+            v-model="label"
+            maxlength="40"
+            autocomplete="off"
+            required
+            class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-2 aria-invalid:border-down"
+            :placeholder="t('invitations.form.placeholder')"
+            :aria-invalid="missingLabel"
+            :aria-describedby="missingLabel ? 'label-error label-hint' : 'label-hint'"
+          />
+          <span v-if="missingLabel" id="label-error" role="alert" class="text-sm font-medium text-down">
+            {{ t('invitations.form.missing') }}
+          </span>
+          <span id="label-hint" class="text-sm text-muted">{{ t('invitations.form.hint') }}</span>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary" :aria-disabled="busy">{{ t('invitations.form.create') }}</button>
+        </div>
+      </form>
+
+      <div v-if="!store.list.length" class="flex flex-col gap-2">
+        <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.empty.title') }}</h2>
+        <p class="text-muted">{{ t('invitations.empty.text') }}</p>
+      </div>
+      <section v-else class="flex flex-col gap-2">
+        <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.list') }}</h2>
+        <ul class="flex flex-col gap-2">
+          <li v-for="invitation in store.list" :key="invitation.id" class="flex flex-col gap-2.5 rounded-xl border border-edge bg-deck p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold wrap-anywhere">{{ invitation.label }}</h3>
+              <span
+                class="inline-flex items-center gap-1.5 text-sm font-semibold before:size-2.5 before:border-2 before:border-current"
+                :class="marks[invitation.status]"
+              >
+                {{ t(`invitations.status.${invitation.status}`) }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm text-muted">{{ when(invitation) }}</span>
+              <button
+                v-if="invitation.status === 'pending'"
+                type="button"
+                class="btn btn-danger"
+                :aria-label="t('invitations.revoke.of', { label: invitation.label })"
+                @click="askToRevoke(invitation)"
+              >
+                {{ t('invitations.revoke.open') }}
+              </button>
+              <button
+                v-else-if="invitation.status !== 'used'"
+                type="button"
+                class="btn"
+                :aria-label="t('invitations.removeOf', { label: invitation.label })"
+                :aria-disabled="busy"
+                @click="remove(invitation.id)"
+              >
+                {{ t('invitations.remove') }}
+              </button>
+            </div>
+            <a
+              v-if="invitation.status === 'left'"
+              href="https://developer.spotify.com/dashboard"
+              rel="noreferrer"
+              class="inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
+            >
+              {{ t('invitations.panel') }}
+            </a>
+          </li>
+        </ul>
+      </section>
+    </template>
+
+    <AppDialog ref="dialog" :title="t('invitations.revoke.title', { label: revoking?.label })" :busy="busy">
+      <p>{{ t('invitations.revoke.text') }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn border-down bg-down text-booth hover:bg-down/80"
+          :aria-disabled="busy"
+          @click="revoke"
+        >
+          {{ t('invitations.revoke.confirm') }}
+        </button>
+        <button type="button" class="btn" @click="dialog?.close()">{{ t('invitations.revoke.cancel') }}</button>
+      </div>
+    </AppDialog>
+  </main>
+</template>

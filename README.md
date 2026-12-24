@@ -2,7 +2,7 @@
 
 Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
 
-**Estado:** en construcción. Hoy la base está en producción: el propietario entra con Spotify, sale del dispositivo y borra sus datos. Todavía no genera sesiones ni exporta listas.
+**Estado:** en construcción. Hoy funcionan el acceso y las invitaciones: el propietario entra con Spotify e invita con enlaces de un solo uso, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no se puede retirar el acceso a quien ya entró. Todavía no genera sesiones ni exporta listas.
 
 ## El problema
 
@@ -11,6 +11,7 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 ## Lo que demuestra
 
 - **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify.
+- **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
 - **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
 - **Defensas de la API:** comprobación de `Origin` en las escrituras, límite de intentos de acceso en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales.
 - **Entrega continua:** fusionar en `main` prueba, aplica Terraform, migra, publica y comprueba. El plan que borre o recree la base de datos o el proyecto se frena.
@@ -60,6 +61,12 @@ Sin configurar, la app arranca y el acceso indica que no está disponible. Para 
 - `OWNER_SPOTIFY_ID`: tu ID de usuario de Spotify. Tu cuenta debe estar además en los usuarios de la app del panel. Si la cambias, los datos del propietario anterior se borran cuando entra el nuevo.
 - `APP_SECRET`: al menos 32 caracteres aleatorios (`openssl rand -base64 48`). Al cambiarlo, todos tienen que volver a entrar.
 - `PUBLIC_URL`: `http://127.0.0.1:5173`.
+
+### Invitar
+
+En «Invitaciones», que solo ve el propietario, crea un enlace con un apodo y envíalo: se muestra una sola vez, sirve una vez y caduca a los 7 días. Hay 5 plazas entre personas e invitaciones pendientes, que es lo que admite Spotify además del propietario.
+
+La cuenta de cada persona debe estar además en los usuarios de la app del [panel de Spotify](https://developer.spotify.com/dashboard). Si alguien borra sus datos, aparece como «Se fue»: quita también su cuenta allí.
 
 ## Comprobaciones
 

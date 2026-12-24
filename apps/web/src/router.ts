@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { keepInvitation } from './invitation'
 import { useSessionStore } from './stores/session'
 import AccessView from './views/AccessView.vue'
 import AccountView from './views/AccountView.vue'
+import InvitationsView from './views/InvitationsView.vue'
 import SessionsView from './views/SessionsView.vue'
 import StatusView from './views/StatusView.vue'
 
@@ -11,6 +13,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     routes: [
       { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title' } },
       { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title' } },
+      {
+        path: '/invitaciones',
+        component: InvitationsView,
+        meta: { signedIn: true, ownerOnly: true, title: 'invitations.title' },
+      },
+      // Never shown: the guard keeps the code and moves on.
+      { path: '/invitacion', component: AccessView },
       { path: '/entrar', component: AccessView, meta: { title: 'access.tab' } },
       { path: '/estado', component: StatusView, meta: { title: 'status.title' } },
       { path: '/:path(.*)*', redirect: '/' },
@@ -19,9 +28,15 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
 
   router.beforeEach(async (to) => {
     if (to.path === '/estado') return true
+    // The code leaves the address at once; the access screen takes it from there.
+    if (to.path === '/invitacion') {
+      const query = keepInvitation(to.hash.slice(1)) ? {} : { estado: 'invalido' }
+      return { path: '/entrar', query, replace: true }
+    }
     const session = useSessionStore()
     await session.load()
     if (to.meta.signedIn && session.status !== 'signedIn') return '/entrar'
+    if (to.meta.ownerOnly && session.role !== 'owner') return '/'
     if (to.path === '/entrar' && session.status === 'signedIn') return '/'
     return true
   })

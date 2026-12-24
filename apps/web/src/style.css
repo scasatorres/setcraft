@@ -53,3 +53,9 @@ body {
 @utility btn-danger {
   @apply border-down text-down;
 }
+
+/* A seat held by a link not used yet: striped, so it does not rely on color. */
+@utility seat-pending {
+  @apply border-warn;
+  background: repeating-linear-gradient(135deg, var(--color-warn) 0 3px, transparent 3px 6px);
+}

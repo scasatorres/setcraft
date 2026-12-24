@@ -51,7 +51,7 @@ export const test = base.extend<{ clean: void }>({
     // Playwright reads the fixtures a test needs from this pattern, also when it needs none.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      await sql('delete from users; delete from usage_counters')
+      await sql('delete from invitations; delete from users; delete from usage_counters')
       await spotifyMode()
       await use()
     },

@@ -22,6 +22,7 @@
   "nav": {
     "label": "Main",
     "sessions": "Sets",
+    "invitations": "Invitations",
     "account": "Account"
   },
   "access": {
@@ -60,8 +61,29 @@
       "borrado": {
         "title": "Data deleted",
         "text": "The playlists you exported are still in your Spotify account. You can delete them there and remove setcraft's permission in your Spotify settings."
+      },
+      "invitacion": {
+        "title": "Valid invitation",
+        "text": "Sign in with Spotify to accept it. It works only once and expires on {date}."
+      },
+      "usada": {
+        "title": "This invitation has already been used",
+        "text": "If you used it, sign in with the same Spotify account. If not, ask for another one."
+      },
+      "caducada": {
+        "title": "This invitation has expired",
+        "text": "Invitations last 7 days. Ask for a new link."
+      },
+      "anulada": {
+        "title": "This invitation was revoked",
+        "text": "It no longer works. Ask for a new link."
+      },
+      "invalido": {
+        "title": "This link is not valid",
+        "text": "Check that you opened the whole link, or ask for a new one."
       }
-    }
+    },
+    "invitedTitle": "You have been invited to setcraft"
   },
   "sessions": {
     "title": "My sets",
@@ -96,7 +118,79 @@
       "understood": "I understand this cannot be undone",
       "confirm": "Delete my data",
       "cancel": "Cancel",
-      "close": "Close"
+      "label": "The owner keeps the nickname they gave you until they remove it from their list."
     }
+  },
+  "dialog": {
+    "close": "Close"
+  },
+  "invitations": {
+    "title": "Invitations",
+    "seats": "{taken} of {max} seats taken",
+    "people": "{n} people | {n} person | {n} people",
+    "pending": "{n} pending invitations | {n} pending invitation | {n} pending invitations",
+    "created": {
+      "title": "Link for “{label}”",
+      "text": "Copy it now: it will not be shown again. It works once and expires on {date}.",
+      "field": "Invitation link",
+      "copy": "Copy link",
+      "copied": {
+        "yes": "Link copied",
+        "no": "Could not copy it: copy it by hand."
+      },
+      "reminder": "Before they use it, add their account in the Spotify dashboard."
+    },
+    "form": {
+      "title": "Create invitation",
+      "label": "Nickname",
+      "placeholder": "For example, Lucy from next door",
+      "hint": "Only you see it, to tell each person apart.",
+      "missing": "Enter a nickname.",
+      "create": "Create link"
+    },
+    "full": {
+      "title": "No seats left",
+      "text": "Spotify admits 5 people besides you. To create another one, revoke a pending invitation."
+    },
+    "empty": {
+      "title": "You have not invited anyone yet",
+      "text": "Create a link and send it to whoever you want. It expires after 7 days."
+    },
+    "loading": "Loading invitations",
+    "error": {
+      "title": "The invitations could not be loaded",
+      "text": "Check your connection and try again.",
+      "reload": "Load again"
+    },
+    "failed": {
+      "title": "It could not be done",
+      "text": "Check your connection and try again."
+    },
+    "list": "People and invitations",
+    "status": {
+      "pending": "Pending",
+      "used": "Used",
+      "expired": "Expired",
+      "revoked": "Revoked",
+      "left": "Left"
+    },
+    "when": {
+      "pending": "Expires on {date}",
+      "used": "Joined on {date}",
+      "expired": "Expired on {date}",
+      "revoked": "Revoked on {date}",
+      "left": "They deleted their data. Remove their account in the Spotify dashboard."
+    },
+    "revoke": {
+      "open": "Revoke",
+      "of": "Revoke the invitation of “{label}”",
+      "title": "Revoke the invitation of “{label}”?",
+      "text": "The link will stop working and the seat will be free.",
+      "confirm": "Revoke invitation",
+      "cancel": "Cancel"
+    },
+    "remove": "Remove from list",
+    "removeOf": "Remove “{label}” from the list",
+    "panel": "Open the Spotify dashboard"
   }
 }

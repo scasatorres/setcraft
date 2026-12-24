@@ -1,11 +1,16 @@
 import { loginSchema, meSchema, type Me } from '@setcraft/shared'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { forgetInvitation, pendingInvitation } from '../invitation'
 
 export type SessionStatus = 'unknown' | 'signedIn' | 'signedOut' | 'expired' | 'unavailable'
 
-const request = (path: string, method = 'GET') =>
-  fetch(path, { method, signal: AbortSignal.timeout(10_000) })
+const request = (path: string, method = 'GET', body?: object) =>
+  fetch(path, {
+    method,
+    ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(10_000),
+  })
 
 export const useSessionStore = defineStore('session', () => {
   const status = ref<SessionStatus>('unknown')
@@ -31,6 +36,8 @@ export const useSessionStore = defineStore('session', () => {
       if (!response.ok) return end('unavailable')
       role.value = meSchema.parse(await response.json()).role
       status.value = 'signedIn'
+      // Whoever is in has no use for a link.
+      forgetInvitation()
     } catch {
       end('unavailable')
     }
@@ -39,7 +46,8 @@ export const useSessionStore = defineStore('session', () => {
   /** Leaves for Spotify, or returns why it cannot. */
   async function login(): Promise<'intentos' | 'no-disponible' | null> {
     try {
-      const response = await request('/api/auth/login', 'POST')
+      const invitation = pendingInvitation()
+      const response = await request('/api/auth/login', 'POST', invitation ? { invitation } : undefined)
       if (response.status === 429) {
         // Ten minutes is the whole window of the limit.
         retryAfter.value = Number(response.headers.get('retry-after')) || 600
@@ -52,6 +60,9 @@ export const useSessionStore = defineStore('session', () => {
       return 'no-disponible'
     }
   }
+
+  /** For the other stores, when the server says the access is over. */
+  const expire = () => end('expired')
 
   async function logout() {
     try {
@@ -79,5 +90,5 @@ export const useSessionStore = defineStore('session', () => {
     return 'deleted'
   }
 
-  return { status, role, retryAfter, load, login, logout, deleteData }
+  return { status, role, retryAfter, load, login, expire, logout, deleteData }
 })

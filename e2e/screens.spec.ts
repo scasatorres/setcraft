@@ -31,7 +31,7 @@ test('access screen and its states', async ({ page }) => {
   }
   for (const [state, text] of Object.entries(states)) {
     // Reached the way a user reaches each one.
-    await sql('delete from users; delete from usage_counters')
+    await sql('delete from invitations; delete from users; delete from usage_counters')
     await spotifyMode(
       state === 'sin-invitacion' ? { user: 'stranger-id' }
       : state === 'sin-alta' ? { profileStatus: 403 }

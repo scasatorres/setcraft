@@ -15,7 +15,7 @@ export const sha256 = (value: string) => createHash('sha256').update(value).dige
 export function createVault(appSecret: string) {
   const derive = (use: string) =>
     Buffer.from(hkdfSync('sha256', appSecret, '', `setcraft:${use}`, 32))
-  const keys = { cookie: derive('oauth-cookie'), token: derive('spotify-token'), ip: derive('ip'), session: derive('web-session') }
+  const keys = { cookie: derive('oauth-cookie'), token: derive('spotify-token'), ip: derive('ip'), session: derive('web-session'), invitation: derive('invitation') }
 
   return {
     /** AES-256-GCM. `context` binds the result to its owner: it must match to open it. */
@@ -41,6 +41,8 @@ export function createVault(appSecret: string) {
     },
     /** Keyed, so that changing APP_SECRET closes every session. */
     hashSession: (id: string) => createHmac('sha256', keys.session).update(id).digest('base64url'),
+    hashInvitation: (code: string) =>
+      createHmac('sha256', keys.invitation).update(code).digest('base64url'),
     hashIp: (ip: string) => createHmac('sha256', keys.ip).update(ip).digest('base64url'),
   }
 }

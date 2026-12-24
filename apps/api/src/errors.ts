@@ -10,6 +10,8 @@ export const notFound: RequestHandler = (_request, response) => {
  */
 export function describeError(error: unknown) {
   if (!(error instanceof Error)) return 'unknown error'
+  // A body that cannot be read is quoted in the message, and it may carry an invitation.
+  if ('body' in error && 'type' in error) return `unreadable request body (${String(error.type)})`
   if (!('query' in error)) return error.message
   const code = (error.cause as { code?: unknown } | undefined)?.code
   return `database query failed (${typeof code === 'string' ? code : 'no code'})`

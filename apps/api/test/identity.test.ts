@@ -66,14 +66,21 @@ interface Options {
   cookie?: string
   origin?: string | null
   headers?: Record<string, string>
+  json?: unknown
 }
 
 async function call(path: string, options: Options = {}) {
-  const { method = 'GET', cookie, origin = PUBLIC_URL, headers = {} } = options
+  const { method = 'GET', cookie, origin = PUBLIC_URL, headers = {}, json } = options
   const response = await fetch(`${base}${path}`, {
     method,
     redirect: 'manual',
-    headers: { ...(origin && { origin }), ...(cookie && { cookie }), ...headers },
+    headers: {
+      ...(origin && { origin }),
+      ...(cookie && { cookie }),
+      ...(json !== undefined && { 'content-type': 'application/json' }),
+      ...headers,
+    },
+    body: json === undefined ? undefined : typeof json === 'string' ? json : JSON.stringify(json),
   })
   const text = await response.text()
   return {
@@ -91,8 +98,11 @@ async function call(path: string, options: Options = {}) {
   }
 }
 
-async function startLogin() {
-  const response = await call('/api/auth/login', { method: 'POST' })
+async function startLogin(invitation?: string) {
+  const response = await call('/api/auth/login', {
+    method: 'POST',
+    json: invitation === undefined ? undefined : { invitation },
+  })
   return {
     response,
     state: new URL(response.body.url).searchParams.get('state')!,
@@ -100,8 +110,8 @@ async function startLogin() {
   }
 }
 
-async function signIn() {
-  const { state, cookie } = await startLogin()
+async function signIn(invitation?: string) {
+  const { state, cookie } = await startLogin(invitation)
   const response = await call(`/api/auth/callback?code=abc&state=${state}`, { cookie })
   return { response, cookie: response.cookie('setcraft_session')! }
 }
@@ -120,7 +130,7 @@ afterAll(async () => {
 beforeEach(async () => {
   spotifyId = 'owner-id'
   failure = undefined
-  await pool.query('delete from users; delete from usage_counters')
+  await pool.query('delete from invitations; delete from users; delete from usage_counters')
   base = await listen(createApp(pool, { auth: loadConfig(env).auth, music }))
 })
 
@@ -359,6 +369,23 @@ describe('protections', () => {
     expect(admitted.length).toBeLessThanOrEqual(10)
   })
 
+  it.each(['/api/auth/login', '/api/auth/invitation'])(
+    'answers every simultaneous request to %s, admitting at most ten',
+    async (path) => {
+      for (let round = 0; round < 30; round++) {
+        await pool.query('delete from usage_counters')
+
+        const responses = await Promise.all(
+          Array.from({ length: 12 }, () => call(path, { method: 'POST', json: { invitation: 'x' } })),
+        )
+
+        const statuses = responses.map((response) => response.status)
+        expect(statuses.filter((status) => status !== 200 && status !== 429)).toEqual([])
+        expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(10)
+      }
+    },
+  )
+
   it('counts each address the proxy reports on its own', async () => {
     base = await listen(
       createApp(pool, {
@@ -393,6 +420,258 @@ describe('without Spotify configuration', () => {
         expect(response.status).toBe(503)
         expect(response.body).toEqual({ error: 'login_unavailable' })
       }
+    },
+  )
+})
+
+describe('invitations', () => {
+  const owner = async () => (await signIn()).cookie
+
+  async function invite(cookie: string, label = 'Lucía') {
+    const response = await call('/api/invitations', { method: 'POST', cookie, json: { label } })
+    expect(response.status).toBe(201)
+    const [address, code] = (response.body.link as string).split('#')
+    expect(address).toBe(`${PUBLIC_URL}/invitacion`)
+    return code!
+  }
+
+  /** Signs in as another Spotify account, with or without a link. */
+  async function enterAs(account: string, code?: string) {
+    spotifyId = account
+    const { response, cookie } = await signIn(code)
+    return { to: response.headers.get('location'), cookie }
+  }
+
+  const list = async (cookie: string) => (await call('/api/invitations', { cookie })).body
+  const check = (invitation: string) =>
+    call('/api/auth/invitation', { method: 'POST', json: { invitation } })
+  const act = (cookie: string, id: string, what: 'revoke' | 'remove') =>
+    call(`/api/invitations/${id}${what === 'revoke' ? '/revoke' : ''}`, {
+      method: what === 'revoke' ? 'POST' : 'DELETE',
+      cookie,
+    })
+  const members = async () =>
+    (await pool.query("select count(*)::int as n from users where role = 'member'")).rows[0].n
+  const expire = () => pool.query("update invitations set expires_at = now() - interval '1 second'")
+
+  it('gives the link once, and keeps only a hash of its code', async () => {
+    const cookie = await owner()
+
+    const code = await invite(cookie, '  Lucía del barrio ')
+
+    expect(code).toHaveLength(43)
+    const listed = await call('/api/invitations', { cookie })
+    expect(listed.text).not.toContain(code)
+    expect(listed.body.seats).toEqual({ people: 0, pending: 1, max: 5 })
+    const [entry] = listed.body.invitations
+    expect(entry).toMatchObject({ label: 'Lucía del barrio', status: 'pending', usedAt: null })
+    const days = (Date.parse(entry.expiresAt) - Date.parse(entry.createdAt)) / 86_400_000
+    expect(days).toBeCloseTo(7, 5)
+    const stored = JSON.stringify((await pool.query('select * from invitations')).rows)
+    expect(stored).not.toContain(code)
+    expect(stored).not.toContain(Buffer.from(code).toString('hex'))
+  })
+
+  it.each([[{}], [{ label: '   ' }], [{ label: 'x'.repeat(41) }]])(
+    'does not create one with %j',
+    async (json) => {
+      const response = await call('/api/invitations', { method: 'POST', cookie: await owner(), json })
+
+      expect(response.status).toBe(400)
+      expect(await count('invitations')).toBe(0)
+    },
+  )
+
+  it('lets the invited person in, marks it used and lets them return without it', async () => {
+    const cookie = await owner()
+    const code = await invite(cookie)
+    const before = await check(code)
+    expect(before.body.status).toBe('valid')
+    expect(Date.parse(before.body.expiresAt)).toBeGreaterThan(Date.now())
+    expect(before.text).not.toContain('Lucía')
+
+    const first = await enterAs('friend', code)
+
+    expect(first.to).toBe('/')
+    expect((await call('/api/me', { cookie: first.cookie })).body).toEqual({ role: 'member' })
+    const after = await list(cookie)
+    expect(after.seats).toEqual({ people: 1, pending: 0, max: 5 })
+    expect(after.invitations[0]).toMatchObject({ status: 'used', usedAt: expect.any(String) })
+    expect((await check(code)).body).toEqual({ status: 'used' })
+    expect((await enterAs('friend')).to).toBe('/')
+    expect((await enterAs('stranger', code)).to).toBe('/entrar?estado=usada')
+    expect(await members()).toBe(1)
+  })
+
+  it('does not spend a link on the owner nor on someone who already has access', async () => {
+    const cookie = await owner()
+    await enterAs('friend', await invite(cookie))
+    const code = await invite(cookie, 'Otra')
+
+    expect((await enterAs('owner-id', code)).to).toBe('/')
+    expect((await enterAs('friend', code)).to).toBe('/')
+
+    expect((await check(code)).body.status).toBe('valid')
+  })
+
+  it.each([
+    ['expired', 'caducada', expire],
+    ['revoked', 'anulada', () => pool.query('update invitations set revoked_at = now()')],
+    ['invalid', 'invalido', () => pool.query('delete from invitations')],
+  ] as const)('keeps out a link that is %s', async (status, reason, spoil) => {
+    const code = await invite(await owner())
+    // The login starts while the link still serves.
+    spotifyId = 'friend'
+    const { state, cookie } = await startLogin(code)
+    await spoil()
+
+    const response = await call(`/api/auth/callback?code=abc&state=${state}`, { cookie })
+
+    expect(response.headers.get('location')).toBe(`/entrar?estado=${reason}`)
+    expect(response.cookie('setcraft_session')).toBeUndefined()
+    expect((await check(code)).body).toEqual({ status })
+    expect(await members()).toBe(0)
+  })
+
+  it.each([
+    ['Spotify fails', '/entrar?estado=no-disponible', 'code=abc', 'unavailable'],
+    ['the account is not admitted', '/entrar?estado=sin-alta', 'code=abc', 'not_registered'],
+    ['the permission is denied', '/entrar?estado=denegado', 'error=access_denied', undefined],
+  ] as const)('is still good after %s', async (_case, location, query, reason) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const code = await invite(await owner())
+    spotifyId = 'friend'
+    failure = reason && new MusicServiceError(reason, 'Spotify answered 403')
+    const { state, cookie } = await startLogin(code)
+
+    const response = await call(`/api/auth/callback?${query}&state=${state}`, { cookie })
+
+    expect(response.headers.get('location')).toBe(location)
+    failure = undefined
+    expect((await enterAs('friend', code)).to).toBe('/')
+  })
+
+  it('lets in only one of two simultaneous uses', async () => {
+    const code = await invite(await owner())
+    const logins = [await startLogin(code), await startLogin(code)]
+    let account = 0
+    const app = createApp(pool, {
+      auth: loadConfig(env).auth,
+      music: { ...music, currentUserId: async () => `friend-${account++}` },
+    })
+    base = await listen(app)
+
+    const responses = await Promise.all(
+      logins.map(({ state, cookie }) => call(`/api/auth/callback?code=abc&state=${state}`, { cookie })),
+    )
+
+    const locations = responses.map((response) => response.headers.get('location')).sort()
+    expect(locations).toEqual(['/', '/entrar?estado=usada'])
+    expect(await members()).toBe(1)
+  })
+
+  it('never holds more than five seats, also when creating at once', async () => {
+    const cookie = await owner()
+    await enterAs('friend', await invite(cookie))
+    const create = () => call('/api/invitations', { method: 'POST', cookie, json: { label: 'x' } })
+
+    const statuses = (await Promise.all(Array.from({ length: 10 }, create))).map((r) => r.status)
+
+    expect(statuses.filter((status) => status === 201)).toHaveLength(4)
+    expect(statuses.filter((status) => status === 409)).toHaveLength(6)
+    expect((await list(cookie)).seats).toEqual({ people: 1, pending: 4, max: 5 })
+  })
+
+  it('frees the seat when revoked or expired, and only those can be removed', async () => {
+    const cookie = await owner()
+    for (let seat = 0; seat < 5; seat++) await invite(cookie)
+    const [first, second] = (await list(cookie)).invitations
+    expect((await act(cookie, first.id, 'remove')).status).toBe(409)
+
+    expect((await act(cookie, first.id, 'revoke')).status).toBe(204)
+    expect((await act(cookie, first.id, 'revoke')).status).toBe(409)
+    await pool.query("update invitations set expires_at = now() where id = $1", [second.id])
+    expect((await act(cookie, second.id, 'revoke')).status).toBe(409)
+
+    expect((await list(cookie)).seats.pending).toBe(3)
+    expect((await act(cookie, first.id, 'remove')).status).toBe(204)
+    expect((await act(cookie, second.id, 'remove')).status).toBe(204)
+    expect((await act(cookie, 'not-an-id', 'remove')).status).toBe(404)
+    expect((await list(cookie)).invitations).toHaveLength(3)
+  })
+
+  it('keeps the label of someone who deleted their data, without their Spotify ID', async () => {
+    const cookie = await owner()
+    const friend = await enterAs('friend-spotify-id', await invite(cookie))
+    const [used] = (await list(cookie)).invitations
+    expect((await act(cookie, used.id, 'remove')).status).toBe(409)
+    expect((await act(cookie, used.id, 'revoke')).status).toBe(409)
+
+    await call('/api/me', { method: 'DELETE', cookie: friend.cookie })
+
+    const after = await list(cookie)
+    expect(after.seats).toEqual({ people: 0, pending: 0, max: 5 })
+    expect(after.invitations[0]).toMatchObject({ label: 'Lucía', status: 'left' })
+    const { rows } = await pool.query('select u.*, i.* from invitations i full join users u on true')
+    expect(JSON.stringify(rows)).not.toContain('friend-spotify-id')
+    expect((await act(cookie, used.id, 'remove')).status).toBe(204)
+  })
+
+  it.each([
+    ['GET', '/api/invitations'],
+    ['POST', '/api/invitations'],
+    ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/revoke'],
+    ['DELETE', '/api/invitations/00000000-0000-4000-8000-000000000000'],
+  ])('leaves %s %s to the owner', async (method, path) => {
+    const friend = await enterAs('friend', await invite(await owner()))
+
+    expect((await call(path, { method })).status).toBe(401)
+    expect((await call(path, { method, cookie: friend.cookie })).status).toBe(403)
+    expect(await count('invitations')).toBe(1)
+  })
+
+  it('turns an invited person into the owner, and asks the former one for a link', async () => {
+    const cookie = await owner()
+    await enterAs('friend', await invite(cookie))
+    await enterAs('other', await invite(cookie, 'Otra'))
+    base = await listen(
+      createApp(pool, { auth: loadConfig({ ...env, OWNER_SPOTIFY_ID: 'friend' }).auth, music }),
+    )
+
+    expect((await enterAs('owner-id')).to).toBe('/entrar?estado=sin-invitacion')
+    const friend = await enterAs('friend')
+
+    expect((await call('/api/me', { cookie: friend.cookie })).body).toEqual({ role: 'owner' })
+    expect((await list(friend.cookie)).invitations.map((i: { label: string }) => i.label)).toEqual(['Otra'])
+    const { rows } = await pool.query('select spotify_id, role from users order by role')
+    expect(rows).toEqual([
+      { spotify_id: 'other', role: 'member' },
+      { spotify_id: 'friend', role: 'owner' },
+    ])
+    expect((await enterAs('owner-id', await invite(friend.cookie))).to).toBe('/')
+  })
+
+  it('limits the checks of links on their own counter', async () => {
+    for (let attempt = 0; attempt < 10; attempt++) expect((await check('x')).status).toBe(200)
+
+    const eleventh = await check('x')
+
+    expect(eleventh.status).toBe(429)
+    expect(Number(eleventh.headers.get('retry-after'))).toBeGreaterThan(590)
+    expect((await startLogin()).response.status).toBe(200)
+  })
+
+  it.each(['/api/auth/login', '/api/auth/invitation'])(
+    'refuses a large or broken body on %s without logging it',
+    async (path) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const large = await call(path, { method: 'POST', json: { invitation: 'x'.repeat(2000) } })
+      const broken = await call(path, { method: 'POST', json: '{"invitation": secret-code}' })
+
+      expect(large.status).toBe(413)
+      expect(broken.status).toBe(400)
+      expect(log.mock.calls.join()).not.toContain('secret')
     },
   )
 })
