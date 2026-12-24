@@ -1,0 +1,76 @@
+import { loginSchema, meSchema, type Me } from '@setcraft/shared'
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+
+export type SessionStatus = 'unknown' | 'signedIn' | 'signedOut' | 'expired' | 'unavailable'
+
+const request = (path: string, method = 'GET') =>
+  fetch(path, { method, signal: AbortSignal.timeout(10_000) })
+
+export const useSessionStore = defineStore('session', () => {
+  const status = ref<SessionStatus>('unknown')
+  const role = ref<Me['role'] | null>(null)
+
+  function end(next: SessionStatus) {
+    status.value = next
+    role.value = null
+  }
+
+  /** Asks the server, which also renews the session. */
+  async function load() {
+    try {
+      const response = await request('/api/me')
+      if (response.status === 401) {
+        const { error } = (await response.json()) as { error?: string }
+        // Once told that it expired, keep saying so while the visitor stays signed out.
+        return end(error === 'session_expired' || status.value === 'expired' ? 'expired' : 'signedOut')
+      }
+      if (!response.ok) return end('unavailable')
+      role.value = meSchema.parse(await response.json()).role
+      status.value = 'signedIn'
+    } catch {
+      end('unavailable')
+    }
+  }
+
+  /** Leaves for Spotify, or returns why it cannot. */
+  async function login(): Promise<'intentos' | 'no-disponible' | null> {
+    try {
+      const response = await request('/api/auth/login', 'POST')
+      if (response.status === 429) return 'intentos'
+      if (!response.ok) return 'no-disponible'
+      window.location.assign(loginSchema.parse(await response.json()).url)
+      return null
+    } catch {
+      return 'no-disponible'
+    }
+  }
+
+  async function logout() {
+    try {
+      if (!(await request('/api/auth/logout', 'POST')).ok) return false
+    } catch {
+      return false
+    }
+    end('signedOut')
+    return true
+  }
+
+  /** 'expired' means nothing was deleted: the user has to sign in again. */
+  async function deleteData(): Promise<'deleted' | 'expired' | 'failed'> {
+    try {
+      const response = await request('/api/me', 'DELETE')
+      if (response.status === 401) {
+        end('expired')
+        return 'expired'
+      }
+      if (!response.ok) return 'failed'
+    } catch {
+      return 'failed'
+    }
+    end('signedOut')
+    return 'deleted'
+  }
+
+  return { status, role, load, login, logout, deleteData }
+})

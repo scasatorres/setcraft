@@ -8,6 +8,13 @@ module "database" {
   org_id    = var.neon_org_id
 }
 
+# Encrypts the login cookie and the Spotify tokens. A new value on every run, but
+# Vercel only receives it when its version changes: it never reaches the state.
+ephemeral "random_password" "app_secret" {
+  length  = 64
+  special = false
+}
+
 module "hosting" {
   source = "./modules/hosting"
 
@@ -18,4 +25,10 @@ module "hosting" {
 
   database_url         = module.database.database_url
   database_url_version = var.database_url_version
+
+  owner_spotify_id   = var.owner_spotify_id
+  app_secret         = ephemeral.random_password.app_secret.result
+  app_secret_version = var.app_secret_version
+  # Only once the real address is known: a taken vercel.app name gets another one.
+  public_url = var.production_domain == null ? "" : "https://${var.production_domain}"
 }

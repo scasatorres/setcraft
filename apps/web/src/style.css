@@ -4,12 +4,29 @@
 @theme {
   --color-booth: #0b0b10;
   --color-deck: #16161f;
+  --color-raise: #1f1f2b;
   --color-edge: #2a2a38;
+  --color-line: #6e6e88;
   --color-ink: #f2f2f7;
   --color-muted: #a0a0b2;
   --color-neon: #22d3ee;
   --color-up: #34d399;
   --color-down: #fb7185;
+  --color-warn: #fbbf24;
+  --color-warm: #7c83ff;
+  --color-rise: #b57bff;
+  --color-known: #ec72c0;
+  --color-peak: #ff9152;
+  --color-close: #5fbfb2;
+
+  /* Entry of the dialogs. */
+  --animate-rise: rise 0.2s ease-out;
+  @keyframes rise {
+    from {
+      transform: translateY(1.5rem);
+      opacity: 0;
+    }
+  }
 }
 
 :root {
@@ -18,4 +35,21 @@
 
 body {
   @apply bg-booth text-ink antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-neon);
+  outline-offset: 2px;
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-4 py-2 font-semibold hover:bg-raise disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply border-neon bg-neon text-booth hover:bg-neon/80;
+}
+
+@utility btn-danger {
+  @apply border-down text-down;
 }

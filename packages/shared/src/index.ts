@@ -7,3 +7,11 @@ export const healthSchema = z.object({
 })
 
 export type Health = z.infer<typeof healthSchema>
+
+/** Body of GET /api/me for a signed-in user. */
+export const meSchema = z.object({ role: z.enum(['owner', 'member']) })
+
+export type Me = z.infer<typeof meSchema>
+
+/** Body of POST /api/auth/login: the Spotify page the browser must visit. */
+export const loginSchema = z.object({ url: z.url() })

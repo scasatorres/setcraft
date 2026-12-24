@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { describe, expect, it, vi } from 'vitest'
-import { errorHandler } from '../src/errors'
+import { describeError, errorHandler } from '../src/errors'
 
 describe('errorHandler', () => {
   it('does not leak the error message or stack', async () => {
@@ -20,5 +20,16 @@ describe('errorHandler', () => {
     expect(await response.text()).toBe('{"error":"internal_error"}')
     server.close()
     vi.restoreAllMocks()
+  })
+})
+
+describe('describeError', () => {
+  it('does not repeat the values of a failed query', () => {
+    const error = Object.assign(new Error('Failed query: insert … params: owner-id'), {
+      query: 'insert',
+      cause: { code: '23505' },
+    })
+
+    expect(describeError(error)).toBe('database query failed (23505)')
   })
 })

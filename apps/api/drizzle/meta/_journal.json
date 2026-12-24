@@ -8,6 +8,13 @@
       "when": 1798127051237,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798133579833,
+      "tag": "0001_good_makkari",
+      "breakpoints": true
     }
   ]
 }

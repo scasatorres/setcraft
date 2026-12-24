@@ -1,0 +1,61 @@
+import { createRequire } from 'node:module'
+import { expect, test as base, type APIRequestContext } from '@playwright/test'
+import { SPOTIFY, testDatabaseUrl, WEB } from './env'
+
+interface Client {
+  connect(): Promise<void>
+  query(text: string): Promise<{ rows: Record<string, unknown>[] }>
+  end(): Promise<void>
+}
+const pg = createRequire(new URL('../apps/api/package.json', import.meta.url))('pg') as {
+  Client: new (options: { connectionString: string }) => Client
+}
+
+export async function sql(text: string) {
+  const client = new pg.Client({ connectionString: testDatabaseUrl() })
+  await client.connect()
+  try {
+    return (await client.query(text)).rows
+  } finally {
+    await client.end()
+  }
+}
+
+export const count = async (table: string) => Number((await sql(`select count(*) as n from ${table}`))[0]!.n)
+
+export async function spotifyMode(mode: { user?: string; deny?: boolean; profileStatus?: number } = {}) {
+  const response = await fetch(`${SPOTIFY}/_mode`, { method: 'POST', body: JSON.stringify(mode) })
+  expect(response.ok).toBe(true)
+}
+
+export const origin = { origin: WEB }
+
+/** Starts a login and returns the callback address Spotify would send the browser to. */
+export async function startLogin(request: APIRequestContext) {
+  const response = await request.post(`${WEB}/api/auth/login`, { headers: origin })
+  expect(response.status()).toBe(200)
+  const authorize = await request.get((await response.json()).url, { maxRedirects: 0 })
+  return { response, callback: new URL(authorize.headers().location!) }
+}
+
+/** Signs the fictitious owner in, leaving the session cookie in the context of `request`. */
+export async function signIn(request: APIRequestContext) {
+  const { callback } = await startLogin(request)
+  const response = await request.get(callback.href, { maxRedirects: 0 })
+  expect(response.status()).toBe(303)
+  return response
+}
+
+export const test = base.extend<{ clean: void }>({
+  clean: [
+    // Playwright reads the fixtures a test needs from this pattern, also when it needs none.
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await sql('delete from users; delete from usage_counters')
+      await spotifyMode()
+      await use()
+    },
+    { auto: true },
+  ],
+})
+export { expect }

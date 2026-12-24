@@ -20,6 +20,7 @@ const neonKey = 'fake-neon-key-1234'
 const vercelToken = 'fake-vercel-token-5678'
 const dbUrl = 'postgres://app:fake-db-password@db.example.com/setcraft'
 const clientId = 'a'.repeat(32)
+const ownerId = 'owner.user-1'
 
 const state = JSON.stringify({
   resources: [
@@ -91,16 +92,18 @@ function sandbox() {
   return { root, fx, repo, home }
 }
 
-type Answers = Partial<Record<'plan' | 'migrate' | 'publish' | 'secondPlan' | 'project' | 'client', string>>
+type Answers = Partial<
+  Record<'plan' | 'migrate' | 'publish' | 'secondPlan' | 'project' | 'client' | 'owner', string>
+>
 
 function wizard(box = sandbox(), answers: Answers = {}, env: Record<string, string> = {}) {
-  const a = { plan: 'y', migrate: 'y', publish: 'y', secondPlan: 'y', project: '', client: clientId, ...answers }
+  const a = { plan: 'y', migrate: 'y', publish: 'y', secondPlan: 'y', project: '', client: clientId, owner: ownerId, ...answers }
   const input = [
     '', neonKey, '', vercelToken, '', a.project, '', // stage 1
     '', // stage 2
     a.plan, // stage 3
     a.migrate, a.publish, '', // stage 4
-    a.client, a.secondPlan, // stage 5
+    a.client, a.owner, a.secondPlan, // stage 5
     '', // stage 6
     '',
   ].join('\n')
@@ -130,7 +133,7 @@ const filesUnder = (dir: string): string[] =>
 
 const allSteps = [
   'init', 'plan', 'apply', 'install', 'git-status', 'fetch', 'rev-parse', 'rev-parse', 'neon', 'migrate', 'deploy', 'status',
-  'output', 'domains', 'site', 'health', 'plan', 'apply',
+  'output', 'domains', 'site', 'health', 'plan', 'apply', 'deploy', 'status', 'site', 'health',
 ]
 
 describe('whole wizard', { timeout: 30_000 }, () => {
@@ -176,11 +179,15 @@ describe('whole wizard', { timeout: 30_000 }, () => {
 
   it('can be run again, without duplicating what it saved', () => {
     const first = wizard()
-    const second = wizard(first.box, { client: '' })
+    const second = wizard(first.box, { client: '', owner: '' })
 
     expect(second.status).toBe(0)
-    expect(second.file('repo/.env')).toBe(`SPOTIFY_CLIENT_ID='${clientId}'\n`)
-    expect(second.file('home/.config/setcraft/setup.env')).toBe("TF_VAR_project_name='setcraft'\n")
+    expect(second.file('repo/.env')).toBe(
+      `SPOTIFY_CLIENT_ID='${clientId}'\nOWNER_SPOTIFY_ID='${ownerId}'\n`,
+    )
+    expect(second.file('home/.config/setcraft/setup.env')).toBe(
+      "TF_VAR_project_name='setcraft'\nTF_VAR_production_domain='setcraft.vercel.app'\n",
+    )
   })
 
   it('keeps the organization and team given in the environment when left empty', () => {
@@ -196,6 +203,35 @@ describe('whole wizard', { timeout: 30_000 }, () => {
 
     expect(run.file('home/.config/setcraft/setup.env')).toContain("TF_VAR_project_name='my-other-name'")
   })
+})
+
+describe('login configuration', { timeout: 30_000 }, () => {
+  it('gives Terraform the owner and the real address before the second plan', () => {
+    const box = sandbox()
+    const terraform = join(box.fx, 'bin/terraform')
+    writeFileSync(
+      terraform,
+      readFileSync(terraform, 'utf8').replace(
+        'plan) step plan ;;',
+        'plan) step plan; echo "$TF_VAR_owner_spotify_id|$TF_VAR_production_domain" >> "$FX/tfvars" ;;',
+      ),
+    )
+
+    const run = wizard(box)
+
+    expect(run.log('tfvars')).toBe(`|\n${ownerId}|setcraft.vercel.app\n`)
+  })
+
+  it.each(['', 'https://open.spotify.com/user/someone', 'two words'])(
+    'stops on "%s" as owner ID, before the second plan',
+    (owner) => {
+      const run = wizard(undefined, { owner })
+
+      expect(run.status).not.toBe(0)
+      expect(run.output).toContain('solo el ID')
+      expect(run.steps.filter((step) => step === 'plan')).toHaveLength(1)
+    },
+  )
 })
 
 describe('nothing is applied without confirmation', { timeout: 30_000 }, () => {
@@ -259,7 +295,7 @@ describe('only the published code goes to production', { timeout: 30_000 }, () =
 describe('a failing command', () => {
   const failures = [
     'init', 'plan', 'apply', 'install', 'git-status', 'fetch', 'rev-parse', 'neon', 'migrate',
-    'deploy', 'status', 'output', 'domains', 'site', 'health', 'plan@2', 'apply@2',
+    'deploy', 'status', 'output', 'domains', 'site', 'health', 'plan@2', 'apply@2', 'deploy@2',
   ]
 
   // The warning mark is how the wizard says what went wrong, beyond the tool's own error.

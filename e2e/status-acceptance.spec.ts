@@ -11,7 +11,7 @@ test('recovers with the keyboard once the database is back, keeping the focus', 
   await page.route('**/api/health', (route) =>
     route.fulfill(down ? databaseDown : { json: up }),
   )
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(database(page)).toContainText('Caída')
 
   down = false
@@ -27,7 +27,7 @@ test('recovers with the keyboard once the database is back, keeping the focus', 
 test('shows the failure when checking again after the API goes down', async ({ page }) => {
   let down = false
   await page.route('**/api/health', (route) => (down ? route.abort() : route.fulfill({ json: up })))
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(api(page)).toContainText('Operativa')
 
   down = true
@@ -43,7 +43,7 @@ test('says it is checking while the answer is late, in the chosen language', asy
   await page.route('**/api/health', (route) => {
     pending.push(route)
   })
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(api(page)).toContainText('Comprobando')
   await expect(page.getByRole('alert')).toHaveCount(0)
 
@@ -58,7 +58,7 @@ test('says it is checking while the answer is late, in the chosen language', asy
 test('shows an error when the API never answers', async ({ page }) => {
   test.setTimeout(45_000)
   await page.route('**/api/health', () => {})
-  await page.goto('/')
+  await page.goto('/estado')
 
   await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 })
   await expect(api(page)).toContainText('Caída')
@@ -66,7 +66,7 @@ test('shows an error when the API never answers', async ({ page }) => {
 
 test('translates an error state that is already on screen', async ({ page }) => {
   await page.route('**/api/health', (route) => route.fulfill(databaseDown))
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(page.getByRole('alert')).toContainText('Algo no responde')
 
   const english = page.getByRole('button', { name: 'English' })
@@ -84,7 +84,7 @@ test.describe('browser in another language', () => {
   test.use({ locale: 'en-GB' })
 
   test('keeps Spanish after reloading when the user chose it', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/estado')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('System status')
 
     await page.getByRole('button', { name: 'Español' }).click()
@@ -103,7 +103,7 @@ test('works and switches language with storage blocked', async ({ page }) => {
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(api(page)).toContainText('Operativa')
 
   await page.getByRole('button', { name: 'English' }).click()
@@ -113,7 +113,7 @@ test('works and switches language with storage blocked', async ({ page }) => {
 test('is dark and fits a 320 px screen, also in the error state', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.route('**/api/health', (route) => route.fulfill(databaseDown))
-  await page.goto('/')
+  await page.goto('/estado')
   await expect(page.getByRole('alert')).toBeVisible()
 
   const { overflow, luminance } = await page.evaluate(() => {

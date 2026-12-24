@@ -1,10 +1,101 @@
 {
-  "language": { "label": "Idioma", "es": "Español", "en": "English" },
+  "language": {
+    "label": "Idioma",
+    "es": "Español",
+    "en": "English"
+  },
   "status": {
     "title": "Estado del sistema",
-    "services": { "api": "API", "database": "Base de datos" },
-    "values": { "checking": "Comprobando…", "up": "Operativa", "down": "Caída", "unknown": "Sin datos" },
+    "services": {
+      "api": "API",
+      "database": "Base de datos"
+    },
+    "values": {
+      "checking": "Comprobando…",
+      "up": "Operativa",
+      "down": "Caída",
+      "unknown": "Sin datos"
+    },
     "error": "Algo no responde. Vuelve a intentarlo en unos segundos.",
     "retry": "Comprobar de nuevo"
+  },
+  "nav": {
+    "label": "Principal",
+    "sessions": "Sesiones",
+    "account": "Cuenta"
+  },
+  "access": {
+    "title": "Prepara tu sesión por fases",
+    "intro": "Elige estilo, BPM y duración. Ajusta la propuesta y llévala a una lista privada de Spotify para mezclarla en casa con rekordbox.",
+    "enter": "Entrar con Spotify",
+    "other": "Entrar con otra cuenta",
+    "retry": "Intentar otra vez",
+    "privacy": "setcraft guarda tu identificador de Spotify, no tu nombre ni tu correo.",
+    "states": {
+      "sin-invitacion": {
+        "title": "Necesitas una invitación",
+        "text": "Esa cuenta de Spotify no tiene acceso. Pide un enlace a quien lleva esta instalación y ábrelo en este dispositivo."
+      },
+      "sin-alta": {
+        "title": "Spotify todavía no admite tu cuenta",
+        "text": "Pide al propietario que añada tu cuenta en el panel de Spotify y vuelve a intentarlo."
+      },
+      "denegado": {
+        "title": "No diste permiso en Spotify",
+        "text": "Sin él no podemos identificarte ni crear tus listas privadas. Puedes intentarlo otra vez."
+      },
+      "intentos": {
+        "title": "Demasiados intentos",
+        "text": "Podrás probar otra vez en 10 minutos."
+      },
+      "no-disponible": {
+        "title": "No se puede entrar ahora",
+        "text": "No hemos podido conectar con Spotify. Espera unos minutos y vuelve a intentarlo."
+      },
+      "expirado": {
+        "title": "Tu acceso ha caducado",
+        "text": "Vuelve a entrar con Spotify. Tus sesiones siguen guardadas."
+      },
+      "borrado": {
+        "title": "Datos borrados",
+        "text": "Las listas que exportaste siguen en tu cuenta de Spotify. Puedes borrarlas desde allí y retirar el permiso de setcraft en los ajustes de Spotify."
+      }
+    }
+  },
+  "sessions": {
+    "title": "Mis sesiones",
+    "emptyTitle": "Todavía no tienes sesiones",
+    "emptyText": "Elige perfil, duración y BPM. Recibirás una propuesta repartida en fases que puedes cambiar."
+  },
+  "account": {
+    "title": "Cuenta",
+    "languageChanged": {
+      "title": "Idioma cambiado",
+      "text": "La interfaz se muestra en el idioma elegido en este dispositivo."
+    },
+    "device": {
+      "title": "Este dispositivo",
+      "text": "El acceso se cierra solo tras 30 días sin usarlo. Salir aquí no afecta a tus otros dispositivos.",
+      "logout": "Salir en este dispositivo",
+      "failedTitle": "No has salido",
+      "failedText": "Ha fallado la conexión. Vuelve a intentarlo."
+    },
+    "data": {
+      "title": "Tus datos",
+      "text": "Desconecta Spotify y borra tus sesiones, vetos, correcciones y accesos.",
+      "open": "Desconectar y borrar mis datos",
+      "failedTitle": "No se han borrado tus datos",
+      "failedText": "Ha fallado la conexión. No se ha borrado nada; vuelve a intentarlo."
+    },
+    "dialog": {
+      "title": "¿Borrar todos tus datos?",
+      "text": "Se borran ahora tus sesiones, tus vetos, tus correcciones y el permiso guardado de Spotify. No se puede deshacer.",
+      "kept": "Las listas que ya exportaste siguen en tu Spotify.",
+      "deleting": "Borrando tus datos…",
+      "understood": "Entiendo que no se puede deshacer",
+      "confirm": "Borrar mis datos",
+      "cancel": "Cancelar",
+      "close": "Cerrar"
+    }
   }
 }

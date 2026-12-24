@@ -1,10 +1,101 @@
 {
-  "language": { "label": "Language", "es": "Español", "en": "English" },
+  "language": {
+    "label": "Language",
+    "es": "Español",
+    "en": "English"
+  },
   "status": {
     "title": "System status",
-    "services": { "api": "API", "database": "Database" },
-    "values": { "checking": "Checking…", "up": "Up", "down": "Down", "unknown": "Unknown" },
+    "services": {
+      "api": "API",
+      "database": "Database"
+    },
+    "values": {
+      "checking": "Checking…",
+      "up": "Up",
+      "down": "Down",
+      "unknown": "Unknown"
+    },
     "error": "Something is not responding. Try again in a few seconds.",
     "retry": "Check again"
+  },
+  "nav": {
+    "label": "Main",
+    "sessions": "Sets",
+    "account": "Account"
+  },
+  "access": {
+    "title": "Build your set in phases",
+    "intro": "Choose style, BPM and length. Adjust the proposal and send it to a private Spotify playlist to mix at home with rekordbox.",
+    "enter": "Sign in with Spotify",
+    "other": "Sign in with another account",
+    "retry": "Try again",
+    "privacy": "setcraft stores your Spotify identifier, not your name or your email.",
+    "states": {
+      "sin-invitacion": {
+        "title": "You need an invitation",
+        "text": "That Spotify account has no access. Ask whoever runs this installation for a link and open it on this device."
+      },
+      "sin-alta": {
+        "title": "Spotify does not admit your account yet",
+        "text": "Ask the owner to add your account in the Spotify dashboard, then try again."
+      },
+      "denegado": {
+        "title": "You did not give permission in Spotify",
+        "text": "Without it we cannot identify you or create your private playlists. You can try again."
+      },
+      "intentos": {
+        "title": "Too many attempts",
+        "text": "You can try again in 10 minutes."
+      },
+      "no-disponible": {
+        "title": "Signing in is not possible right now",
+        "text": "We could not connect to Spotify. Wait a few minutes and try again."
+      },
+      "expirado": {
+        "title": "Your access has expired",
+        "text": "Sign in with Spotify again. Your sets are still saved."
+      },
+      "borrado": {
+        "title": "Data deleted",
+        "text": "The playlists you exported are still in your Spotify account. You can delete them there and remove setcraft's permission in your Spotify settings."
+      }
+    }
+  },
+  "sessions": {
+    "title": "My sets",
+    "emptyTitle": "You have no sets yet",
+    "emptyText": "Choose profile, length and BPM. You will get a proposal split into phases that you can change."
+  },
+  "account": {
+    "title": "Account",
+    "languageChanged": {
+      "title": "Language changed",
+      "text": "The interface is shown in the chosen language on this device."
+    },
+    "device": {
+      "title": "This device",
+      "text": "Access closes on its own after 30 days without use. Signing out here does not affect your other devices.",
+      "logout": "Sign out on this device",
+      "failedTitle": "You are still signed in",
+      "failedText": "The connection failed. Try again."
+    },
+    "data": {
+      "title": "Your data",
+      "text": "Disconnect Spotify and delete your sets, vetoes, corrections and access.",
+      "open": "Disconnect and delete my data",
+      "failedTitle": "Your data was not deleted",
+      "failedText": "The connection failed. Nothing was deleted; try again."
+    },
+    "dialog": {
+      "title": "Delete all your data?",
+      "text": "Your sets, vetoes, corrections and the saved Spotify permission are deleted now. This cannot be undone.",
+      "kept": "The playlists you already exported stay in your Spotify.",
+      "deleting": "Deleting your data…",
+      "understood": "I understand this cannot be undone",
+      "confirm": "Delete my data",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
   }
 }

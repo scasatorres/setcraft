@@ -1,0 +1,12 @@
+// Addresses and fictitious settings shared by the Playwright configuration and the tests.
+export const WEB = 'http://127.0.0.1:4173'
+export const WEB_WITHOUT_SPOTIFY = 'http://127.0.0.1:4174'
+export const API_AHEAD = 'http://127.0.0.1:3102'
+export const SPOTIFY = 'http://127.0.0.1:4180'
+
+// Its own database: the tests empty it, and the development one may hold a user.
+export function testDatabaseUrl() {
+  const url = new URL(process.env.DATABASE_URL ?? 'postgres://setcraft@127.0.0.1:5432/setcraft')
+  if (url.pathname !== '/setcraft_e2e') url.pathname = '/setcraft_e2e'
+  return url.href
+}
