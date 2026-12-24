@@ -52,11 +52,9 @@ esac`,
   gh: `echo "gh $*" >> "$FX/argv"; env >> "$FX/gh.env"
 case "$1 $2" in
   "auth status") step auth ;;
-  "api user") step user; echo 42 ;;
   "api -X")
     case "$4" in
       */environments/production) step env-production; cat > "$FX/env.production" ;;
-      */environments/infra-approval) step env-approval; cat > "$FX/env.infra-approval" ;;
       */deployment-branch-policies) step branch; echo main >> "$FX/branches" ;;
     esac ;;
   "api repos/"*) step branches; cat "$FX/branches" 2>/dev/null || true ;;
@@ -164,7 +162,7 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     expect(run.output.match(/Stage \d\/7/g)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `Stage ${n}/7`))
     expect(run.steps.filter((step) => !['secret', 'variable'].includes(step))).toEqual([
       'auth', 'variables', 'init', 'pull', 'push', 'plan',
-      'user', 'env-production', 'branches', 'branch', 'env-approval',
+      'env-production', 'branches', 'branch',
       'list', 'dispatch', 'list', 'watch',
     ])
     expect(run.log('argv')).toContain('terraform -chdir=infra init -reconfigure -input=false\n')
@@ -195,14 +193,19 @@ describe('whole wizard', { timeout: 30_000 }, () => {
     expect(argv).toContain('gh variable delete NEON_ORG_ID --env production')
   })
 
-  it('limits production to main and asks you to review the infrastructure changes', () => {
+  it('creates only the production environment, limited to main, with no approval', () => {
     const run = wizard()
 
     expect(JSON.parse(run.log('env.production'))).toEqual({
       deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
     })
     expect(run.log('argv')).toContain('-f name=main -f type=branch')
-    expect(JSON.parse(run.log('env.infra-approval'))).toEqual({ reviewers: [{ type: 'User', id: 42 }] })
+    expect(run.log('argv')).not.toContain('infra-approval')
+    expect(run.output).not.toMatch(/aprob|aprué|Review deployments/i)
+  })
+
+  it('says which scope the Vercel token needs', () => {
+    expect(wizard().output).toMatch(/Scope.*equipo.*todos sus proyectos.*team_unauthorized/)
   })
 
   it('keeps secrets out of the screen, the disk, the arguments and gh', () => {
@@ -364,7 +367,7 @@ describe('nothing changes without confirmation', { timeout: 30_000 }, () => {
 
 describe('a failing command', () => {
   const failures = [
-    'auth', 'variables', 'init', 'pull', 'push', 'plan', 'user', 'env-production', 'branches', 'branch', 'env-approval',
+    'auth', 'variables', 'init', 'pull', 'push', 'plan', 'env-production', 'branches', 'branch',
     'secret', 'secret@4', 'variable', 'list', 'dispatch', 'watch',
   ]
 

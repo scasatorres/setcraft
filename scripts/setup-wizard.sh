@@ -475,19 +475,15 @@ migrate_state() {
   tf state push "$STATE"
 }
 
-# GitHub environments of deploy.yml: "production" holds the secrets and only runs
-# main; "infra-approval" asks for your review before Terraform changes anything.
-github_environments() {
-  local path="repos/$GITHUB_REPOSITORY/environments" user branches
-  user=$(gh api user --jq .id) || return 1
+# GitHub environment of deploy.yml: "production" holds the secrets and only runs
+# main.
+github_environment() {
+  local path="repos/$GITHUB_REPOSITORY/environments" branches
   printf '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
     | gh api -X PUT "$path/production" --input - >/dev/null || return 1
   branches=$(gh api "$path/production/deployment-branch-policies" --jq '.branch_policies[].name') || return 1
   grep -qx main <<< "$branches" \
-    || gh api -X POST "$path/production/deployment-branch-policies" -f name=main -f type=branch >/dev/null \
-    || return 1
-  printf '{"reviewers":[{"type":"User","id":%s}]}' "$user" \
-    | gh api -X PUT "$path/infra-approval" --input - >/dev/null
+    || gh api -X POST "$path/production/deployment-branch-policies" -f name=main -f type=branch >/dev/null
 }
 
 # env_secret NAME VALUE. Through stdin, out of the process list.
@@ -543,7 +539,6 @@ run_deploy() {
   done
   [[ -n "$id" ]] || { warn "GitHub no muestra la ejecución lanzada: mírala en la pestaña Actions."; return 1; }
   say "Sigue la ejecución en https://github.com/$GITHUB_REPOSITORY/actions/runs/$id"
-  say "Si Terraform propone cambios, apruébalos ahí (Review deployments)."
   gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status
 }
 
@@ -586,6 +581,7 @@ read_key NEON_API_KEY neon-api-key "Pega la clave de Neon (no se muestra):"
 ask_optional TF_VAR_neon_org_id "Identificador de la organización de Neon (vacío si no tienes):"
 open_url "https://vercel.com/account/settings/tokens"
 step "Crea la cuenta de Vercel (plan Hobby, solo uso no comercial) si no la tienes, y un token de cuenta."
+step "En «Scope», elige tu equipo de Vercel y todos sus proyectos: con un token limitado a un proyecto, Terraform falla con «team_unauthorized»."
 step "El token caduca según elijas: cuando caduque, borra las claves guardadas y vuelve a ejecutar el asistente."
 read_key VERCEL_API_TOKEN vercel-token "Pega el token de Vercel (no se muestra):"
 if [[ -z "${TF_VAR_vercel_team:-}" && -s "$STATE" ]]; then
@@ -659,17 +655,17 @@ ENV_FILE="$config_dir/setup.env"
 export TF_VAR_spotify_client_id="$SPOTIFY_CLIENT_ID"
 TF_VAR_owner_spotify_id="$OWNER_SPOTIFY_ID"
 
-stage "GitHub: entornos, secretos y variables"
+stage "GitHub: entorno, secretos y variables"
 say "Antes compruebo el plan de Terraform. No se aplica nada desde tu equipo."
 note "Con el estado recién copiado no debe cambiar ningún recurso; como mucho, «Changes to Outputs»."
 tf plan -input=false || fail "Ha fallado «terraform plan». Si la causa es una clave caducada o borrada: ./scripts/setup-wizard.sh --olvidar-claves."
 save_key neon-api-key "$NEON_API_KEY"
 save_key vercel-token "$VERCEL_API_TOKEN"
-if ! confirm "¿Creo los entornos y subo los secretos y variables a $GITHUB_REPOSITORY? (y = sí)"; then
+if ! confirm "¿Creo el entorno «production» y subo los secretos y variables a $GITHUB_REPOSITORY? (y = sí)"; then
   incomplete_notice "GitHub y despliegue: vuelve a ejecutar el asistente"
   exit 0
 fi
-github_environments || fail "No se han creado los entornos de GitHub."
+github_environment || fail "No se ha creado el entorno de GitHub."
 configure_github || fail "No se han guardado los secretos y variables en GitHub."
 
 stage "Despliegue desde GitHub Actions"

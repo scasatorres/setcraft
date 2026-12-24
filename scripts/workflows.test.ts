@@ -11,9 +11,8 @@ interface Job {
   uses?: string
   environment?: string
   secrets?: unknown
-  outputs?: Record<string, string>
   permissions?: Record<string, string>
-  steps?: { uses?: string; env?: Record<string, string> }[]
+  steps?: { uses?: string; run?: string; env?: Record<string, string> }[]
 }
 interface Workflow {
   on: Record<string, unknown>
@@ -59,7 +58,10 @@ describe('deploy', () => {
   const { on, jobs, concurrency } = workflow('deploy.yml')
 
   it('runs on main only, one at a time', () => {
-    expect(on).toEqual({ push: { branches: ['main'] }, workflow_dispatch: null })
+    expect(on).toEqual({
+      push: { branches: ['main'] },
+      workflow_dispatch: { inputs: { allow_destroy: expect.objectContaining({ type: 'boolean', default: false }) } },
+    })
     expect(jobs.checks.if).toBe("github.ref == 'refs/heads/main'")
     expect(concurrency).toMatchObject({ 'cancel-in-progress': false })
   })
@@ -75,48 +77,41 @@ describe('deploy', () => {
     expect(group('refs/heads/other')).toBe(7)
   })
 
-  it('touches production only after the checks, and applies only after the review', () => {
+  it('goes from the checks to the release without pauses', () => {
+    expect(Object.keys(jobs)).toEqual(['checks', 'apply', 'release'])
     expect(jobs.checks.uses).toBe('./.github/workflows/ci.yml')
-    expect(jobs.plan.needs).toBe('checks')
-    expect(jobs.approve.environment).toBe('infra-approval')
-    expect(jobs.approve.if).toBe("needs.plan.outputs.changes == 'true'")
-    expect(jobs.apply.needs).toEqual(['plan', 'approve'])
+    expect(jobs.apply.needs).toBe('checks')
+    expect(jobs.release.needs).toBe('apply')
+    // Without a condition of their own, a failure before them skips them.
     expect(jobs.apply.if).toBeUndefined()
-    expect(jobs.release.needs).toEqual(['plan', 'apply'])
+    expect(jobs.release.if).toBeUndefined()
+    for (const job of [jobs.apply, jobs.release]) {
+      expect(job.environment).toBe('production')
+      expect(job.permissions).toBeUndefined()
+    }
   })
 
-  it('hands apply the digest of the approved plan, and leave to read the environment', () => {
-    expect(jobs.plan.outputs?.digest).toBe('${{ steps.plan.outputs.digest }}')
-    expect(jobs.apply.steps?.at(-1)?.env).toMatchObject({
-      PLAN_DIGEST: '${{ needs.plan.outputs.digest }}',
-      GITHUB_TOKEN: '${{ github.token }}',
-    })
-    expect(jobs.apply.permissions).toEqual({ contents: 'read', actions: 'read' })
+  it('never uploads the plan', () => {
+    expect(text('deploy.yml')).not.toContain('upload-artifact')
   })
 
-  // The condition is also a JavaScript expression.
-  const releases = (plan: string, apply: string, changes: string, cancelled = false) =>
-    new Function('needs', 'cancelled', `return ${jobs.release.if}`)(
-      { plan: { result: plan, outputs: { changes } }, apply: { result: apply } },
-      () => cancelled,
-    ) as boolean
+  // The value is also a JavaScript expression. A push has no inputs.
+  const allows = (event_name: string, inputs: { allow_destroy?: boolean }) => {
+    const value = jobs.apply.steps!.at(-1)!.env!.ALLOW_DESTROY!
+    const expression = value.replace(/^\$\{\{(.*)\}\}$/, '$1')
+    return String(new Function('github', 'inputs', `return ${expression}`)({ event_name }, inputs))
+  }
 
-  it('publishes without changes, or once they are applied', () => {
-    expect(releases('success', 'skipped', 'false')).toBe(true)
-    expect(releases('success', 'success', 'true')).toBe(true)
+  it('allows deleting a project only by hand, asking for it', () => {
+    expect(allows('workflow_dispatch', { allow_destroy: true })).toBe('true')
+    expect(allows('workflow_dispatch', { allow_destroy: false })).toBe('false')
+    expect(allows('push', {})).toBe('false')
+    expect(allows('push', { allow_destroy: true })).toBe('false')
   })
 
-  it.each([
-    ['the changes are rejected', 'success', 'skipped', 'true'],
-    ['the apply fails', 'success', 'failure', 'true'],
-    ['the plan fails', 'failure', 'skipped', ''],
-    ['the checks fail', 'skipped', 'skipped', ''],
-  ])('publishes nothing when %s', (_, plan, apply, changes) => {
-    expect(releases(plan, apply, changes)).toBe(false)
-  })
-
-  it('publishes nothing when cancelled', () => {
-    expect(releases('success', 'success', 'true', true)).toBe(false)
+  it('writes no input into a script', () => {
+    for (const job of Object.values(jobs))
+      for (const step of job.steps ?? []) expect(step.run ?? '').not.toContain('${{')
   })
 })
 
