@@ -8,3 +8,12 @@ coverage/
 playwright-report/
 test-results/
 .DS_Store
+
+# Terraform: the state holds secrets and lives outside the repository.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log

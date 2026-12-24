@@ -18,3 +18,9 @@ Generador de sesiones de DJ. Ficha, decisiones y plan: vault, `Proyectos/setcraf
 - `apps/api`: Express. Cada módulo de `src/modules/` solo se importa por su `index` (regla de lint).
 - `packages/shared`: esquemas Zod del contrato de la API.
 - `scripts/build-vercel.mjs`: genera `.vercel/output` (web estática y API en una función).
+- `infra/`: Terraform de producción (un módulo por proveedor). `scripts/setup-wizard.sh`: primera puesta en marcha; no editar la biblioteca sobre la marca `STAGES`.
+
+## Producción
+
+- El despliegue se define con Terraform. Estado fuera del repositorio; claves solo por entorno.
+- Ningún agente ejecuta el asistente ni `terraform apply` sin permiso.
