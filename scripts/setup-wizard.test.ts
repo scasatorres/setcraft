@@ -1,6 +1,5 @@
 // The helpers of the wizard, loaded without running it (all but its last line),
-// with fake curl, terraform and pnpm and, for Git, a local repository that stands
-// for GitHub. The wizard itself is never run.
+// with fake curl, terraform, gh and pnpm. The wizard itself is never run.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,6 +16,7 @@ function run(call: string, fakes: Record<string, string> = {}, input = '') {
   }
   const code = `eval "$(sed '$d' "$1")"
     STATE="$2/state" NEON_API_KEY=neon-test VERCEL_API_TOKEN=vercel-test POLL_SECONDS=0
+    GITHUB_REPOSITORY=owner/repo
     ${call}`
   const result = spawnSync('bash', ['-c', code, 'bash', script, dir], {
     cwd: dir,
@@ -69,36 +69,8 @@ it('takes the vercel.app address of the project when the expected name is taken'
   expect(result.output).toContain('got=setcraft-abc.vercel.app')
 })
 
-// Keeps its arguments, and reads the header from stdin as curl -K - does.
-const vercel = (state: string) => ({
-  curl: `echo "$*" >> curl.log; cat > /dev/null
-    case "$*" in *-d*) echo '{"id":"dpl_1"}' ;; *) echo '{"readyState":"${state}"}' ;; esac`,
-})
-const deploy =
-  'PROJECT_ID=prj_1 TEAM_QUERY="" TF_VAR_project_name=setcraft GITHUB_REPOSITORY=owner/repo; deploy_production'
-
-it('deploys the main branch of GitHub and keeps the token out of the arguments', () => {
-  const result = run(deploy, vercel('READY'))
-
-  expect(result.status).toBe(0)
-  expect(result.read('curl.log')).toContain('"ref": "main"')
-  expect(result.read('curl.log')).not.toContain('vercel-test')
-})
-
-it('fails when the build fails', () => {
-  expect(run(deploy, vercel('ERROR')).status).toBe(1)
-})
-
-// The state holds no password: the wizard asks Neon for the connection string.
-const neonState = JSON.stringify({
-  resources: [
-    {
-      type: 'neon_project',
-      instances: [{ attributes: { id: 'prj-1', database_name: 'db', database_user: 'app' } }],
-    },
-  ],
-})
-const migrate = `printf %s '${neonState}' > "$STATE"; migrate_database`
+// The state holds no password: the connection string is asked to Neon.
+const migrate = 'migrate_database prj-1 db app'
 const neon = (answer: string) => ({
   curl: `echo "$*" > curl.log; cat > /dev/null; echo '${answer}'`,
   pnpm: 'echo "$*" > args; printf %s "$DATABASE_URL" > url',
@@ -123,132 +95,36 @@ it('does not migrate when Neon gives no connection string', () => {
   expect(result.read('args')).toBe('')
 })
 
-const terraform = { terraform: 'echo "$2" >> tf.log' }
+it('hides the connection string and its password from the log of GitHub Actions', () => {
+  const uri = 'postgres://app:fake-password@db.example.com/setcraft'
+  const result = run(`GITHUB_ACTIONS=true; ${migrate}`, neon(JSON.stringify({ uri })))
 
-it('does not apply a plan that is not confirmed', () => {
-  const result = run('apply_infra', terraform, 'n\n')
-
-  // 2: declined, which the wizard tells apart from a failure.
-  expect(result.status).toBe(2)
-  expect(result.read('tf.log')).toBe('plan\n')
-})
-
-it('applies a confirmed plan', () => {
-  const result = run('apply_infra', terraform, 'y\n')
-
-  expect(result.status).toBe(0)
-  expect(result.read('tf.log')).toBe('plan\napply\n')
-})
-
-// A Vercel project and one of its variables, as Terraform keeps them.
-const variable = {
-  module: 'module.hosting',
-  type: 'vercel_project_environment_variable',
-  name: 'corepack',
-}
-const project = (teamId: string | null) => ({
-  module: 'module.hosting',
-  type: 'vercel_project',
-  name: 'this',
-  instances: [{ identity: { team_id: teamId, project_id: 'prj_1' } }],
-})
-const stateOf = (...resources: object[]) => JSON.stringify({ resources })
-
-// `state rm` of the project leaves only its variable; `import` answers as asked.
-const repairFakes = (importStatus: number, httpCode = '200') => ({
-  terraform: `echo "$*" >> tf.log
-    case "$2 $3" in
-      "state rm") printf %s '${stateOf(variable)}' > state ;;
-      import*) exit ${importStatus} ;;
-    esac`,
-  curl: `echo "$*" >> curl.log; cat > /dev/null; printf ${httpCode}`,
-})
-const repair = (...resources: object[]) =>
-  `printf %s '${stateOf(...resources)}' > "$STATE"; TF_VAR_project_name=setcraft; repair_project_state`
-
-it('imports again a project stored without its team', () => {
-  const result = run(repair(project(null), variable), repairFakes(0))
-
-  expect(result.status).toBe(0)
-  expect(result.read('tf.log')).toMatch(/state rm .*module\.hosting\.vercel_project\.this\n/)
-  expect(result.read('tf.log')).toMatch(/import .*module\.hosting\.vercel_project\.this prj_1\n/)
-  expect(result.read('state.reimport-pending')).toBe('')
-})
-
-it('leaves a project stored with its team alone', () => {
-  const result = run(repair(project('team_1'), variable), repairFakes(0))
-
-  expect(result.status).toBe(0)
-  expect(result.read('tf.log')).toBe('')
-})
-
-it('imports the same project on the run after a failed import', () => {
-  const rerun = `${repair(project(null), variable)} && exit 9
-    cat "$STATE.reimport-pending" > marker
-    tf() { echo "$*" >> second.log; }
-    repair_project_state`
-  const result = run(rerun, repairFakes(1))
-
-  expect(result.status).toBe(0)
-  expect(result.read('marker')).toBe('prj_1\n')
-  expect(result.read('second.log')).toBe(
-    'import -input=false module.hosting.vercel_project.this prj_1\n',
-  )
-  expect(result.read('state.reimport-pending')).toBe('')
+  expect(result.output).toContain(`::add-mask::${uri}\n`)
+  expect(result.output).toContain('::add-mask::fake-password\n')
 })
 
 it.each([
-  ['stored without its team', [project(null), variable]],
-  ['of which only the variables are left', [variable]],
-])('drops the variables of a deleted project %s, so the plan can go on', (_, resources) => {
-  const result = run(repair(...resources), repairFakes(1, '404'))
-
-  expect(result.status).toBe(0)
-  expect(result.read('tf.log')).toMatch(
-    /state rm .*module\.hosting\.vercel_project_environment_variable\.corepack\n/,
-  )
-  expect(result.read('state.reimport-pending')).toBe('')
+  [
+    'postgresql://u:p@host/db?sslmode=require&channel_binding=require',
+    'postgresql://u:p@host/db?sslmode=require',
+  ],
+  [
+    'postgresql://u:p@host/db?channel_binding=require&sslmode=require',
+    'postgresql://u:p@host/db?sslmode=require',
+  ],
+  ['postgresql://u:p@host/db?channel_binding=require', 'postgresql://u:p@host/db'],
+  ['postgresql://u:p@host/db', 'postgresql://u:p@host/db'],
+])('takes channel_binding out of %s', (given, clean) => {
+  expect(run(`clean_connection '${given}'`).output).toBe(clean)
 })
 
-it('keeps the variables when Vercel does not say the project is gone', () => {
-  const result = run(repair(variable), repairFakes(1, '403'))
+it('gives Terraform the keys without putting them in its arguments', () => {
+  const result = run('PG_CONN_STR=conn-test; tf plan', {
+    terraform: 'echo "$*" > args; echo "$NEON_API_KEY $VERCEL_API_TOKEN $PG_CONN_STR" > env',
+  })
 
-  expect(result.status).toBe(1)
-  expect(result.read('tf.log')).not.toContain('state rm')
-})
-
-// The folder of the wizard is a repository; a bare one stands for GitHub.
-const publishedRepo = `export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
-  export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-  git config --global url."$2/github.git".insteadOf https://github.com/owner/repo.git
-  git init -q --bare github.git
-  git init -q -b main work && cd work
-  git commit -q --allow-empty -m one
-  git push -q "$2/github.git" main
-  GITHUB_REPOSITORY=owner/repo`
-
-it('accepts a clean copy of the published main', () => {
-  const result = run(`${publishedRepo}; require_published_code`)
-
-  expect(result.status).toBe(0)
-})
-
-it.each([
-  ['an untracked file', 'touch new-file'],
-  ['a commit not in main', 'git commit -q --allow-empty -m two'],
-  ['an older commit than main', 'git commit -q --allow-empty -m two && git push -q "$2/github.git" main && git reset -q --hard HEAD~1'],
-  ['a repository it cannot fetch', 'rm -rf "$2/github.git"'],
-])('rejects a copy with %s', (_, change) => {
-  const result = run(`${publishedRepo}; ${change}; require_published_code`)
-
-  expect(result.status).toBe(1)
-  expect(result.output).toContain('⚠')
-})
-
-it('publishes the same commit that was checked', () => {
-  const result = run(`HEAD_SHA=abc123; ${deploy}`, vercel('READY'))
-
-  expect(result.read('curl.log')).toContain('"sha": "abc123"')
+  expect(result.read('env')).toBe('neon-test vercel-test conn-test\n')
+  expect(result.read('args')).toBe('-chdir=infra plan\n')
 })
 
 const settings = 'ENV_FILE=setup.env; '

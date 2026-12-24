@@ -192,14 +192,17 @@ finish() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: first production setup of setcraft (Neon, Vercel, Spotify).
-# Helpers first; every stage stays inside run_wizard.
+# STAGES: first production setup of setcraft (Neon, Vercel, Spotify, GitHub)
+# and rotation of its keys. Deploying is the job of .github/workflows/deploy.yml.
+# Helpers first; every stage stays inside run_wizard. scripts/deploy.sh sources
+# this file to use some of the helpers.
 # ──────────────────────────────────────────────────────────────────────────
 
-# The API keys of Neon and Vercel live in the macOS keychain, never in a file.
+# The API keys of Neon and Vercel, and the connection string of the database that
+# holds the Terraform state, live in the macOS keychain, never in a file.
 # Without `security` (not a Mac) they are asked for every time.
 KEYCHAIN_SERVICE=setcraft
-KEY_ACCOUNTS=(neon-api-key vercel-token)
+KEY_ACCOUNTS=(neon-api-key vercel-token tf-state-conn-str)
 # Accounts whose key was typed in this run: the only ones worth saving. A key
 # from the environment may be a temporary one.
 TYPED_KEYS=""
@@ -226,7 +229,9 @@ read_key() {
 # trusted with it (-T ""), so macOS asks before anyone reads it.
 save_key() {
   has_keychain && [[ "$TYPED_KEYS" == *" $1 "* ]] || return 0
-  [[ "$2" =~ ^[A-Za-z0-9._~-]+$ ]] || { note "No guardo la clave: tiene caracteres inesperados."; return 0; }
+  # Nothing that could end the quotes or the line of the command below.
+  local allowed='^[A-Za-z0-9._~:/?=&%@+-]+$'
+  [[ "$2" =~ $allowed ]] || { note "No guardo la clave: tiene caracteres inesperados."; return 0; }
   security delete-generic-password -s "$KEYCHAIN_SERVICE" -a "$1" >/dev/null 2>&1 || true
   printf 'add-generic-password -s %s -a %s -T "" -w "%s"\n' "$KEYCHAIN_SERVICE" "$1" "$2" \
     | security -i >/dev/null || warn "No he podido guardar la clave en el llavero."
@@ -248,9 +253,10 @@ forget_keys() {
   say "Claves borradas del llavero."
 }
 
-# Terraform gets the API keys; no other command does.
+# Terraform gets the keys and the owner ID; no other command does.
 tf() {
-  NEON_API_KEY="$NEON_API_KEY" VERCEL_API_TOKEN="$VERCEL_API_TOKEN" terraform -chdir=infra "$@"
+  NEON_API_KEY="$NEON_API_KEY" VERCEL_API_TOKEN="$VERCEL_API_TOKEN" PG_CONN_STR="${PG_CONN_STR:-}" \
+    TF_VAR_owner_spotify_id="${TF_VAR_owner_spotify_id:-}" terraform -chdir=infra "$@"
 }
 
 # fail "what failed": every stage can be run again.
@@ -317,27 +323,37 @@ load_settings() {
   done
 }
 
+# The variables of GitHub may have been edited there: they beat the saved values,
+# and only the environment beats them. Run it before load_settings.
+PUBLISHED_CLIENT_ID=""
+load_github_settings() {
+  local repository published name value key
+  repository="${TF_VAR_github_repository:-$(_existing TF_VAR_github_repository || true)}"
+  if ! published=$(gh variable list --env production --repo "${repository:-scasatorres/setcraft}" \
+    --json name,value --jq '.[] | "\(.name) \(.value)"' 2>&1); then
+    # The first run: there is no environment yet.
+    [[ "$published" == *"HTTP 404"* ]]
+    return
+  fi
+  while read -r name value; do
+    case "$name" in
+      SPOTIFY_CLIENT_ID) PUBLISHED_CLIENT_ID="$value"; continue ;;
+      REPOSITORY) key=TF_VAR_github_repository ;;
+      PROJECT_NAME | VERCEL_TEAM | PRODUCTION_DOMAIN | NEON_ORG_ID | DATABASE_URL_VERSION \
+        | APP_SECRET_VERSION | NEON_REGION | VERCEL_REGION)
+        key="TF_VAR_$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" ;;
+      *) continue ;;
+    esac
+    [[ -n "${!key:-}" ]] || export "$key=$value"
+  done <<< "$published"
+}
+
 # The closing notice when a step was declined: finish would claim it is complete.
 incomplete_notice() {
   local item
-  SKIPPED+=("$@" "Guardar una copia de $STATE en un sitio seguro")
+  SKIPPED+=("$@")
   warn "Puesta en marcha incompleta. Falta por hacer:"
   for item in "${SKIPPED[@]}"; do note "  - $item"; done
-}
-
-# The migrations run from this folder and Vercel builds main from GitHub: both
-# must be the same code. Sets HEAD_SHA.
-require_published_code() {
-  local changes published
-  changes=$(git status --porcelain --untracked-files=all) \
-    || { warn "No puedo consultar Git en $PWD."; return 1; }
-  [[ -z "$changes" ]] \
-    || { warn "Hay cambios sin confirmar en $PWD: haz commit y fusiónalos en main, o apártalos."; return 1; }
-  git fetch --quiet "https://github.com/$GITHUB_REPOSITORY.git" main \
-    || { warn "No he podido traer main de $GITHUB_REPOSITORY."; return 1; }
-  HEAD_SHA=$(git rev-parse HEAD) && published=$(git rev-parse FETCH_HEAD) || return 1
-  [[ "$HEAD_SHA" == "$published" ]] \
-    || { warn "Esta copia no está en el último commit de main de $GITHUB_REPOSITORY: cambia a main y actualízala."; return 1; }
 }
 
 # Sets TEAM_QUERY for the Vercel API from a team ID, a slug or nothing.
@@ -349,27 +365,6 @@ team_query() {
   esac
 }
 
-# True only if Vercel answers that there is no such project.
-project_is_gone() {
-  local code
-  team_query "${TF_VAR_vercel_team:-}"
-  code=$(printf 'header = "Authorization: Bearer %s"\n' "$VERCEL_API_TOKEN" \
-    | curl -K - -sS --max-time 30 -o /dev/null -w '%{http_code}' \
-      "https://api.vercel.com/v9/projects/$1$TEAM_QUERY") || return 1
-  [[ "$code" == 404 ]]
-}
-
-# Takes the variables of a project that no longer exists out of the local state.
-forget_orphan_variables() {
-  local address addresses=()
-  while IFS= read -r address; do
-    addresses+=("$address")
-  done < <(jq -r '.resources[] | select(.type == "vercel_project_environment_variable")
-    | "\(.module).\(.type).\(.name)"' "$STATE")
-  ((${#addresses[@]})) || return 0
-  tf state rm -backup="$STATE.before-cleanup" "${addresses[@]}"
-}
-
 # vercel_api PATH [curl options]. The token goes through stdin, out of the process list.
 vercel_api() {
   local path="$1"
@@ -378,85 +373,34 @@ vercel_api() {
     | curl -K - -fsS --max-time 30 "$@" "https://api.vercel.com$path"
 }
 
-# Vercel provider 5.34.0 may store a new project without its team, then read it
-# back with one and fail with "Unexpected Identity Change". Importing it again
-# rewrites the local state only; nothing changes in Vercel. A marker file keeps
-# the project ID until the import succeeds.
-repair_project_state() {
-  local address=module.hosting.vercel_project.this id="" pending="$STATE.reimport-pending"
-  [[ -s "$STATE" ]] || return 0
-  if jq -e '[.resources[] | select(.type == "vercel_project")] | length == 0' "$STATE" >/dev/null; then
-    # An earlier repair stopped half way.
-    if [[ -s "$pending" ]]; then
-      id=$(<"$pending")
-    else
-      jq -e 'any(.resources[]; .type == "vercel_project_environment_variable")' "$STATE" >/dev/null || return 0
-      id="$TF_VAR_project_name"
-    fi
-  else
-    id=$(jq -r '.resources[] | select(.type == "vercel_project") | .instances[0]
-      | select(.identity != null and .identity.team_id == null) | .identity.project_id' "$STATE")
-    [[ -n "$id" ]] || { rm -f "$pending"; return 0; }
-    printf '%s\n' "$id" > "$pending"
-    # Without -backup, Terraform leaves a copy of the state, secrets included, in infra/.
-    tf state rm -backup="$STATE.before-reimport" "$address" || return 1
-  fi
-  say "Vuelvo a importar el proyecto de Vercel en el estado de Terraform."
-  if ! tf import -input=false "$address" "$id"; then
-    project_is_gone "$id" || {
-      warn "No he podido importar el proyecto; se reintentará al volver a ejecutar."
-      return 1
-    }
-    say "El proyecto ya no existe en Vercel: lo quito del estado para crearlo de nuevo."
-    forget_orphan_variables || return 1
-  fi
-  rm -f "$pending"
-}
-
-# Plan, confirm and apply exactly that plan. The plan file holds secrets: it is
-# written next to the state and removed. Returns 2 if the plan is declined.
-apply_infra() {
-  local plan="$STATE.tfplan" ok=0
-  repair_project_state || return 1
-  tf plan -input=false -out="$plan" || { rm -f "$plan"; return 1; }
-  if ! confirm "¿Aplico este plan? (y = sí)"; then
-    rm -f "$plan"
-    return 2
-  fi
-  tf apply -input=false "$plan" || ok=1
-  rm -f "$plan"
-  repair_project_state || return 1
-  return "$ok"
-}
-
 # neon_api PATH. The key goes through stdin, out of the process list.
 neon_api() {
   printf 'header = "Authorization: Bearer %s"\n' "$NEON_API_KEY" \
     | curl -K - -fsS --max-time 30 "https://console.neon.tech/api/v2$1"
 }
 
-# The connection string is not in the state: it is asked to Neon and goes to the
-# migration through the environment, never printed, stored or passed as an argument.
+# In GitHub Actions, hides a value from the rest of the log.
+mask() {
+  [[ -z "${GITHUB_ACTIONS:-}" || -z "$1" ]] || printf '::add-mask::%s\n' "$1"
+}
+
+# mask_connection URL hides it and its password.
+mask_connection() {
+  local password="${1#*://*:}"
+  mask "$1"
+  [[ "$1" != *://*:*@* ]] || mask "${password%%@*}"
+}
+
+# migrate_database project database role. The connection string is not in the
+# state: it is asked to Neon and goes to the migration through the environment,
+# never printed, stored or passed as an argument.
 migrate_database() {
-  local project database role url
-  read -r project database role < <(jq -r 'first(.resources[] | select(.type == "neon_project")
-    | .instances[0].attributes) | "\(.id) \(.database_name) \(.database_user)"' "$STATE") || true
-  [[ -n "${project:-}" ]] || { warn "El estado de Terraform no tiene el proyecto de Neon."; return 1; }
+  local project="$1" database="$2" role="$3" url
   url=$(neon_api "/projects/$project/connection_uri?database_name=$database&role_name=$role&pooled=false" \
     | jq -r '.uri // empty') && [[ -n "$url" ]] \
     || { warn "Neon no ha devuelto la cadena de conexión."; return 1; }
+  mask_connection "$url"
   DATABASE_URL="$url" pnpm --filter @setcraft/api db:migrate
-}
-
-# Sets PROJECT_ID and TEAM_QUERY from the Terraform state.
-read_project() {
-  local team
-  PROJECT_ID=$(jq -r 'first(.resources[] | select(.type == "vercel_project")
-    | .instances[0].attributes.id) // empty' "$STATE")
-  team=$(jq -r 'first(.resources[] | select(.type == "vercel_project")
-    | .instances[0].attributes.team_id) // empty' "$STATE")
-  [[ -n "$PROJECT_ID" ]] || { warn "El estado de Terraform no tiene el proyecto de Vercel."; return 1; }
-  team_query "$team"
 }
 
 # Sets DOMAIN to the vercel.app address that really belongs to the project: the
@@ -468,30 +412,6 @@ find_domain() {
     [.domains[] | select(.verified and .redirect == null) | .name | select(endswith(".vercel.app"))]
     | if index($want) then $want else (first // empty) end') || return 1
   [[ -n "$DOMAIN" ]] || { warn "El proyecto no tiene ninguna dirección vercel.app."; return 1; }
-}
-
-# Builds the main branch of GitHub in Vercel and waits for the result.
-deploy_production() {
-  local body answer id state="" attempt
-  body=$(jq -n --arg name "$TF_VAR_project_name" --arg id "$PROJECT_ID" \
-    --arg org "${GITHUB_REPOSITORY%/*}" --arg repo "${GITHUB_REPOSITORY#*/}" --arg sha "${HEAD_SHA:-}" \
-    '{name: $name, project: $id, target: "production",
-      gitSource: ({type: "github", org: $org, repo: $repo, ref: "main"}
-        + if $sha == "" then {} else {sha: $sha} end)}')
-  answer=$(vercel_api "/v13/deployments$TEAM_QUERY" -H 'Content-Type: application/json' -d "$body") || return 1
-  id=$(printf '%s' "$answer" | jq -r '.id // empty')
-  [[ -n "$id" ]] || { warn "Vercel no ha creado el despliegue."; return 1; }
-  say "Despliegue $id en marcha; espero a que termine."
-  for ((attempt = 0; attempt < 120; attempt++)); do
-    state=$(vercel_api "/v13/deployments/$id$TEAM_QUERY" | jq -r '.readyState // empty') || state=""
-    case "$state" in
-      READY) say "Despliegue terminado."; return 0 ;;
-      ERROR | CANCELED) break ;;
-    esac
-    sleep "${POLL_SECONDS:-5}"
-  done
-  warn "El despliegue no ha terminado bien (${state:-sin respuesta}). Mira su registro en Vercel."
-  return 1
 }
 
 # check_site DOMAIN: "/" serves the web and /api/health says API and database up.
@@ -518,13 +438,112 @@ check_site() {
   return 1
 }
 
+# The connection string of the state database as Neon shows it, without
+# channel_binding: the pg backend of Terraform rejects it.
+clean_connection() {
+  printf '%s' "$1" | sed -E 's/([?&])channel_binding=[^&]*(&|$)/\1/; s/[?&]$//'
+}
+
+# Number of resources of a Terraform state read from stdin; none if it is empty.
+count_resources() {
+  jq -s 'map(.resources // [] | length) | add // 0'
+}
+
+# Moves the local state of earlier runs to the database of PG_CONN_STR, only if
+# that one has no resources: its state is newer than any local copy. Hence
+# -reconfigure, so that Terraform never offers to copy over it.
+migrate_state() {
+  local remote count
+  tf init -reconfigure -input=false || return 1
+  [[ -s "$STATE" ]] || return 0
+  count=$(count_resources < "$STATE") || return 1
+  ((count > 0)) || return 0
+  remote=$(tf state pull) && count=$(printf '%s' "$remote" | count_resources) || return 1
+  ((count == 0)) || return 0
+  warn "El estado nuevo está vacío: falta copiar el de tu equipo."
+  confirm "¿Copio el estado de $STATE? (y = sí)" || return 1
+  tf state push "$STATE"
+}
+
+# GitHub environments of deploy.yml: "production" holds the secrets and only runs
+# main; "infra-approval" asks for your review before Terraform changes anything.
+github_environments() {
+  local path="repos/$GITHUB_REPOSITORY/environments" user branches
+  user=$(gh api user --jq .id) || return 1
+  printf '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
+    | gh api -X PUT "$path/production" --input - >/dev/null || return 1
+  branches=$(gh api "$path/production/deployment-branch-policies" --jq '.branch_policies[].name') || return 1
+  grep -qx main <<< "$branches" \
+    || gh api -X POST "$path/production/deployment-branch-policies" -f name=main -f type=branch >/dev/null \
+    || return 1
+  printf '{"reviewers":[{"type":"User","id":%s}]}' "$user" \
+    | gh api -X PUT "$path/infra-approval" --input - >/dev/null
+}
+
+# env_secret NAME VALUE. Through stdin, out of the process list.
+env_secret() {
+  printf '%s' "$2" | gh secret set "$1" --env production --repo "$GITHUB_REPOSITORY" >/dev/null || return 1
+  WRITTEN_SECRET+=("$1")
+}
+
+# env_variable NAME VALUE. GitHub has no empty variables. Only NEON_ORG_ID can be
+# cleared here (with "-"), so only that one is deleted when empty.
+env_variable() {
+  if [[ -n "$2" ]]; then
+    gh variable set "$1" --env production --repo "$GITHUB_REPOSITORY" --body "$2" >/dev/null
+  elif [[ "$1" == NEON_ORG_ID ]]; then
+    gh variable delete "$1" --env production --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
+  fi
+}
+
+# Secrets and variables that deploy.yml reads.
+configure_github() {
+  env_secret NEON_API_KEY "$NEON_API_KEY" \
+    && env_secret VERCEL_API_TOKEN "$VERCEL_API_TOKEN" \
+    && env_secret TF_STATE_CONN_STR "$PG_CONN_STR" \
+    && env_secret OWNER_SPOTIFY_ID "$TF_VAR_owner_spotify_id" \
+    && env_variable SPOTIFY_CLIENT_ID "$TF_VAR_spotify_client_id" \
+    && env_variable PROJECT_NAME "$TF_VAR_project_name" \
+    && env_variable VERCEL_TEAM "$TF_VAR_vercel_team" \
+    && env_variable PRODUCTION_DOMAIN "$TF_VAR_production_domain" \
+    && env_variable NEON_ORG_ID "${TF_VAR_neon_org_id:-}" \
+    && env_variable DATABASE_URL_VERSION "${TF_VAR_database_url_version:-}" \
+    && env_variable APP_SECRET_VERSION "${TF_VAR_app_secret_version:-}" \
+    && env_variable REPOSITORY "${TF_VAR_github_repository:-}" \
+    && env_variable NEON_REGION "${TF_VAR_neon_region:-}" \
+    && env_variable VERCEL_REGION "${TF_VAR_vercel_region:-}"
+}
+
+# ID of the last run of deploy.yml launched by hand.
+last_run() {
+  gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --event workflow_dispatch \
+    --limit 1 --json databaseId --jq '.[0].databaseId // empty'
+}
+
+# Launches deploy.yml on main and waits for its result.
+run_deploy() {
+  local before id="" attempt
+  before=$(last_run) || return 1
+  gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main >/dev/null || return 1
+  for ((attempt = 0; attempt < 24; attempt++)); do
+    id=$(last_run) || return 1
+    [[ -n "$id" && "$id" != "$before" ]] && break
+    id=""
+    sleep "${POLL_SECONDS:-5}"
+  done
+  [[ -n "$id" ]] || { warn "GitHub no muestra la ejecución lanzada: mírala en la pestaña Actions."; return 1; }
+  say "Sigue la ejecución en https://github.com/$GITHUB_REPOSITORY/actions/runs/$id"
+  say "Si Terraform propone cambios, apruébalos ahí (Review deployments)."
+  gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status
+}
+
 run_wizard() {
 if [[ "${1:-}" == --olvidar-claves ]]; then forget_keys; return; fi
 
-TOTAL_STAGES=6
+TOTAL_STAGES=7
 
-# Keys exported in the calling shell must not reach pnpm or curl.
-export -n NEON_API_KEY VERCEL_API_TOKEN
+# Keys exported in the calling shell must not reach gh or curl.
+export -n NEON_API_KEY VERCEL_API_TOKEN PG_CONN_STR
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 local repo_env="$PWD/.env" config_dir="$HOME/.config/setcraft" tool value
@@ -533,19 +552,20 @@ umask 077
 mkdir -p "$config_dir/terraform"
 # Answers that are not secret are kept here, outside the repository, for re-runs.
 ENV_FILE="$config_dir/setup.env"
-trap 'rm -f "$STATE.tfplan"' EXIT
 
-for tool in terraform jq curl pnpm git; do
+for tool in terraform jq curl gh; do
   command -v "$tool" >/dev/null || { warn "Falta $tool. Instálalo y vuelve a ejecutar el asistente."; exit 1; }
 done
+gh auth status >/dev/null 2>&1 || { warn "Entra antes en GitHub con «gh auth login»."; exit 1; }
 
+load_github_settings || fail "No he podido leer las variables de GitHub."
 load_settings
 value=$(ENV_FILE="$repo_env" _existing SPOTIFY_CLIENT_ID || true)
 [[ -z "$value" ]] || export TF_VAR_spotify_client_id="$value"
 value=$(ENV_FILE="$repo_env" _existing OWNER_SPOTIFY_ID || true)
-[[ -z "$value" ]] || export TF_VAR_owner_spotify_id="$value"
+[[ -z "$value" ]] || TF_VAR_owner_spotify_id="$value"
 
-banner "setcraft: puesta en producción"
+banner "setcraft: preparar el despliegue"
 
 stage "Cuentas y claves de Neon y Vercel"
 note "Las claves se guardan en el llavero de macOS cuando Terraform las ha usado bien. Si macOS pregunta al leerlas, pulsa «Permitir», no «Permitir siempre»."
@@ -555,11 +575,17 @@ step "Si tu cuenta usa organizaciones, apunta su identificador (empieza por «or
 read_key NEON_API_KEY neon-api-key "Pega la clave de Neon (no se muestra):"
 ask_optional TF_VAR_neon_org_id "Identificador de la organización de Neon (vacío si no tienes):"
 open_url "https://vercel.com/account/settings/tokens"
-step "Crea la cuenta de Vercel (plan Hobby, solo uso no comercial) si no la tienes, y un token."
-step "Busca en los ajustes el identificador o «slug» de tu equipo: indicarlo evita un fallo del proveedor."
+step "Crea la cuenta de Vercel (plan Hobby, solo uso no comercial) si no la tienes, y un token de cuenta."
+step "El token caduca según elijas: cuando caduque, borra las claves guardadas y vuelve a ejecutar el asistente."
 read_key VERCEL_API_TOKEN vercel-token "Pega el token de Vercel (no se muestra):"
-ask_optional TF_VAR_vercel_team "Equipo de Vercel (vacío si no lo encuentras):"
+if [[ -z "${TF_VAR_vercel_team:-}" && -s "$STATE" ]]; then
+  TF_VAR_vercel_team=$(jq -r 'first(.resources[] | select(.type == "vercel_project")
+    | .instances[0].attributes.team_id) // empty' "$STATE")
+fi
+step "Busca en los ajustes el identificador o «slug» de tu equipo de Vercel: es obligatorio."
+ask_keep TF_VAR_vercel_team "Equipo de Vercel:"
 [[ -n "$NEON_API_KEY" && -n "$VERCEL_API_TOKEN" ]] || { warn "Faltan las claves."; exit 1; }
+[[ "$TF_VAR_vercel_team" =~ ^[A-Za-z0-9_-]+$ ]] || { warn "Falta el equipo de Vercel, o no es válido."; exit 1; }
 # ask_secret leaves new variables unexported; be explicit.
 export -n NEON_API_KEY VERCEL_API_TOKEN
 note "El nombre da la dirección https://<nombre>.vercel.app. Intro sin nada: setcraft."
@@ -577,53 +603,41 @@ say "Terraform enlaza el proyecto con $GITHUB_REPOSITORY; antes, Vercel necesita
 open_url "https://github.com/apps/vercel"
 step "Instala o configura la app de Vercel en tu cuenta de GitHub y dale acceso a $GITHUB_REPOSITORY."
 step "Comprueba que tu cuenta de Vercel tiene conectado ese mismo GitHub (búscalo en los ajustes de tu cuenta)."
-pause "Pulsa Intro cuando Vercel tenga acceso al repositorio."
-
-stage "Infraestructura con Terraform"
-note "El estado queda en $STATE"
-tf init -input=false -backend-config="path=$STATE" || fail "Ha fallado «terraform init»."
-apply_infra || fail "No se ha aplicado la infraestructura. Si la causa es una clave caducada o borrada: ./scripts/setup-wizard.sh --olvidar-claves."
-save_key neon-api-key "$NEON_API_KEY"
-save_key vercel-token "$VERCEL_API_TOKEN"
-
-stage "Migraciones, despliegue y comprobación"
-pnpm install --frozen-lockfile || fail "Ha fallado «pnpm install»."
-if ! confirm "¿Aplico las migraciones a la base de Neon? (y = sí)"; then
-  incomplete_notice "Migraciones, despliegue y app de Spotify: vuelve a ejecutar el asistente"
-  exit 0
-fi
-require_published_code || fail "No aplico las migraciones ni publico."
-migrate_database || fail "No se han aplicado las migraciones."
-read_project || fail "No he podido leer el proyecto de Vercel."
-if ! confirm "¿Publico en producción la rama main de GitHub? (y = sí)"; then
-  incomplete_notice "Despliegue y app de Spotify: vuelve a ejecutar el asistente"
-  exit 0
-fi
-deploy_production || fail "No se ha publicado el despliegue."
-local expected
-expected=$(tf output -raw production_domain) || fail "Ha fallado «terraform output»."
-find_domain "$expected" || fail "No he podido consultar los dominios del proyecto en Vercel."
-[[ "$DOMAIN" == "$expected" ]] || warn "La dirección de producción es $DOMAIN, no $expected."
-# PUBLIC_URL comes from it: saved even when it is the expected one.
-write_env TF_VAR_production_domain "$DOMAIN"
-export TF_VAR_production_domain
-check_site "$DOMAIN" || fail "La web publicada no responde como debe."
-open_url "https://$DOMAIN/estado"
-step "La página de estado debe mostrar la API y la base de datos operativas."
-step "En el resumen del despliegue en Vercel, comprueba que la región de la función es fra1."
 warn "Terraform no gestiona todos los ajustes de Vercel."
 step "En los ajustes de tu cuenta o equipo, busca el uso de tus datos para entrenar modelos de IA y desactívalo."
-pause
+pause "Pulsa Intro cuando Vercel tenga acceso al repositorio."
+
+stage "Estado de Terraform en Neon"
+open_url "https://console.neon.tech/app/projects"
+step "Crea a mano, una sola vez, un proyecto aparte para el estado (por ejemplo, «setcraft-state»)."
+step "Copia su cadena de conexión directa (sin «Connection pooling»)."
+read_key PG_CONN_STR tf-state-conn-str "Pega la cadena de conexión del estado (no se muestra):"
+PG_CONN_STR=$(clean_connection "$PG_CONN_STR")
+export -n PG_CONN_STR
+[[ "$PG_CONN_STR" =~ ^postgres(ql)?://[^[:space:]]+$ ]] || { warn "La cadena debe empezar por «postgresql://»."; exit 1; }
+[[ "$PG_CONN_STR" != *-pooler.* ]] || { warn "Esa cadena usa el pooler, que no sirve para bloquear el estado: copia la directa."; exit 1; }
+migrate_state || fail "No se ha preparado el estado. Si la causa es una cadena equivocada: ./scripts/setup-wizard.sh --olvidar-claves."
+save_key tf-state-conn-str "$PG_CONN_STR"
 
 stage "App de Spotify"
+note "La dirección de producción es la de Vercel. Intro sin nada: $TF_VAR_project_name.vercel.app."
+ask_keep TF_VAR_production_domain "Dirección de producción (sin «https://»):"
+TF_VAR_production_domain="${TF_VAR_production_domain:-$TF_VAR_project_name.vercel.app}"
+[[ "$TF_VAR_production_domain" =~ ^[a-z0-9.-]+$ ]] || { warn "Escribe solo el dominio, como nombre.vercel.app."; exit 1; }
+save_answer TF_VAR_production_domain
 open_url "https://developer.spotify.com/dashboard"
 step "Crea una app que use la «Web API»."
 step "Añade estas dos «Redirect URIs», tal cual:"
 say "  http://127.0.0.1:5173/api/auth/callback"
-say "  https://$DOMAIN/api/auth/callback"
+say "  https://$TF_VAR_production_domain/api/auth/callback"
 step "Copia el «Client ID». El «client secret» no se usa (PKCE): no lo copies."
 ENV_FILE="$repo_env"
-ask SPOTIFY_CLIENT_ID "Client ID:"
+if [[ -n "$PUBLISHED_CLIENT_ID" ]]; then
+  SPOTIFY_CLIENT_ID="$PUBLISHED_CLIENT_ID"
+  ask_keep SPOTIFY_CLIENT_ID "Client ID:"
+else
+  ask SPOTIFY_CLIENT_ID "Client ID:"
+fi
 [[ "$SPOTIFY_CLIENT_ID" =~ ^[A-Za-z0-9]{32}$ ]] || { warn "Un Client ID tiene 32 letras y números."; exit 1; }
 write_env SPOTIFY_CLIENT_ID "$SPOTIFY_CLIENT_ID"
 step "Tu ID de usuario de Spotify: en tu perfil, copia el enlace; es lo que va tras «/user/» y antes de «?»."
@@ -632,19 +646,33 @@ ask OWNER_SPOTIFY_ID "Tu ID de usuario de Spotify:"
 [[ "$OWNER_SPOTIFY_ID" =~ ^[^[:space:]/?:]+$ ]] || { warn "Escribe solo el ID, sin el enlace ni espacios."; exit 1; }
 write_env OWNER_SPOTIFY_ID "$OWNER_SPOTIFY_ID"
 ENV_FILE="$config_dir/setup.env"
-export TF_VAR_spotify_client_id="$SPOTIFY_CLIENT_ID" TF_VAR_owner_spotify_id="$OWNER_SPOTIFY_ID"
-say "Lo llevo a Vercel con Terraform, junto con la dirección pública, y vuelvo a publicar."
-local applied=0 incomplete=0
-apply_infra || applied=$?
-case "$applied" in
-  0)
-    # Vercel only reads the variables when it deploys.
-    deploy_production || fail "No se ha publicado el despliegue."
-    check_site "$DOMAIN" || fail "La web publicada no responde como debe." ;;
-  2) incomplete=1
-     SKIPPED+=("SPOTIFY_CLIENT_ID en Vercel, con OWNER_SPOTIFY_ID y PUBLIC_URL: vuelve a ejecutar el asistente y aplica el plan") ;;
-  *) fail "No se ha podido llevar SPOTIFY_CLIENT_ID a Vercel." ;;
-esac
+export TF_VAR_spotify_client_id="$SPOTIFY_CLIENT_ID"
+TF_VAR_owner_spotify_id="$OWNER_SPOTIFY_ID"
+
+stage "GitHub: entornos, secretos y variables"
+say "Antes compruebo el plan de Terraform. No se aplica nada desde tu equipo."
+note "Con el estado recién copiado no debe cambiar ningún recurso; como mucho, «Changes to Outputs»."
+tf plan -input=false || fail "Ha fallado «terraform plan». Si la causa es una clave caducada o borrada: ./scripts/setup-wizard.sh --olvidar-claves."
+save_key neon-api-key "$NEON_API_KEY"
+save_key vercel-token "$VERCEL_API_TOKEN"
+if ! confirm "¿Creo los entornos y subo los secretos y variables a $GITHUB_REPOSITORY? (y = sí)"; then
+  incomplete_notice "GitHub y despliegue: vuelve a ejecutar el asistente"
+  exit 0
+fi
+github_environments || fail "No se han creado los entornos de GitHub."
+configure_github || fail "No se han guardado los secretos y variables en GitHub."
+
+stage "Despliegue desde GitHub Actions"
+say "El workflow «Deploy» prueba, aplica la infraestructura, migra, publica y comprueba la rama main."
+if ! confirm "¿Lo lanzo ahora? (y = sí)"; then
+  incomplete_notice "Lanzar el workflow «Deploy» sobre main, o fusionar un pull request"
+  exit 0
+fi
+run_deploy || fail "El despliegue no ha terminado bien."
+open_url "https://$TF_VAR_production_domain/estado"
+step "La página de estado debe mostrar la API y la base de datos operativas."
+step "En el resumen del despliegue en Vercel, comprueba que la región de la función es fra1."
+pause
 
 stage "Amigos (opcional)"
 say "En modo de desarrollo, Spotify solo deja entrar a quien añadas a mano: tú y hasta 5 personas."
@@ -653,12 +681,9 @@ step "Abre tu app, busca la gestión de usuarios y añade el nombre y el correo 
 note "No los escribas aquí ni en el repositorio."
 pause
 
-if ((incomplete)); then
-  incomplete_notice
-else
-  SKIPPED+=("Guardar una copia de $STATE en un sitio seguro")
-  finish
-fi
+[[ ! -s "$STATE" ]] || SKIPPED+=("Conservar $STATE como copia del estado anterior a la migración")
+finish
 }
 
-run_wizard "$@"; exit
+# Not run when sourced.
+[[ "${BASH_SOURCE[0]}" != "$0" ]] || { run_wizard "$@"; exit; }

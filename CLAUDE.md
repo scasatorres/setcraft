@@ -18,9 +18,13 @@ Generador de sesiones de DJ. Ficha, decisiones y plan: vault, `Proyectos/setcraf
 - `apps/api`: Express. Cada módulo de `src/modules/` solo se importa por su `index` (regla de lint).
 - `packages/shared`: esquemas Zod del contrato de la API.
 - `scripts/build-vercel.mjs`: genera `.vercel/output` (web estática y API en una función).
-- `infra/`: Terraform de producción (un módulo por proveedor). `scripts/setup-wizard.sh`: primera puesta en marcha; no editar la biblioteca sobre la marca `STAGES`.
+- `infra/`: Terraform de producción (un módulo por proveedor). `scripts/setup-wizard.sh`: primera puesta en marcha y cambio de claves; no editar la biblioteca sobre la marca `STAGES`.
+- `scripts/deploy.sh`: lo que ejecuta `.github/workflows/deploy.yml`; reutiliza funciones del asistente.
 
 ## Producción
 
-- El despliegue se define con Terraform. Estado fuera del repositorio; claves por entorno o en el llavero de macOS, nunca en archivos.
+- Al fusionar en `main`, GitHub Actions prueba, aplica Terraform (con aprobación si hay cambios), migra, publica y comprueba. Vercel no publica por su cuenta.
+- El despliegue se define con Terraform. Estado en un proyecto de Neon aparte (backend `pg`); claves por entorno, en el llavero de macOS o en el entorno `production` de GitHub, nunca en archivos.
+- Los registros de la CI son públicos: nada imprime claves, cadenas de conexión ni el ID del propietario. Acciones fijadas por SHA.
+- Las migraciones deben ser compatibles hacia atrás.
 - Ningún agente ejecuta el asistente ni `terraform apply` sin permiso.

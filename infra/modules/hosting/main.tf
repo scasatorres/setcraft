@@ -34,7 +34,8 @@ variable "spotify_client_id" {
 }
 
 variable "owner_spotify_id" {
-  type = string
+  type      = string
+  sensitive = true
 }
 
 variable "app_secret" {
@@ -130,4 +131,12 @@ resource "vercel_project_environment_variable" "public_url" {
   value      = var.public_url
   target     = ["production"]
   sensitive  = false
+}
+
+output "project_id" {
+  value = vercel_project.this.id
+}
+
+output "team_id" {
+  value = vercel_project.this.team_id
 }
