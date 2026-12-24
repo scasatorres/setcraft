@@ -11,6 +11,9 @@ export const useSessionStore = defineStore('session', () => {
   const status = ref<SessionStatus>('unknown')
   const role = ref<Me['role'] | null>(null)
 
+  /** Seconds the server asked to wait after the last refused login. */
+  const retryAfter = ref(0)
+
   function end(next: SessionStatus) {
     status.value = next
     role.value = null
@@ -37,7 +40,11 @@ export const useSessionStore = defineStore('session', () => {
   async function login(): Promise<'intentos' | 'no-disponible' | null> {
     try {
       const response = await request('/api/auth/login', 'POST')
-      if (response.status === 429) return 'intentos'
+      if (response.status === 429) {
+        // Ten minutes is the whole window of the limit.
+        retryAfter.value = Number(response.headers.get('retry-after')) || 600
+        return 'intentos'
+      }
       if (!response.ok) return 'no-disponible'
       window.location.assign(loginSchema.parse(await response.json()).url)
       return null
@@ -72,5 +79,5 @@ export const useSessionStore = defineStore('session', () => {
     return 'deleted'
   }
 
-  return { status, role, load, login, logout, deleteData }
+  return { status, role, retryAfter, load, login, logout, deleteData }
 })

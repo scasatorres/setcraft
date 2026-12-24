@@ -253,6 +253,17 @@ describe('web session', () => {
     expect(expired.body).toEqual({ error: 'session_expired' })
   })
 
+  it.each([
+    ['APP_SECRET', { APP_SECRET: 'y'.repeat(48) }],
+    ['the owner', { OWNER_SPOTIFY_ID: 'another-owner' }],
+  ])('stops working when %s changes', async (_what, change) => {
+    const { cookie } = await signIn()
+
+    base = await listen(createApp(pool, { auth: loadConfig({ ...env, ...change }).auth, music }))
+
+    expect((await call('/api/me', { cookie })).status).toBe(401)
+  })
+
   it('tells a visitor without cookie that it is not signed in', async () => {
     expect((await call('/api/me')).body).toEqual({ error: 'unauthenticated' })
   })

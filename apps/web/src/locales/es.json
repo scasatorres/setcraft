@@ -55,7 +55,7 @@
       },
       "expirado": {
         "title": "Tu acceso ha caducado",
-        "text": "Vuelve a entrar con Spotify. Tus sesiones siguen guardadas."
+        "text": "Vuelve a entrar con Spotify para continuar."
       },
       "borrado": {
         "title": "Datos borrados",
@@ -85,8 +85,8 @@
       "title": "Tus datos",
       "text": "Desconecta Spotify y borra tus sesiones, vetos, correcciones y accesos.",
       "open": "Desconectar y borrar mis datos",
-      "failedTitle": "No se han borrado tus datos",
-      "failedText": "Ha fallado la conexión. No se ha borrado nada; vuelve a intentarlo."
+      "failedTitle": "No se ha confirmado el borrado",
+      "failedText": "Ha fallado la conexión. Comprueba si tus datos siguen ahí y vuelve a intentarlo."
     },
     "dialog": {
       "title": "¿Borrar todos tus datos?",

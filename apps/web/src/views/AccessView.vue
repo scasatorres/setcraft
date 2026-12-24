@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppNotice from '../components/AppNotice.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
 import { useSessionStore } from '../stores/session'
@@ -9,6 +9,7 @@ import { useSessionStore } from '../stores/session'
 const { t } = useI18n()
 const route = useRoute()
 const session = useSessionStore()
+const router = useRouter()
 
 const kinds = {
   'sin-invitacion': 'warning',
@@ -47,13 +48,24 @@ const withPrivacy = computed(
 async function enter() {
   if (busy.value || state.value === 'intentos') return
   busy.value = true
+  // The server may only have failed for a moment, with the session still good.
+  if (session.status === 'unavailable') {
+    await session.load()
+    if (session.role) return router.push('/')
+  }
   const reason = await session.login()
   // Without a reason the browser is leaving for Spotify.
   if (reason) {
     refusal.value = reason
     busy.value = false
+    if (reason === 'intentos') {
+      retry = setTimeout(() => (refusal.value = null), session.retryAfter * 1000)
+    }
   }
 }
+
+let retry: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(retry))
 
 // Coming back from Spotify with the back button restores the page as it was left.
 const restore = () => (busy.value = false)

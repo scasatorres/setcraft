@@ -129,7 +129,7 @@ test('5: deleting asks for confirmation, can be cancelled and then removes every
   await expect(title(page)).toHaveText(accessTitle)
 })
 
-test('5: says that nothing was deleted or closed when the connection fails', async ({ page }) => {
+test('5: says that nothing was confirmed or closed when the connection fails', async ({ page }) => {
   await enterAsOwner(page, '/cuenta')
   await page.route('**/api/me', (route) =>
     route.request().method() === 'DELETE' ? route.abort() : route.continue(),
@@ -142,7 +142,7 @@ test('5: says that nothing was deleted or closed when the connection fails', asy
   const dialog = await openDeleteDialog(page)
   await dialog.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: 'Borrar mis datos' }).click()
-  await expect(page.getByText('No se han borrado tus datos')).toBeVisible()
+  await expect(page.getByText('No se ha confirmado el borrado')).toBeVisible()
   await expect(title(page)).toHaveText('Cuenta')
   expect(await count('users')).toBe(1)
 })
@@ -190,6 +190,20 @@ for (const action of ['reload', 'navigate', 'delete'] as const) {
     await expect(title(page)).toHaveText(accessTitle)
   })
 }
+
+test('8: retrying after a passing failure keeps the session, without going to Spotify', async ({ page }) => {
+  await enterAsOwner(page, '/cuenta')
+  await page.route('**/api/me', (route) => route.abort(), { times: 2 })
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('No se puede entrar ahora')
+  let logins = 0
+  page.on('request', (request) => request.url().endsWith('/api/auth/login') && logins++)
+
+  await button(page, 'Intentar otra vez').click()
+
+  await expect(title(page)).toHaveText('Mis sesiones')
+  expect(logins).toBe(0)
+})
 
 test('7: the 11th attempt is explained on screen', async ({ page }) => {
   await page.goto('/')

@@ -8,9 +8,9 @@ describe('session store', () => {
 
   // The network and the browser address are the only things replaced.
   const assign = vi.fn()
-  function answer(status: number, body?: object) {
+  function answer(status: number, body?: object, headers?: Record<string, string>) {
     vi.stubGlobal('window', { location: { assign } })
-    vi.stubGlobal('fetch', async () => new Response(body && JSON.stringify(body), { status }))
+    vi.stubGlobal('fetch', async () => new Response(body && JSON.stringify(body), { status, headers }))
     return useSessionStore()
   }
 
@@ -50,6 +50,14 @@ describe('session store', () => {
     [403, 'no-disponible'],
   ])('explains a login answered with %i', async (status, reason) => {
     expect(await answer(status, { error: 'x' }).login()).toBe(reason)
+  })
+
+  it('keeps how long to wait after too many attempts', async () => {
+    const store = answer(429, { error: 'too_many_attempts' }, { 'retry-after': '30' })
+
+    await store.login()
+
+    expect(store.retryAfter).toBe(30)
   })
 
   it.each([

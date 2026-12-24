@@ -82,7 +82,8 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
         .set({ expiresAt: sessionExpiry })
         .from(users)
         .where(
-          sql`${webSessions.idHash} = ${sha256(id)} and ${webSessions.expiresAt} > now() and ${users.id} = ${webSessions.userId}`,
+          sql`${webSessions.idHash} = ${vault.hashSession(id)} and ${webSessions.expiresAt} > now() and ${users.id} = ${webSessions.userId}
+            and (${users.role} <> 'owner' or ${users.spotifyId} = ${auth!.ownerSpotifyId})`,
         )
         .returning({ id: users.id, role: users.role })
       if (user) {
@@ -152,7 +153,7 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
         .onConflictDoUpdate({ target: spotifyTokens.userId, set: stored })
       await tx
         .insert(webSessions)
-        .values({ idHash: sha256(sessionId), userId, expiresAt: sessionExpiry })
+        .values({ idHash: vault.hashSession(sessionId), userId, expiresAt: sessionExpiry })
     })
     response.cookie(SESSION_COOKIE, sessionId, { ...cookie, maxAge: SESSION_COOKIE_AGE })
     return null
@@ -182,7 +183,7 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
 
   router.post('/auth/logout', async (request, response) => {
     const id = readCookie(request, SESSION_COOKIE)
-    if (id) await db.delete(webSessions).where(eq(webSessions.idHash, sha256(id)))
+    if (id) await db.delete(webSessions).where(eq(webSessions.idHash, vault.hashSession(id)))
     response.clearCookie(SESSION_COOKIE, cookie).status(204).end()
   })
 

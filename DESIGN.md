@@ -27,7 +27,7 @@ Cabina oscura, pensada primero para el móvil. Lo que se recuerda es la sesión 
 | `peak` | `#ff9152` | Fase Pico |
 | `close` | `#5fbfb2` | Fase Cierre |
 
-El color nunca va solo: fase con nombre, aviso con «!» y texto, estado con forma y texto.
+El color nunca va solo: fase con nombre, transición con aviso, «!» y texto, estado con forma y texto.
 
 ## Tipografía
 
@@ -35,7 +35,7 @@ Pila del sistema (`system-ui`), sin fuentes externas. Escala: 12, 14, 16 (base),
 
 ## Espaciado y forma
 
-Múltiplos de 4 px; 16 px de margen en móvil. Radios: 2 px en tiras, 8 px en controles, 12 px en paneles. Sin sombras. Ancho máximo 72rem (30rem en acceso, cuenta e invitaciones). Dos columnas desde 64rem.
+Múltiplos de 4 px; 16 px de margen en móvil. Radios: 2 px en tiras, 8 px en controles, 12 px en paneles. Sin sombras. Ancho máximo 72rem (28rem con márgenes en acceso, cuenta e invitaciones). Dos columnas desde 64rem.
 
 ## Componentes
 

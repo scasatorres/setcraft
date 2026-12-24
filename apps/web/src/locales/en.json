@@ -55,7 +55,7 @@
       },
       "expirado": {
         "title": "Your access has expired",
-        "text": "Sign in with Spotify again. Your sets are still saved."
+        "text": "Sign in with Spotify again to continue."
       },
       "borrado": {
         "title": "Data deleted",
@@ -85,8 +85,8 @@
       "title": "Your data",
       "text": "Disconnect Spotify and delete your sets, vetoes, corrections and access.",
       "open": "Disconnect and delete my data",
-      "failedTitle": "Your data was not deleted",
-      "failedText": "The connection failed. Nothing was deleted; try again."
+      "failedTitle": "Deletion not confirmed",
+      "failedText": "The connection failed. Check whether your data is still there and try again."
     },
     "dialog": {
       "title": "Delete all your data?",
