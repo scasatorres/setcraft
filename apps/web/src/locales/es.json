@@ -47,11 +47,11 @@
       },
       "intentos": {
         "title": "Demasiados intentos",
-        "text": "Podrás probar otra vez en 10 minutos."
+        "text": "Espera unos minutos y vuelve a probar."
       },
       "no-disponible": {
         "title": "No se puede entrar ahora",
-        "text": "No hemos podido conectar con Spotify. Espera unos minutos y vuelve a intentarlo."
+        "text": "No hemos podido completar el acceso. Espera unos minutos y vuelve a intentarlo."
       },
       "expirado": {
         "title": "Tu acceso ha caducado",

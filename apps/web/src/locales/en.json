@@ -47,11 +47,11 @@
       },
       "intentos": {
         "title": "Too many attempts",
-        "text": "You can try again in 10 minutes."
+        "text": "Wait a few minutes and try again."
       },
       "no-disponible": {
         "title": "Signing in is not possible right now",
-        "text": "We could not connect to Spotify. Wait a few minutes and try again."
+        "text": "We could not complete the sign-in. Wait a few minutes and try again."
       },
       "expirado": {
         "title": "Your access has expired",

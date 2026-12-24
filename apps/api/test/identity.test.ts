@@ -264,6 +264,20 @@ describe('web session', () => {
     expect((await call('/api/me', { cookie })).status).toBe(401)
   })
 
+  it('deletes a replaced owner once the new one signs in', async () => {
+    await signIn()
+    base = await listen(
+      createApp(pool, { auth: loadConfig({ ...env, OWNER_SPOTIFY_ID: 'another-owner' }).auth, music }),
+    )
+    spotifyId = 'another-owner'
+
+    await signIn()
+
+    const { rows } = await pool.query('select spotify_id from users')
+    expect(rows).toEqual([{ spotify_id: 'another-owner' }])
+    expect(await count('web_sessions')).toBe(1)
+  })
+
   it('tells a visitor without cookie that it is not signed in', async () => {
     expect((await call('/api/me')).body).toEqual({ error: 'unauthenticated' })
   })

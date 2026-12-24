@@ -51,7 +51,12 @@ async function enter() {
   // The server may only have failed for a moment, with the session still good.
   if (session.status === 'unavailable') {
     await session.load()
-    if (session.role) return router.push('/')
+    if (session.role) {
+      await router.push('/')
+      // The guard may fail to confirm it and bring the visitor back here.
+      busy.value = false
+      return
+    }
   }
   const reason = await session.login()
   // Without a reason the browser is leaving for Spotify.

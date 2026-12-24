@@ -1,5 +1,5 @@
 import type { Me } from '@setcraft/shared'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Router, type CookieOptions, type Request, type Response } from 'express'
 import type { Pool } from 'pg'
@@ -135,6 +135,8 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
 
     const sessionId = randomId()
     await db.transaction(async (tx) => {
+      // A replaced owner cannot sign in to delete their data, so it goes now.
+      await tx.delete(users).where(and(eq(users.role, 'owner'), ne(users.spotifyId, spotifyId)))
       const [user] = await tx
         .insert(users)
         .values({ spotifyId, role: 'owner' })

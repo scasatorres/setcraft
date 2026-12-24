@@ -219,6 +219,21 @@ test('7: the 11th attempt is explained on screen', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Too many attempts')
 })
 
+test('7: the button works again once the server says the wait is over', async ({ page }) => {
+  await page.clock.install()
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({ status: 429, headers: { 'retry-after': '30' }, json: { error: 'too_many_attempts' } }),
+  )
+  await page.goto('/')
+  await button(page, 'Entrar con Spotify').click()
+  await expect(button(page, 'Entrar con Spotify')).toHaveAttribute('aria-disabled', 'true')
+
+  await page.clock.fastForward(31_000)
+
+  await expect(button(page, 'Entrar con Spotify')).toHaveAttribute('aria-disabled', 'false')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('8: without Spotify settings the access screen says it is not available', async ({ page }) => {
   await page.goto(`${WEB_WITHOUT_SPOTIFY}/`)
 

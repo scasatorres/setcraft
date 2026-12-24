@@ -32,7 +32,7 @@ export const spotifyTokens = pgTable('spotify_tokens', {
 export const webSessions = pgTable(
   'web_sessions',
   {
-    /** SHA-256 of the identifier in the cookie, which is never stored. */
+    /** HMAC of the identifier, keyed by APP_SECRET in the cookie, which is never stored. */
     idHash: text('id_hash').primaryKey(),
     userId: uuid('user_id')
       .notNull()
