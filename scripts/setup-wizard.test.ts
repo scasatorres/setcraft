@@ -118,6 +118,26 @@ it.each([
   expect(run(`clean_connection '${given}'`).output).toBe(clean)
 })
 
+// lib/pq, inside Terraform, only sends the server name (SNI) with verify-full,
+// and Neon needs it to find the database.
+it.each([
+  [
+    'postgresql://u:p@ep-a.eu-central-1.aws.neon.tech/db?sslmode=require&channel_binding=require',
+    'postgresql://u:p@ep-a.eu-central-1.aws.neon.tech/db?sslmode=verify-full',
+  ],
+  [
+    'postgresql://u:p@ep-a.eu-central-1.aws.neon.tech/db',
+    'postgresql://u:p@ep-a.eu-central-1.aws.neon.tech/db?sslmode=verify-full',
+  ],
+  [
+    'postgresql://u:p@ep-a.neon.tech:5432/db?connect_timeout=5',
+    'postgresql://u:p@ep-a.neon.tech:5432/db?connect_timeout=5&sslmode=verify-full',
+  ],
+  ['postgresql://u:p@host/db?sslmode=require', 'postgresql://u:p@host/db?sslmode=require'],
+])('makes Terraform name the Neon server in %s', (given, clean) => {
+  expect(run(`clean_connection '${given}'`).output).toBe(clean)
+})
+
 it('gives Terraform the keys without putting them in its arguments', () => {
   const result = run('PG_CONN_STR=conn-test; tf plan', {
     terraform: 'echo "$*" > args; echo "$NEON_API_KEY $VERCEL_API_TOKEN $PG_CONN_STR" > env',
