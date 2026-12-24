@@ -11,7 +11,9 @@ interface Job {
   uses?: string
   environment?: string
   secrets?: unknown
-  steps?: { uses?: string }[]
+  outputs?: Record<string, string>
+  permissions?: Record<string, string>
+  steps?: { uses?: string; env?: Record<string, string> }[]
 }
 interface Workflow {
   on: Record<string, unknown>
@@ -81,6 +83,15 @@ describe('deploy', () => {
     expect(jobs.apply.needs).toEqual(['plan', 'approve'])
     expect(jobs.apply.if).toBeUndefined()
     expect(jobs.release.needs).toEqual(['plan', 'apply'])
+  })
+
+  it('hands apply the digest of the approved plan, and leave to read the environment', () => {
+    expect(jobs.plan.outputs?.digest).toBe('${{ steps.plan.outputs.digest }}')
+    expect(jobs.apply.steps?.at(-1)?.env).toMatchObject({
+      PLAN_DIGEST: '${{ needs.plan.outputs.digest }}',
+      GITHUB_TOKEN: '${{ github.token }}',
+    })
+    expect(jobs.apply.permissions).toEqual({ contents: 'read', actions: 'read' })
   })
 
   // The condition is also a JavaScript expression.

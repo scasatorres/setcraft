@@ -27,6 +27,7 @@ jobs:
     environment: production
     outputs:
       changes: ${{ steps.plan.outputs.changes }}
+      digest: ${{ steps.plan.outputs.digest }}
     env:
       TF_VAR_project_name: ${{ vars.PROJECT_NAME }}
       TF_VAR_vercel_team: ${{ vars.VERCEL_TEAM }}
@@ -65,11 +66,16 @@ jobs:
       - run: echo "Cambios de infraestructura aprobados."
 
   # Plans again: a saved plan holds secrets and artifacts of this repository are public.
+  # It applies only if the addresses and actions are the approved ones.
   apply:
     needs: [plan, approve]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    permissions:
+      contents: read
+      # To check that «infra-approval» still has reviewers.
+      actions: read
     env:
       TF_VAR_project_name: ${{ vars.PROJECT_NAME }}
       TF_VAR_vercel_team: ${{ vars.VERCEL_TEAM }}
@@ -91,6 +97,8 @@ jobs:
           terraform_wrapper: false
       - run: ./scripts/deploy.sh apply
         env:
+          PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
+          GITHUB_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
           PG_CONN_STR: ${{ secrets.TF_STATE_CONN_STR }}

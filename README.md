@@ -45,10 +45,12 @@ Vercel (web y API en el mismo dominio) y Neon (PostgreSQL 17, Fráncfort), en su
 Al fusionar un pull request en `main`, el workflow `Deploy` (`.github/workflows/deploy.yml`):
 
 1. Ejecuta las comprobaciones de la CI. Si fallan, no toca producción.
-2. Calcula el plan de Terraform. Si propone cambios, espera tu aprobación en GitHub («Review deployments», entorno `infra-approval`) y entonces vuelve a planificar y aplica. Si los rechazas o falla, no sigue.
+2. Calcula el plan de Terraform. Si propone cambios, espera tu aprobación en GitHub («Review deployments», entorno `infra-approval`) y entonces vuelve a planificar y aplica ese plan, solo si sus recursos y acciones son los que se calcularon antes. Si los rechazas, falla, el plan ha cambiado o `infra-approval` ya no tiene revisores, no sigue.
 3. Aplica las migraciones, construye, publica en Vercel y comprueba `/`, `/api/health` y el inicio de login. Si algo no responde bien, la ejecución falla.
 
 Vercel no publica por su cuenta (`vercel.json`), tampoco vistas previas. Las migraciones deben ser compatibles hacia atrás: se aplican mientras la versión anterior sigue publicada. `Deploy` también se puede lanzar a mano sobre `main`, desde la pestaña Actions. Solo toca producción desde el último commit de `main`: repetir («Re-run») una ejecución antigua, o aprobarla cuando `main` ya ha avanzado, falla.
+
+Tras un [Instant Rollback](https://vercel.com/docs/instant-rollback) en Vercel, los despliegues nuevos no se asignan solos al dominio hasta deshacerlo (promoviendo otro despliegue).
 
 ### Primera puesta en marcha y cambio de claves
 

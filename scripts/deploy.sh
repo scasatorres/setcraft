@@ -10,8 +10,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Its helpers: tf, migrate_database, find_domain, check_site and the messages.
 source scripts/setup-wizard.sh
 
-VERCEL_CLI=vercel@69.8.0
-
 # To stderr: it is also called inside $(...).
 die() {
   warn "$1" >&2
@@ -46,24 +44,66 @@ require_terraform_settings() {
     TF_VAR_vercel_team TF_VAR_production_domain
 }
 
-# Tells the workflow whether there is anything to approve.
+# A saved plan holds secrets: it stays out of the repository and is deleted on exit.
+new_plan_file() {
+  PLAN_DIR=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/plan.XXXXXX") || die "No he podido crear la carpeta del plan."
+  trap 'rm -rf "$PLAN_DIR"' EXIT
+  PLAN_FILE="$PLAN_DIR/tfplan"
+}
+
+# plan_digest FILE: a hash of the addresses and actions of a saved plan, without
+# any value. The JSON has secrets: it only goes through the pipe.
+plan_digest() {
+  local summary
+  summary=$(tf show -json "$1" | jq -ecS 'if .format_version == null then error("no plan") else {
+    resources: [.resource_changes[]?
+      | {address, previous_address, deposed, actions: .change.actions}] | sort,
+    outputs: ((.output_changes // {}) | map_values(.actions))
+  } end') || return 1
+  printf '%s' "$summary" | shasum -a 256 | cut -d' ' -f1
+}
+
+# GitHub creates a missing environment without any rule, and then the approval
+# passes by itself.
+require_reviewers() {
+  local answer
+  answer=$(printf 'header = "Authorization: Bearer %s"\n' "${GITHUB_TOKEN:-}" \
+    | curl -K - -fsS --max-time 30 -H "Accept: application/vnd.github+json" \
+      "${GITHUB_API_URL:-https://api.github.com}/repos/${GITHUB_REPOSITORY:-}/environments/infra-approval") \
+    || die "No he podido consultar el entorno «infra-approval»: no aplico nada."
+  printf '%s' "$answer" | jq -e 'any(.protection_rules[]?;
+    .type == "required_reviewers" and (.reviewers | length) > 0)' >/dev/null \
+    || die "El entorno «infra-approval» no exige revisores: no aplico nada. Ejecuta ./scripts/setup-wizard.sh."
+}
+
+# Tells the workflow whether there is anything to approve, and what.
 plan_changes() {
-  local status=0 changes=false
+  local status=0 changes=false digest
   require_terraform_settings
   terraform_init
-  tf plan -input=false -detailed-exitcode || status=$?
+  new_plan_file
+  tf plan -input=false -detailed-exitcode -out="$PLAN_FILE" || status=$?
   case "$status" in
     0) ;;
     2) changes=true ;;
     *) die "Ha fallado «terraform plan»." ;;
   esac
-  echo "changes=$changes" >> "$GITHUB_OUTPUT"
+  digest=$(plan_digest "$PLAN_FILE") || die "No he podido resumir el plan."
+  printf 'changes=%s\ndigest=%s\n' "$changes" "$digest" >> "$GITHUB_OUTPUT"
 }
 
+# Applies the plan made here only if it does what the approved one did.
 apply_changes() {
+  local digest
   require_terraform_settings
+  require_reviewers
   terraform_init
-  tf apply -input=false -auto-approve || die "Ha fallado «terraform apply»."
+  new_plan_file
+  tf plan -input=false -out="$PLAN_FILE" || die "Ha fallado «terraform plan»."
+  digest=$(plan_digest "$PLAN_FILE") || die "No he podido resumir el plan."
+  [[ "$digest" == "${PLAN_DIGEST:-}" ]] \
+    || die "El plan ya no es el aprobado: no aplico nada. Lanza «Deploy» sobre main."
+  tf apply -input=false "$PLAN_FILE" || die "Ha fallado «terraform apply»."
 }
 
 # A state without outputs gives an empty value and no error.
@@ -100,7 +140,7 @@ release() {
   migrate_database "$project" "$database" "$user" || die "No se han aplicado las migraciones."
   pnpm build || die "Ha fallado «pnpm build»."
   VERCEL_TOKEN="$VERCEL_API_TOKEN" VERCEL_ORG_ID="$team" VERCEL_PROJECT_ID="$PROJECT_ID" \
-    npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --yes || die "No se ha publicado el despliegue."
+    pnpm exec vercel deploy --prebuilt --prod --yes || die "No se ha publicado el despliegue."
   team_query "$team"
   find_domain "$expected" || die "No he podido consultar los dominios del proyecto en Vercel."
   [[ "$DOMAIN" == "$expected" ]] \
@@ -109,8 +149,8 @@ release() {
   check_login "$DOMAIN" || die "El login publicado no responde como debe."
 }
 
-# The keys reach only the command that needs each one, not pnpm, npx or curl.
-export -n NEON_API_KEY VERCEL_API_TOKEN PG_CONN_STR TF_VAR_owner_spotify_id
+# The keys reach only the command that needs each one, not pnpm or curl.
+export -n NEON_API_KEY VERCEL_API_TOKEN PG_CONN_STR TF_VAR_owner_spotify_id GITHUB_TOKEN
 # The workflow sets every setting; an unset one is empty, which Terraform would take as its value.
 for name in $(compgen -e TF_VAR_); do
   [[ -n "${!name}" ]] || unset "$name"
