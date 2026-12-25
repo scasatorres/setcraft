@@ -240,6 +240,7 @@
     "close": "Closing"
   },
   "create": {
+    "checkingArtist": "Checking an artist. You can create the set when it finishes.",
     "title": "Create set",
     "profile": "Profile",
     "duration": "Length (min)",

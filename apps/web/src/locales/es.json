@@ -240,6 +240,7 @@
     "close": "Cierre"
   },
   "create": {
+    "checkingArtist": "Comprobando un artista. Podrás crear la sesión cuando termine.",
     "title": "Crear sesión",
     "profile": "Perfil",
     "duration": "Duración (min)",

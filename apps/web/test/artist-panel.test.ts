@@ -193,6 +193,7 @@ describe('the artists of a new set', () => {
 
     expect(page.sent.map((request) => request.path)).not.toContain('/api/sets')
     expect(page.button('Crear sesión').attributes('aria-disabled')).toBe('true')
+    expect(page.view.find('#artists-checking').text()).toContain('Comprobando un artista')
     release()
     await flushPromises()
     await page.create()

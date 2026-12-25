@@ -244,7 +244,8 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           <progress class="h-2.5 w-full accent-neon" />
           <p class="text-sm text-muted">{{ t('create.wait') }}</p>
         </div>
-        <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : undefined">{{ t('create.submit') }}</button>
+        <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
+        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm text-muted" aria-live="polite">{{ t('create.checkingArtist') }}</p>
       </div>
     </form>
   </main>
