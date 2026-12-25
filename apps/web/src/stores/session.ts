@@ -37,6 +37,8 @@ export const useSessionStore = defineStore('session', () => {
         // Once told that it expired, keep saying so while the visitor stays signed out.
         return end(error === 'session_expired' || status.value === 'expired' ? 'expired' : 'signedOut')
       }
+      // A limit says nothing about the session: whoever is in stays where they are.
+      if (response.status === 429 && status.value === 'signedIn') return
       if (!response.ok) return end('unavailable')
       const me = meSchema.parse(await response.json())
       role.value = me.role
@@ -55,6 +57,9 @@ export const useSessionStore = defineStore('session', () => {
       const invitation = pendingInvitation()
       const response = await request('/api/auth/login', 'POST', invitation ? { invitation } : undefined)
       if (response.status === 429) {
+        // The firewall also answers 429, for a minute and without this body.
+        const body = (await response.json().catch(() => null)) as { error?: string } | null
+        if (body?.error !== 'too_many_attempts') return 'no-disponible'
         // Ten minutes is the whole window of the limit.
         retryAfter.value = Number(response.headers.get('retry-after')) || 600
         return 'intentos'

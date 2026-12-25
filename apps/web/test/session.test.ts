@@ -45,7 +45,8 @@ describe('session store', () => {
   })
 
   it.each([
-    [429, 'intentos'],
+    // A 429 that is not the limit of the API, such as the one of the firewall.
+    [429, 'no-disponible'],
     [503, 'no-disponible'],
     [403, 'no-disponible'],
   ])('explains a login answered with %i', async (status, reason) => {
@@ -58,6 +59,23 @@ describe('session store', () => {
     await store.login()
 
     expect(store.retryAfter).toBe(30)
+  })
+
+  it('stays signed in when a limit answers the session check', async () => {
+    await answer(200, { role: 'owner' }).load()
+
+    const store = answer(429)
+    await store.load()
+
+    expect(store.status).toBe('signedIn')
+    expect(store.role).toBe('owner')
+  })
+
+  it('cannot tell who is in when a limit answers the first check', async () => {
+    const store = answer(429)
+    await store.load()
+
+    expect(store.status).toBe('unavailable')
   })
 
   it.each([

@@ -85,9 +85,10 @@ resource "vercel_firewall_config" "this" {
       name = "Limit API requests per address"
       condition_group = [{
         conditions = [{
-          type  = "path"
-          op    = "pre"
-          value = "/api"
+          type = "path"
+          op   = "re"
+          # Any case: Vercel routes /API to the function too.
+          value = "^/[aA][pP][iI](/|$)"
         }]
       }]
       action = {
