@@ -406,7 +406,7 @@ describe('renaming and deleting a set', () => {
     expect((await listed(cookie)).map((set) => set.name)).toEqual(['x'.repeat(60), 'x'.repeat(60)])
   })
 
-  it.each([{}, { name: '   ' }, { name: 'x'.repeat(61) }, { name: 5 }])('refuses the name %j', async (json) => {
+  it.each([{}, { name: '   ' }, { name: 'x'.repeat(61) }, { name: 5 }, { name: 'a\u0000b' }])('refuses the name %j', async (json) => {
     const cookie = await signIn()
     const { id } = (await create(cookie)).body
 

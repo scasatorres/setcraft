@@ -74,7 +74,11 @@ async function rename() {
   if (pending.value) return
   const input = renameSetSchema.safeParse({ name: name.value })
   invalidName.value = !input.success
-  if (!input.success) return nameField.value?.focus()
+  if (!input.success) {
+    // Once the message is there, to be read with the field.
+    await nextTick()
+    return nameField.value?.focus()
+  }
   const asked = set.value!
   pending.value = true
   renameFailed.value = false
@@ -112,6 +116,8 @@ async function remove() {
   }
   if (!here) return
   deleteDialog.value?.close()
+  // Only for the list that is reached from here: one already shown has nothing to focus.
+  if (result === 'done') store.removed = true
   // Without going back to a set that is gone.
   await (result === 'expired' ? router.push('/entrar') : router.replace('/'))
 }
@@ -247,7 +253,7 @@ onMounted(async () => {
               :aria-invalid="invalidName"
               :aria-describedby="invalidName ? 'set-name-error' : undefined"
             />
-            <p v-if="invalidName" id="set-name-error" class="text-sm text-down">{{ t('set.rename.invalid') }}</p>
+            <p v-if="invalidName" id="set-name-error" role="alert" class="text-sm text-down">{{ t('set.rename.invalid') }}</p>
           </div>
           <AppNotice v-if="renameFailed" kind="error" :title="t('set.rename.failed.title')" :text="t('set.rename.failed.text')" />
           <div class="flex flex-wrap gap-2">

@@ -103,7 +103,6 @@ export const useSetsStore = defineStore('sets', () => {
     const result = await change(id, { method: 'DELETE' })
     if (result !== 'done' && result !== 'missing') return result
     list.value = list.value.filter((set) => set.id !== id)
-    removed.value = true
     return 'done'
   }
 

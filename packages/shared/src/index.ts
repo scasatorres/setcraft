@@ -116,7 +116,8 @@ export const SET_LIMITS = {
   trackMinutes: 4,
 } as const
 
-export const setNameSchema = z.string().trim().min(1).max(60)
+// No control characters: PostgreSQL does not even take a NUL.
+export const setNameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u)
 
 /** Body of PATCH /api/sets/:id. */
 export const renameSetSchema = z.object({ name: setNameSchema })
