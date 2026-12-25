@@ -74,8 +74,10 @@ test('1: the link is shown once, and not after leaving or reloading', async ({ p
 
 test('1: creating fails without losing the label, can be resent and is sent once', async ({ page }) => {
   await ownerAt(page)
+  // Counts only the sends: the list of the screen may or may not have been asked for already.
+  let sends = 0
   await page.route('**/api/invitations', (route) =>
-    route.request().method() === 'POST' ? route.abort() : route.continue(), { times: 2 })
+    route.request().method() === 'POST' && ++sends === 1 ? route.abort() : route.continue())
   const field = await createByForm(page, 'Lucía')
   await expect(page.getByRole('alert')).toContainText('No se ha podido completar')
   await expect(page.getByLabel('Apodo')).toHaveValue('Lucía')
@@ -85,6 +87,7 @@ test('1: creating fails without losing the label, can be resent and is sent once
   await expect(field).toBeVisible()
   await expect(entry(page, 'Lucía')).toHaveCount(1)
   expect(await count('invitations')).toBe(1)
+  expect(sends).toBe(2)
 })
 
 test('1: a list that fails to load can be loaded again', async ({ page }) => {
