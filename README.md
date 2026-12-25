@@ -2,7 +2,7 @@
 
 Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
 
-**Estado:** en construcción. Hoy funcionan el acceso y las invitaciones: el propietario entra con Spotify e invita con enlaces de un solo uso y puede retirar el acceso a quien ya entró, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no genera sesiones ni exporta listas.
+**Estado:** en construcción. Hoy funcionan el acceso, las invitaciones y la creación de sesiones: eliges perfil (house y tech house, o techno), duración y BPM y recibes una propuesta repartida en fases, que queda guardada. El propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no se puede editar una sesión, cambiar los artistas de referencia ni exportar a Spotify.
 
 ## El problema
 
@@ -10,12 +10,14 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 
 ## Lo que demuestra
 
+- **Motor de sesiones puro y repetible:** sin base de datos ni red; la misma semilla y las mismas canciones dan la misma sesión. Reparte las fases, no repite canciones ni versiones, separa al mismo artista, nunca propone saltos de más del 6 % y explica cada hueco.
+- **Integración con una API que limita:** ReccoBeats validada con Zod, dos peticiones a la vez, respeto de `Retry-After`, plazo total con resultado parcial y catálogo en caché 30 días, compartido entre usuarios.
 - **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify.
 - **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
 - **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
-- **Defensas de la API:** comprobación de `Origin` en las escrituras, límite de intentos de acceso en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales.
+- **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y de sesiones por persona en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales.
 - **Entrega continua:** fusionar en `main` prueba, aplica Terraform, migra, publica y comprueba. El plan que borre o recree la base de datos o el proyecto se frena.
-- **Pruebas contra lo que se publica:** Vitest con PostgreSQL real; Playwright, en móvil y escritorio, sobre la función empaquetada y un Spotify simulado.
+- **Pruebas contra lo que se publica:** Vitest con PostgreSQL real; Playwright, en móvil y escritorio, sobre la función empaquetada, con Spotify y ReccoBeats simulados.
 
 ## Arquitectura
 
@@ -28,14 +30,15 @@ Monorepo pnpm, TypeScript de punta a punta.
 | `packages/shared` | Esquemas Zod del contrato entre la web y la API |
 | `infra/` | Terraform: Neon y Vercel |
 
-La API es un monolito modular (`identity`, `catalog`, `sets`, `export`; por ahora solo `identity` tiene código). Cada módulo se importa solo por su índice, y una regla de lint propia lo impide de otro modo. Spotify queda detrás de una interfaz (`MusicService`), que los tests sustituyen.
+La API es un monolito modular (`identity`, `catalog`, `sets`, `export`; `export` aún está vacío). Cada módulo se importa solo por su índice, y una regla de lint propia lo impide de otro modo. Spotify queda detrás de una interfaz (`MusicService`) y el catálogo, detrás de otras dos (`CandidateSource` y `TrackFeatures`).
 
 ## Decisiones
 
 | Decisión | Motivo |
 | --- | --- |
 | Monolito modular con puertos solo para lo externo | Ligero ahora y sin reescribir si crece |
-| Spotify solo en los bordes; de su contenido se guardan solo identificadores | No da BPM ni tonalidad a apps personales y su política restringe analizar su contenido |
+| Spotify solo en los bordes; de él se guardan solo identificadores | No da BPM ni tonalidad a apps personales y su política restringe analizar su contenido |
+| Títulos, artistas, BPM y tonalidad de ReccoBeats, guardados | Es la fuente del BPM y el motor necesita los títulos para no repetir versiones; se asume que sus metadatos proceden de Spotify |
 | Web y API en el mismo dominio | Cookie de primera parte y sin CORS |
 | Vercel y Neon en plan gratuito | Coste cero, para uso no comercial |
 | Infraestructura en Terraform y despliegue solo desde CI | Repetible, y nada se publica sin pasar las pruebas |
@@ -50,6 +53,8 @@ pnpm dev
 ```
 
 Arranca PostgreSQL 17 en Docker, aplica las migraciones y levanta la API y la web en <http://127.0.0.1:5173>. No hace falta configurar nada. Usa `127.0.0.1` y no `localhost`, que Spotify no admite.
+
+Crear sesiones usa la API pública de [ReccoBeats](https://reccobeats.com), sin clave. La primera de cada perfil carga su catálogo y tarda unos segundos.
 
 Para usar otra base de datos, copia `.env.example` a `.env` y define `DATABASE_URL`. Los tests no la usan.
 

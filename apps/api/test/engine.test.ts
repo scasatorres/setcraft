@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest'
+import { titleKey } from '../src/modules/catalog'
+import { camelot, generateSet, transition, type Candidate, type EngineInput } from '../src/modules/sets'
+
+/** A candidate at 126 BPM in 8A by its own artist, unless told otherwise. */
+const song = (id: string, over: Partial<Candidate> = {}): Candidate => ({
+  id,
+  titleKey: id,
+  isrc: null,
+  artistIds: [`artist-${id}`],
+  bpm: 126,
+  key: 9,
+  mode: 0,
+  energy: 0.5,
+  popularity: 10,
+  ...over,
+})
+
+/** Plenty of songs from 118 to 136 BPM, all by different artists. */
+const plenty = Array.from({ length: 300 }, (_, i) =>
+  song(`t${i}`, { bpm: 118 + (i % 19), popularity: i % 40, energy: (i % 10) / 10 }),
+)
+
+const make = (over: Partial<EngineInput> = {}) =>
+  generateSet({ profile: 'house', duration: 60, bpm: 126, seed: 7, candidates: plenty, used: [], ...over })
+const entries = (phases: ReturnType<typeof make>) => phases.flatMap((phase) => phase.entries)
+const trackIds = (phases: ReturnType<typeof make>) => entries(phases).flatMap((e) => ('trackId' in e ? [e.trackId] : []))
+const gaps = (phases: ReturnType<typeof make>) => entries(phases).flatMap((e) => ('gap' in e ? [e.gap] : []))
+
+describe('phases', () => {
+  it('splits 60 minutes of house into 15 positions, 3/3/3/5/1', () => {
+    const phases = make()
+
+    expect(phases.map((p) => p.key)).toEqual(['warm', 'rise', 'known', 'peak', 'close'])
+    expect(phases.map((p) => p.entries.length)).toEqual([3, 3, 3, 5, 1])
+    expect(phases.map((p) => p.minutes)).toEqual([12, 12, 12, 18, 6])
+    expect(phases.map((p) => [p.bpmFrom, p.bpmTo])).toEqual([[121, 123], [123, 126], [125, 127], [126, 129], [128, 122]])
+  })
+
+  it('gives every phase a track in the shortest set', () => {
+    expect(make({ duration: 20 }).map((p) => p.entries.length)).toEqual([1, 1, 1, 1, 1])
+    expect(entries(make({ duration: 240 }))).toHaveLength(60)
+  })
+
+  it('has four phases in techno', () => {
+    const phases = make({ profile: 'techno', bpm: 132 })
+
+    expect(phases.map((p) => p.key)).toEqual(['warm', 'rise', 'peak', 'close'])
+    expect(entries(phases)).toHaveLength(15)
+  })
+
+  it('follows the BPM of each phase', () => {
+    const phases = make()
+    const bpm = (i: number) => phases[i]!.entries.map((e) => ('bpm' in e ? e.bpm! : NaN))
+
+    for (const value of bpm(0)) expect(value).toBeLessThanOrEqual(126)
+    for (const value of bpm(3)) expect(value).toBeGreaterThanOrEqual(123)
+  })
+})
+
+describe('repetition', () => {
+  it('gives the same set for the same seed, whatever the order of the candidates', () => {
+    expect(make({ candidates: [...plenty].reverse() })).toEqual(make())
+    expect(trackIds(make({ seed: 8 }))).not.toEqual(trackIds(make()))
+  })
+
+  it('never repeats a track, a version of it or a recording', () => {
+    const versions = [
+      song('original', { titleKey: 'sol', artistIds: ['a'] }),
+      song('remix', { titleKey: 'sol', artistIds: ['b', 'a'] }),
+      song('cover', { titleKey: 'sol', artistIds: ['c'] }),
+      song('single', { titleKey: 'x', isrc: 'ISRC1' }),
+      song('album', { titleKey: 'y', isrc: 'ISRC1' }),
+    ]
+
+    const ids = trackIds(make({ candidates: versions }))
+
+    expect(ids).toContain('cover')
+    expect(ids.filter((id) => id === 'original' || id === 'remix')).toHaveLength(1)
+    expect(ids.filter((id) => id === 'single' || id === 'album')).toHaveLength(1)
+  })
+
+  it('leaves out the songs already used, also in other versions', () => {
+    const used = [song('old', { titleKey: 'sol', artistIds: ['a'] })]
+
+    const phases = make({ candidates: [song('new', { titleKey: 'sol', artistIds: ['a'] })], used })
+
+    expect(trackIds(phases)).toEqual([])
+    expect(gaps(phases)).toContain('used')
+  })
+
+  it('never puts an artist in consecutive positions, also across a gap', () => {
+    const candidates = Array.from({ length: 10 }, (_, i) => song(`a${i}`, { artistIds: ['same'] }))
+
+    const phases = make({ candidates })
+
+    expect(trackIds(phases)).toHaveLength(1)
+    expect(gaps(phases)).toContain('artist')
+  })
+
+  it('takes two per artist per hour while there are candidates enough', () => {
+    const candidates = Array.from({ length: 120 }, (_, i) =>
+      song(`t${i}`, { artistIds: [`artist-${i % 10}`], bpm: 118 + (i % 13) }),
+    )
+    const most = (duration: number) => {
+      const counts = new Map<string, number>()
+      for (const id of trackIds(make({ candidates, duration }))) {
+        const artist = candidates.find((c) => c.id === id)!.artistIds[0]!
+        counts.set(artist, (counts.get(artist) ?? 0) + 1)
+      }
+      return Math.max(...counts.values())
+    }
+
+    expect(most(60)).toBe(2)
+    expect(most(120)).toBeLessThanOrEqual(4)
+  })
+
+  it('raises the cap only as much as needed to fill', () => {
+    // Three artists for 15 positions: five each.
+    const candidates = Array.from({ length: 120 }, (_, i) =>
+      song(`t${i}`, { artistIds: [`artist-${i % 3}`], bpm: 118 + (i % 13) }),
+    )
+
+    const ids = trackIds(make({ candidates }))
+
+    const counts = [0, 1, 2].map((artist) => ids.filter((id) => Number(id.slice(1)) % 3 === artist).length)
+    expect(counts).toEqual([5, 5, 5])
+  })
+})
+
+describe('transitions', () => {
+  it('reads the Camelot key', () => {
+    expect(camelot(0, 1)).toBe('8B')
+    expect(camelot(9, 0)).toBe('8A')
+    expect(camelot(4, 0)).toBe('9A')
+    expect(camelot(7, 1)).toBe('9B')
+    expect(camelot(null, 1)).toBeNull()
+  })
+
+  it.each([
+    ['same key', '8A', 126, '8A', []],
+    ['relative', '8A', 126, '8B', []],
+    ['neighbour', '12A', 126, '1A', []],
+    ['two apart', '8A', 126, '10A', ['key']],
+    ['neighbour of the other mode', '8A', 126, '9B', ['key']],
+    ['3 % up', '8A', 129.78, '8A', []],
+    ['over 3 % up', '8A', 130, '8A', ['bpm']],
+    ['over 3 % down', '8A', 122, '8A', ['bpm']],
+  ])('warns for %s', (_name, from, bpm, to, warnings) => {
+    expect(transition({ bpm: 126, camelot: from }, { bpm, camelot: to }).warnings).toEqual(warnings)
+  })
+
+  it('cannot check a transition without BPM', () => {
+    expect(transition({ bpm: null, camelot: null }, { bpm: 126, camelot: '8A' })).toMatchObject({
+      percent: null,
+      warnings: [],
+    })
+  })
+
+  it('never proposes a jump over 6 %', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const phases = make({ seed, candidates: plenty.filter((_, i) => i % 7 === 0) })
+      let previous: number | undefined
+      for (const entry of entries(phases)) {
+        if ('gap' in entry) previous = undefined
+        else {
+          if (previous) expect(Math.abs(entry.bpm! - previous) / previous).toBeLessThanOrEqual(0.06)
+          previous = entry.bpm!
+        }
+      }
+    }
+  })
+
+  it('brings half and double BPM next to the chosen one', () => {
+    const phases = make({ candidates: [song('half', { bpm: 63 }), song('double', { bpm: 252 })] })
+
+    expect(entries(phases).flatMap((e) => ('bpm' in e ? [e.bpm] : []))).toEqual([126, 126])
+  })
+})
+
+describe('gaps and tracks without BPM', () => {
+  it('says why, and which BPM it looked for', () => {
+    const phases = make({ candidates: [song('slow', { bpm: 100 })] })
+
+    expect(trackIds(phases)).toEqual([])
+    expect(phases[0]!.entries[0]).toEqual({ gap: 'bpm', bpmFrom: 117, bpmTo: 125 })
+  })
+
+  it('says the jump is too big when only a distant BPM is left', () => {
+    // 122.5 fits the first position; the second asks for 122 and only 118 to 126 fit there.
+    const candidates = [song('a', { bpm: 117.5 }), song('b', { bpm: 125.6 })]
+
+    expect(gaps(make({ candidates }))).toContain('transition')
+  })
+
+  it('uses tracks without BPM only where there would be a gap', () => {
+    const unknown = Array.from({ length: 20 }, (_, i) => song(`u${i}`, { bpm: null, key: null }))
+
+    expect(trackIds(make({ candidates: [...plenty, ...unknown] })).filter((id) => id.startsWith('u'))).toEqual([])
+  })
+
+  it('lets them be at most 20 % of the tracks', () => {
+    const unknown = Array.from({ length: 40 }, (_, i) => song(`u${i}`, { bpm: null, key: null }))
+    const share = (known: Candidate[]) => {
+      const ids = trackIds(make({ candidates: [...known, ...unknown] }))
+      return [ids.filter((id) => id.startsWith('u')).length, ids.length]
+    }
+
+    expect(share([])).toEqual([0, 0])
+    const [without, total] = share(Array.from({ length: 8 }, (_, i) => song(`k${i}`, { bpm: 126 })))
+    expect(without).toBeGreaterThan(0)
+    expect(without! / total!).toBeLessThanOrEqual(0.2)
+  })
+})
+
+describe('titleKey', () => {
+  it.each([
+    'Losing It',
+    'Losing It - Radio Edit',
+    'LOSING IT (Extended Mix)',
+    'Losing It [Remix]',
+    'Losing It feat. Someone',
+    'Lósing  It – Live',
+  ])('reads "%s" as the same song', (title) => {
+    expect(titleKey(title)).toBe('losing it')
+  })
+
+  it('keeps something of a title that is all brackets', () => {
+    expect(titleKey('(Intro)')).toBe('intro')
+    expect(titleKey('???')).toBe('???')
+  })
+})

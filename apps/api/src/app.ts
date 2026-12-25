@@ -1,13 +1,20 @@
 import type { Health } from '@setcraft/shared'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import express from 'express'
 import helmet from 'helmet'
 import type { Pool } from 'pg'
 import { errorHandler, notFound } from './errors'
-import { identityRouter, type IdentityOptions } from './modules/identity'
+import { createCatalog, reccoBeats, RECCOBEATS_URL } from './modules/catalog'
+import { generationLimit, identityRouter, requireUser, type IdentityOptions } from './modules/identity'
+import { setsRouter } from './modules/sets'
 
 const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
-export function createApp(pool: Pool, options: IdentityOptions = {}) {
+export interface AppOptions extends IdentityOptions {
+  reccoBeatsUrl?: string
+}
+
+export function createApp(pool: Pool, options: AppOptions = {}) {
   const app = express()
   app.use(helmet())
 
@@ -37,6 +44,24 @@ export function createApp(pool: Pool, options: IdentityOptions = {}) {
   })
 
   app.use('/api', identityRouter(pool, options))
+
+  const { auth } = options
+  if (auth) {
+    const db = drizzle(pool)
+    app.use(
+      '/api/sets',
+      setsRouter({
+        db,
+        catalog: createCatalog(db, reccoBeats(options.reccoBeatsUrl ?? RECCOBEATS_URL)),
+        requireUser: requireUser(db, auth),
+        generations: generationLimit(db),
+      }),
+    )
+  } else {
+    app.use('/api/sets', (_request, response) => {
+      response.status(503).json({ error: 'login_unavailable' })
+    })
+  }
 
   app.use(notFound)
   app.use(errorHandler)

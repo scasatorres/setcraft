@@ -3,6 +3,7 @@ export const WEB = 'http://127.0.0.1:4173'
 export const WEB_WITHOUT_SPOTIFY = 'http://127.0.0.1:4174'
 export const API_AHEAD = 'http://127.0.0.1:3102'
 export const SPOTIFY = 'http://127.0.0.1:4180'
+export const RECCOBEATS = 'http://127.0.0.1:4181'
 
 // Its own database: the tests empty it, and the development one may hold a user.
 export function testDatabaseUrl() {

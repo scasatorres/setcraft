@@ -1,4 +1,4 @@
-import { index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { index, integer, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /** Rate limit counters: serverless functions do not share memory. */
 export const usageCounters = pgTable(
@@ -60,4 +60,100 @@ export const webSessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
   (table) => [index('web_sessions_user_id_index').on(table.userId)],
+)
+
+/** Catalog, shared by every user. Artists of a track that was never loaded have no date. */
+export const artists = pgTable('artists', {
+  spotifyId: text('spotify_id').primaryKey(),
+  name: text('name').notNull(),
+  loadedAt: timestamp('loaded_at', { withTimezone: true }),
+})
+
+export const tracks = pgTable('tracks', {
+  spotifyId: text('spotify_id').primaryKey(),
+  isrc: text('isrc'),
+  title: text('title').notNull(),
+  /** Title without what tells versions of a song apart. */
+  titleKey: text('title_key').notNull(),
+  durationMs: integer('duration_ms'),
+  bpm: real('bpm'),
+  /** Pitch class (0 is C) and mode (1 is major). */
+  key: integer('key'),
+  mode: integer('mode'),
+  energy: real('energy'),
+  popularity: integer('popularity').notNull(),
+  source: text('source', { enum: ['reccobeats'] }).notNull(),
+})
+
+export const trackArtists = pgTable(
+  'track_artists',
+  {
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.spotifyId, { onDelete: 'cascade' }),
+    artistId: text('artist_id')
+      .notNull()
+      .references(() => artists.spotifyId, { onDelete: 'cascade' }),
+    /** Order in which the track credits them. */
+    position: integer('position').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.trackId, table.artistId] }),
+    index('track_artists_artist_id_index').on(table.artistId),
+  ],
+)
+
+export const sets = pgTable(
+  'sets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    profile: text('profile', { enum: ['house', 'techno'] }).notNull(),
+    duration: integer('duration').notNull(),
+    bpm: integer('bpm').notNull(),
+    seed: integer('seed').notNull(),
+    /** Spotify IDs of the artists asked for, and of those the catalog did not give. */
+    artistIds: text('artist_ids').array().notNull(),
+    missingArtistIds: text('missing_artist_ids').array().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('sets_user_id_index').on(table.userId)],
+)
+
+export const setPhases = pgTable(
+  'set_phases',
+  {
+    setId: uuid('set_id')
+      .notNull()
+      .references(() => sets.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    key: text('key', { enum: ['warm', 'rise', 'known', 'peak', 'close'] }).notNull(),
+    minutes: integer('minutes').notNull(),
+    bpmFrom: integer('bpm_from').notNull(),
+    bpmTo: integer('bpm_to').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.setId, table.position] })],
+)
+
+/** A track of a set, or a gap: then there is no track and there is a reason. */
+export const setTracks = pgTable(
+  'set_tracks',
+  {
+    setId: uuid('set_id')
+      .notNull()
+      .references(() => sets.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    phasePosition: integer('phase_position').notNull(),
+    trackId: text('track_id').references(() => tracks.spotifyId),
+    /** As proposed: a later reload of the catalog does not change the set. */
+    bpm: real('bpm'),
+    camelot: text('camelot'),
+    gapReason: text('gap_reason', { enum: ['bpm', 'used', 'artist', 'transition'] }),
+    gapBpmFrom: integer('gap_bpm_from'),
+    gapBpmTo: integer('gap_bpm_to'),
+  },
+  (table) => [primaryKey({ columns: [table.setId, table.position] })],
 )

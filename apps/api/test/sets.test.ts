@@ -1,0 +1,342 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
+import type { Express } from 'express'
+import pg from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../src/app'
+import { loadConfig } from '../src/config'
+import { runMigrations } from '../src/db/migrate'
+import { createPool } from '../src/db/pool'
+import { referenceArtists } from '../src/modules/sets'
+import type { MusicService } from '../src/modules/identity'
+
+// Its own database: these tests delete users, and the development one may hold one.
+const name = `setcraft_sets_${randomBytes(4).toString('hex')}`
+const url = new URL(process.env.DATABASE_URL!)
+url.pathname = `/${name}`
+
+const PUBLIC_URL = 'https://setcraft.example'
+
+// The accounts service, the only other outside one: the code of the login is the account.
+const music: MusicService = {
+  authorizationUrl: ({ state }) => `https://music.example/authorize?${new URLSearchParams({ state })}`,
+  exchangeCode: async ({ code }) => ({
+    accessToken: code,
+    refreshToken: 'r',
+    accessExpiresAt: new Date(Date.now() + 3600_000),
+  }),
+  currentUserId: async (accessToken) => accessToken,
+}
+
+// A fake ReccoBeats: each artist has 20 tracks, from 120 to 131 BPM.
+let down = false
+/** Artists it does not know. */
+let unknown: string[] = []
+let catalogCalls = 0
+const spotifyId = (artist: string, n: number) =>
+  createHash('sha1').update(`${artist}:${n}`).digest('hex').slice(0, 22)
+const owners = new Map<string, number>()
+const reccoBeats = createServer((request, response) => {
+  catalogCalls++
+  const { pathname, searchParams } = new URL(request.url!, 'http://x')
+  const json = (body: unknown) =>
+    response.writeHead(down ? 500 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const link = (kind: string, id: string) => `https://open.spotify.com/${kind}/${id}`
+  if (pathname === '/v1/artist') {
+    const ids = searchParams.get('ids')!.split(',').filter((id) => !unknown.includes(id))
+    return json({ content: ids.map((id) => ({ id, name: `Name of ${id}`, href: link('artist', id) })) })
+  }
+  if (pathname === '/v1/audio-features') {
+    return json({
+      content: searchParams
+        .get('ids')!
+        .split(',')
+        .map((id) => ({ href: link('track', id), tempo: 120 + (owners.get(id)! % 12), key: 9, mode: 0, energy: 0.5 })),
+    })
+  }
+  const artist = pathname.split('/')[3]!
+  json({
+    totalPages: 1,
+    content: Array.from({ length: 20 }, (_, n) => {
+      const id = spotifyId(artist, n)
+      owners.set(id, n)
+      return {
+        trackTitle: `Song ${n} of ${artist}`,
+        href: link('track', id),
+        artists: [{ name: `Name of ${artist}`, href: link('artist', artist) }],
+        isrc: null,
+        durationMs: 200000,
+        popularity: n,
+      }
+    }),
+  })
+})
+
+let pool: pg.Pool
+let base: string
+let catalogUrl: string
+const servers: Server[] = [reccoBeats]
+
+async function listen(app: Express | Server) {
+  const server = app.listen(0, '127.0.0.1')
+  servers.push(server)
+  await new Promise((resolve) => server.once('listening', resolve))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+async function admin(statement: string) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
+  await client.connect()
+  await client.query(statement)
+  await client.end()
+}
+
+const count = async (table: string) =>
+  (await pool.query(`select count(*)::int as n from ${table}`)).rows[0].n as number
+
+async function call(path: string, options: { method?: string; cookie?: string; json?: unknown } = {}) {
+  const { method = 'GET', cookie, json } = options
+  const response = await fetch(`${base}${path}`, {
+    method,
+    redirect: 'manual',
+    headers: {
+      origin: PUBLIC_URL,
+      ...(cookie && { cookie }),
+      ...(json !== undefined && { 'content-type': 'application/json' }),
+    },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  })
+  const text = await response.text()
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: text.startsWith('{') ? JSON.parse(text) : undefined,
+    cookie: (name: string) =>
+      response.headers.getSetCookie().find((line) => line.startsWith(`${name}=`))?.split(';')[0],
+  }
+}
+
+async function signIn(account = 'owner-id', invitation?: string) {
+  const login = await call('/api/auth/login', { method: 'POST', json: invitation ? { invitation } : {} })
+  const state = new URL(login.body.url).searchParams.get('state')!
+  const response = await call(`/api/auth/callback?code=${account}&state=${state}`, {
+    cookie: login.cookie('setcraft_oauth'),
+  })
+  return response.cookie('setcraft_session')!
+}
+
+async function member(owner: string, account: string) {
+  const invitation = await call('/api/invitations', { method: 'POST', cookie: owner, json: { label: account } })
+  return signIn(account, new URL(invitation.body.link).hash.slice(1))
+}
+
+const input = { profile: 'house', duration: 60, bpm: 126, name: 'House, 25 dic' }
+const create = (cookie: string, over: object = {}) =>
+  call('/api/sets', { method: 'POST', cookie, json: { ...input, ...over } })
+const read = async (cookie: string, id: string): Promise<SetDetail> =>
+  setDetailSchema.parse((await call(`/api/sets/${id}`, { cookie })).body)
+const tracksOf = (set: SetDetail) =>
+  set.phases.flatMap((phase) => phase.entries).flatMap((entry) => (entry.type === 'track' ? [entry] : []))
+
+beforeAll(async () => {
+  await admin(`create database ${name}`)
+  await runMigrations(url.href)
+  pool = createPool(url.href)
+  catalogUrl = `${await listen(reccoBeats)}/v1`
+  const { auth } = loadConfig({
+    DATABASE_URL: url.href,
+    SPOTIFY_CLIENT_ID: 'client',
+    OWNER_SPOTIFY_ID: 'owner-id',
+    APP_SECRET: 'x'.repeat(48),
+    PUBLIC_URL,
+  })
+  base = await listen(createApp(pool, { auth, music, reccoBeatsUrl: catalogUrl }))
+})
+
+afterAll(async () => {
+  for (const server of servers) server.close()
+  await pool.end()
+  await admin(`drop database ${name}`)
+})
+
+beforeEach(async () => {
+  down = false
+  unknown = []
+  catalogCalls = 0
+  await pool.query('delete from sets; delete from invitations; delete from users; delete from usage_counters')
+  await pool.query('delete from tracks; delete from artists')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+describe('making a set', () => {
+  it('needs a signed-in user', async () => {
+    expect((await create('')).status).toBe(401)
+    expect((await call('/api/sets')).status).toBe(401)
+    expect((await call('/api/sets/00000000-0000-4000-8000-000000000000')).status).toBe(401)
+  })
+
+  it('refuses a write from another origin', async () => {
+    const response = await fetch(`${base}/api/sets`, { method: 'POST', headers: { origin: 'https://evil.example' } })
+
+    expect(response.status).toBe(403)
+  })
+
+  it.each([
+    { duration: 19 },
+    { duration: 241 },
+    { duration: 60.5 },
+    { bpm: 79 },
+    { profile: 'pop' },
+    { name: '  ' },
+  ])('refuses %j', async (over) => {
+    const cookie = await signIn()
+
+    expect((await create(cookie, over)).status).toBe(400)
+    expect(await count('usage_counters where key like \'generation:%\'')).toBe(0)
+  })
+
+  it('keeps it, with its phases, tracks and Spotify links', async () => {
+    const cookie = await signIn()
+
+    const created = await create(cookie)
+
+    expect(created.status).toBe(201)
+    const set = await read(cookie, created.body.id)
+    expect(set).toMatchObject({ name: 'House, 25 dic', profile: 'house', duration: 60, bpm: 126, missingArtists: [] })
+    expect(set.phases.map((p) => p.entries.length)).toEqual([3, 3, 3, 5, 1])
+    const tracks = tracksOf(set)
+    expect(tracks).toHaveLength(15)
+    expect(tracks[0]!.transition).toBeNull()
+    expect(tracks[1]!.transition).toMatchObject({ from: '8A', to: '8A' })
+    expect(tracks[0]!.url).toMatch(/^https:\/\/open\.spotify\.com\/track\/[0-9a-f]{22}$/)
+    expect(tracks[0]!.artists[0]).toMatch(/^Name of /)
+
+    const list = setListSchema.parse((await call('/api/sets', { cookie })).body)
+    expect(list.sets).toHaveLength(1)
+    expect(list.sets[0]).toMatchObject({ id: created.body.id, name: 'House, 25 dic' })
+    expect(list.sets[0]!.phases.map((p) => p.minutes)).toEqual([12, 12, 12, 18, 6])
+  })
+
+  it('loads the catalog once and reuses it', async () => {
+    const cookie = await signIn()
+    await create(cookie)
+    const calls = catalogCalls
+
+    await create(cookie)
+
+    expect(calls).toBeGreaterThan(12)
+    expect(catalogCalls).toBe(calls)
+  })
+
+  it('numbers repeated names and shares no track between sets', async () => {
+    const cookie = await signIn()
+    const first = await read(cookie, (await create(cookie)).body.id)
+    const second = await read(cookie, (await create(cookie)).body.id)
+    const third = await read(cookie, (await create(cookie)).body.id)
+
+    expect([first.name, second.name, third.name]).toEqual(['House, 25 dic', 'House, 25 dic (2)', 'House, 25 dic (3)'])
+    const urls = [first, second, third].flatMap((set) => tracksOf(set).map((t) => t.url))
+    expect(new Set(urls).size).toBe(urls.length)
+  })
+
+  it('says which artists are missing', async () => {
+    const [first] = referenceArtists.house
+    unknown = [first!.id]
+    const cookie = await signIn()
+
+    const set = await read(cookie, (await create(cookie)).body.id)
+
+    expect(set.missingArtists).toEqual([first!.name])
+  })
+
+  it('uses what it had when a reload fails', async () => {
+    const cookie = await signIn()
+    await create(cookie)
+    await pool.query("update artists set loaded_at = now() - interval '31 days' where loaded_at is not null")
+    down = true
+
+    expect((await create(cookie)).status).toBe(201)
+  })
+
+  it('answers 503 when no artist can be loaded, and does not count it', async () => {
+    down = true
+    const cookie = await signIn()
+
+    const response = await create(cookie)
+
+    expect(response.status).toBe(503)
+    expect(response.body).toEqual({ error: 'catalog_unavailable' })
+    expect(await count('sets')).toBe(0)
+    expect(await count("usage_counters where key like 'generation:%'")).toBe(0)
+  })
+
+  it('allows 20 in 24 hours to each user', async () => {
+    const cookie = await signIn()
+    for (let i = 0; i < 20; i++) expect((await create(cookie, { duration: 20 })).status).toBe(201)
+
+    const refused = await create(cookie)
+
+    expect(refused.status).toBe(429)
+    expect(refused.body).toEqual({ error: 'too_many_sets' })
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(23 * 3600)
+    expect(await count('sets')).toBe(20)
+    // The window slides.
+    await pool.query("update usage_counters set window_start = window_start - interval '25 hours'")
+    expect((await create(cookie)).status).toBe(201)
+  }, 20_000)
+})
+
+describe('whose a set is', () => {
+  it("hides another person's", async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id } = (await create(owner)).body
+
+    expect((await call(`/api/sets/${id}`, { cookie: friend })).status).toBe(404)
+    expect((await call('/api/sets', { cookie: friend })).body).toEqual({ sets: [] })
+    expect((await call('/api/sets/not-an-id', { cookie: owner })).status).toBe(404)
+  })
+
+  const empty = async () => {
+    for (const table of ['sets', 'set_phases', 'set_tracks']) expect(await count(table)).toBe(0)
+  }
+
+  it('goes when the account is deleted', async () => {
+    const owner = await signIn()
+    await create(owner)
+
+    expect((await call('/api/me', { method: 'DELETE', cookie: owner })).status).toBe(204)
+
+    await empty()
+  })
+
+  it('goes when the access is withdrawn', async () => {
+    const owner = await signIn()
+    await create(await member(owner, 'friend'))
+    const list = await call('/api/invitations', { cookie: owner })
+
+    await call(`/api/invitations/${list.body.invitations[0].id}/withdraw`, { method: 'POST', cookie: owner })
+
+    await empty()
+  })
+
+  it('goes when the owner changes', async () => {
+    await create(await signIn())
+    const { auth } = loadConfig({
+      DATABASE_URL: url.href,
+      SPOTIFY_CLIENT_ID: 'client',
+      OWNER_SPOTIFY_ID: 'new-owner',
+      APP_SECRET: 'x'.repeat(48),
+      PUBLIC_URL,
+    })
+    const previous = base
+    base = await listen(createApp(pool, { auth, music, reccoBeatsUrl: catalogUrl }))
+
+    await signIn('new-owner')
+
+    await empty()
+    base = previous
+  })
+})

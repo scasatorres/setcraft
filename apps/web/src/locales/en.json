@@ -89,7 +89,15 @@
   "sessions": {
     "title": "My sets",
     "emptyTitle": "You have no sets yet",
-    "emptyText": "Choose profile, length and BPM. You will get a proposal split into phases that you can change."
+    "emptyText": "Choose profile, length and BPM. You will get a proposal split into phases that you can change.",
+    "create": "Create set",
+    "createFirst": "Create your first set",
+    "loading": "Loading your sets",
+    "error": {
+      "title": "Your sets could not be loaded",
+      "text": "They are still saved. Check your connection and try again.",
+      "reload": "Load again"
+    }
   },
   "account": {
     "title": "Account",
@@ -211,6 +219,107 @@
     "withdrawn": {
       "title": "Access of “{label}” withdrawn",
       "text": "Their data has been deleted. Also remove their account in the Spotify dashboard to free the seat there."
+    }
+  },
+  "minutes": "{n} min",
+  "profiles": {
+    "name": {
+      "house": "House and tech house",
+      "techno": "Techno"
+    },
+    "short": {
+      "house": "House",
+      "techno": "Techno"
+    }
+  },
+  "phases": {
+    "warm": "Warm-up",
+    "rise": "Build-up",
+    "known": "Familiar",
+    "peak": "Peak",
+    "close": "Closing"
+  },
+  "create": {
+    "title": "Create set",
+    "profile": "Profile",
+    "duration": "Length (min)",
+    "durationError": "Between {min} and {max} minutes.",
+    "about": "About {n} tracks. | About {n} track. | About {n} tracks.",
+    "bpm": "Central BPM",
+    "bpmError": "Between {min} and {max} BPM.",
+    "lower": "Lower BPM",
+    "raise": "Raise BPM",
+    "split": "The profile spreads BPM and popularity across the phases.",
+    "phases": "Phases",
+    "breather": "The peak has a breather halfway.",
+    "submit": "Create set",
+    "creating": "Creating your set…",
+    "wait": "It may take a few seconds.",
+    "failures": {
+      "limit": {
+        "title": "You have reached today's limit",
+        "text": "You can create 20 sets a day. Come back tomorrow."
+      },
+      "catalog": {
+        "title": "The set could not be created",
+        "text": "The track catalog is not responding. Your settings are still here."
+      },
+      "failed": {
+        "title": "The set could not be created",
+        "text": "Something failed. Your settings are still here."
+      },
+      "unconfirmed": {
+        "title": "We do not know if it was created",
+        "text": "The connection was lost. Check your sets before trying again."
+      }
+    }
+  },
+  "set": {
+    "tab": "Set",
+    "summaryLabel": "Summary",
+    "summary": "{profile}, {duration} min, {bpm} BPM",
+    "tracks": "{n} tracks | {n} track | {n} tracks",
+    "andGaps": "and {n} gaps | and {n} gap | and {n} gaps",
+    "withWarning": "{n} transitions with a warning | {n} transition with a warning | {n} transitions with a warning",
+    "withoutData": "{n} tracks without data | {n} track without data | {n} tracks without data",
+    "list": "Tracks by phase",
+    "phase": "{minutes} min, {from} to {to} BPM",
+    "key": "Key",
+    "noData": "No BPM or key data",
+    "noBpm": "No BPM data",
+    "open": "Open in Spotify",
+    "openOf": "Open in Spotify: {title}",
+    "change": "{percent} BPM{ideal}, from {from} to {to}",
+    "changeBpm": "{percent} BPM{ideal}",
+    "ideal": "(ideal up to 3%)",
+    "warnings": {
+      "bpm": "Forced jump",
+      "key": "Keys clash"
+    },
+    "unchecked": "Transition not checked: data missing",
+    "gap": {
+      "title": "Gap of about 4 minutes",
+      "bpm": "There are no tracks between {from} and {to} BPM from the artists of the profile.",
+      "used": "The tracks between {from} and {to} BPM are already in this set or in others of yours.",
+      "artist": "The tracks left between {from} and {to} BPM would repeat an artist back to back.",
+      "transition": "The tracks left between {from} and {to} BPM jump more than 6% from the previous one.",
+      "change": "Change settings"
+    },
+    "attribution": "Titles and artists from Spotify, through ReccoBeats.",
+    "incomplete": {
+      "title": "The catalog did not fully respond",
+      "text": "This set was made without tracks by: {artists}."
+    },
+    "loading": "Loading the set",
+    "toList": "Go to my sets",
+    "missing": {
+      "title": "We cannot find this set",
+      "text": "It may have been deleted, or the link is not yours."
+    },
+    "failed": {
+      "title": "The set could not be loaded",
+      "text": "It is still saved. Check your connection and try again.",
+      "reload": "Load again"
     }
   }
 }

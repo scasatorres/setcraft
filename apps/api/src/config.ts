@@ -1,10 +1,6 @@
 import { z } from 'zod'
+import { RECCOBEATS_URL } from './modules/catalog'
 import { SPOTIFY_ACCOUNTS_URL, SPOTIFY_API_URL, type AuthConfig } from './modules/identity'
-
-const envSchema = z.object({
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-})
 
 const loopback = ['127.0.0.1', '[::1]', 'localhost']
 const isLoopback = (url: string) => loopback.includes(new URL(url).hostname)
@@ -14,20 +10,26 @@ const webUrl = z.url({ protocol: /^https?$/ })
 const publicUrl = webUrl
   .refine((url) => !URL.canParse(url) || url.startsWith('https:') || isLoopback(url))
   .transform((url) => new URL(url).origin)
-// Spotify can only be replaced by a fake one on this machine, for tests.
-const spotifyUrl = (real: string) =>
+// An outside service can only be replaced by a fake one on this machine, for tests.
+const serviceUrl = (real: string) =>
   webUrl
     .refine((url) => !URL.canParse(url) || url === real || isLoopback(url))
     .transform((url) => url.replace(/\/+$/, ''))
-    .default(real)
+
+const envSchema = z.object({
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // Unset means the real one. An empty value, as in .env.example, counts as unset.
+  RECCOBEATS_URL: z.preprocess((value) => value || undefined, serviceUrl(RECCOBEATS_URL).optional()),
+})
 
 const authSchema = z.object({
   SPOTIFY_CLIENT_ID: z.string(),
   OWNER_SPOTIFY_ID: z.string(),
   APP_SECRET: z.string().min(32),
   PUBLIC_URL: publicUrl,
-  SPOTIFY_ACCOUNTS_URL: spotifyUrl(SPOTIFY_ACCOUNTS_URL),
-  SPOTIFY_API_URL: spotifyUrl(SPOTIFY_API_URL),
+  SPOTIFY_ACCOUNTS_URL: serviceUrl(SPOTIFY_ACCOUNTS_URL).default(SPOTIFY_ACCOUNTS_URL),
+  SPOTIFY_API_URL: serviceUrl(SPOTIFY_API_URL).default(SPOTIFY_API_URL),
 })
 
 /** The login stays off, without stopping the app, until its variables are all valid. */

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
-import { API_AHEAD, SPOTIFY, testDatabaseUrl, WEB, WEB_WITHOUT_SPOTIFY } from './e2e/env'
+import { API_AHEAD, RECCOBEATS, SPOTIFY, testDatabaseUrl, WEB, WEB_WITHOUT_SPOTIFY } from './e2e/env'
 
 // Runs against the production build: the bundled API function and the built web.
 // Own ports and database, so a running `pnpm dev` does not get in the way.
@@ -14,7 +14,8 @@ const spotify = {
 }
 const unset = Object.fromEntries(Object.keys(spotify).map((name) => [name, '']))
 const api = (port: string, settings: Record<string, string>) => ({
-  env: { PORT: port, DATABASE_URL, ...settings },
+  // Always the fake catalog: the build under test never calls the real one.
+  env: { PORT: port, DATABASE_URL, RECCOBEATS_URL: `${RECCOBEATS}/v1`, ...settings },
   url: `http://127.0.0.1:${port}/api/health`,
 })
 const apiSpecs = /.*\.api\.spec\.ts/
@@ -33,6 +34,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'node e2e/fake-spotify.mjs', url: `${SPOTIFY}/_mode` },
+    { command: 'node e2e/fake-reccobeats.mjs', url: `${RECCOBEATS}/_mode` },
     // The first API prepares the database before it listens.
     { command: 'node e2e/prepare-db.mjs && node scripts/serve-function.mjs', ...api('3100', spotify) },
     { command: 'node scripts/serve-function.mjs', ...api('3101', unset) },

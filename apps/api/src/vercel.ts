@@ -12,4 +12,8 @@ const clientIp = process.env.VERCEL
   ? (request: Request) => request.get('x-real-ip') ?? request.socket.remoteAddress
   : undefined
 
-export default createApp(createPool(config.DATABASE_URL), { auth: config.auth, clientIp })
+export default createApp(createPool(config.DATABASE_URL), {
+  auth: config.auth,
+  clientIp,
+  reccoBeatsUrl: config.RECCOBEATS_URL,
+})
