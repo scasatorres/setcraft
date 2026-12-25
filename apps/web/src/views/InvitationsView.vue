@@ -18,8 +18,6 @@ const busy = ref(false)
 const copied = ref<'yes' | 'no' | null>(null)
 /** Whose invitation the dialog is about. */
 const asking = ref<Invitation | null>(null)
-/** Label of who has just lost their access. */
-const withdrawn = ref<string | null>(null)
 const dialog = useTemplateRef('dialog')
 const labelField = useTemplateRef<HTMLInputElement>('labelField')
 const linkField = useTemplateRef<HTMLInputElement>('linkField')
@@ -67,7 +65,7 @@ async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
   busy.value = true
   failed.value = false
-  withdrawn.value = null
+  store.dismissWithdrawn()
   const result = await action()
   busy.value = false
   if (result === 'expired') await router.push('/entrar')
@@ -127,15 +125,19 @@ function ask(invitation: Invitation) {
 async function confirm() {
   const { id, label } = asking.value!
   const how = ending.value
-  const result = await run(() => store[how](id))
+  const result = await run(() => (how === 'withdraw' ? store.withdraw(id, label) : store.revoke(id)))
   // Closing gives the focus back to the opener, so it is moved afterwards.
   dialog.value?.close()
-  if (how === 'withdraw' && result === 'done') {
-    withdrawn.value = label
-    await nextTick()
-    return withdrawnNotice.value?.focus()
-  }
+  if (await focusWithdrawn()) return
   await follow(result)
+}
+
+/** Says whether there is a withdrawal to remind of, and takes the user to it. */
+async function focusWithdrawn() {
+  if (!store.withdrawn.length) return false
+  await nextTick()
+  withdrawnNotice.value?.focus()
+  return true
 }
 
 async function remove(id: string) {
@@ -144,10 +146,14 @@ async function remove(id: string) {
 
 async function load() {
   if ((await store.load()) === 'expired') await router.push('/entrar')
+  else await focusWithdrawn()
 }
 
 onMounted(load)
-onUnmounted(store.forgetLink)
+onUnmounted(() => {
+  store.forgetLink()
+  store.dismissWithdrawn()
+})
 </script>
 
 <template>
@@ -172,10 +178,12 @@ onUnmounted(store.forgetLink)
       <AppNotice kind="error" :title="t('invitations.failed.title')" :text="t('invitations.failed.text')" />
     </div>
 
-    <div v-if="withdrawn !== null" ref="withdrawnNotice" tabindex="-1">
+    <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2">
       <AppNotice
+        v-for="person in store.withdrawn"
+        :key="person.id"
         kind="success"
-        :title="t('invitations.withdrawn.title', { label: withdrawn })"
+        :title="t('invitations.withdrawn.title', { label: person.label })"
         :text="t('invitations.withdrawn.text')"
       >
         <a

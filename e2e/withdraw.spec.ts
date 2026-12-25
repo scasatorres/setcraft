@@ -191,7 +191,7 @@ for (const [name, failure] of [
     await expect(entry(page, 'Otra')).toBeVisible()
     await expect(dialog(page)).toBeHidden()
     await expect(page.getByText('1 de 5 plazas ocupadas')).toBeVisible()
-    if (failure !== 'lost') await expect(notice(page, 'Lucía')).toBeVisible()
+    await expect(notice(page, 'Lucía')).toBeVisible()
     expect(await count('users')).toBe(2)
   })
 }
