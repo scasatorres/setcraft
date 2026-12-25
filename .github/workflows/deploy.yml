@@ -31,6 +31,8 @@ jobs:
   apply:
     needs: checks
     runs-on: ubuntu-latest
+    # Over the usual 10: a Terraform apply cut half way can leave the state locked or the
+    # infrastructure half changed.
     timeout-minutes: 30
     environment: production
     env:
@@ -64,6 +66,8 @@ jobs:
   release:
     needs: apply
     runs-on: ubuntu-latest
+    # Over the usual 10: migrating and publishing cut half way can leave production
+    # half updated.
     timeout-minutes: 30
     environment: production
     steps:
