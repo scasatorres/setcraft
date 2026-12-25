@@ -4,7 +4,11 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// Every test runs the script, which starts dozens of processes: on a busy machine
+// that takes longer than the default 5 s. Same ceiling as the run of the script.
+vi.setConfig({ testTimeout: 30_000 })
 
 const dbUrl = 'postgres://app:fake-db-password@db.example.com/setcraft'
 const stateConn = 'postgresql://state:fake-state-password@ep-state.example.com/neondb'

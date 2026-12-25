@@ -4,7 +4,10 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+// These tests start many processes: on a busy machine they take longer than 5 s.
+vi.setConfig({ testTimeout: 30_000 })
 
 const script = resolve(import.meta.dirname, 'setup-wizard.sh')
 const databaseUrl = 'postgres://app@db.example.com/setcraft?sslmode=require'
