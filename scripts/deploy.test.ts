@@ -11,6 +11,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.setConfig({ testTimeout: 30_000 })
 
 const dbUrl = 'postgres://app:fake-db-password@db.example.com/setcraft'
+const poolerUrl = 'postgres://app:fake-db-password@db-pooler.example.com/setcraft'
+// printf 'setcraft_app:fake-db-password' | openssl dgst -sha256
+const appPassword = '74d03a0c3a757f12d8ccf1b8224fe2ce4b44143785bd3da3fab139081756d56e'
 const stateConn = 'postgresql://state:fake-state-password@ep-state.example.com/neondb'
 const secrets = {
   NEON_API_KEY: 'fake-neon-key',
@@ -66,12 +69,18 @@ if [[ "$1 $2" == "exec vercel" ]]; then env >> "$FX/vercel.env"; step deploy; ex
 env >> "$FX/pnpm.env"
 case "$*" in
   *db:migrate) step migrate; printf %s "$DATABASE_URL" > "$FX/migrated" ;;
+  *db:app-role) step role
+    printf '%s\\n' "$DATABASE_URL" "$DATABASE_POOLER_URL" "$APP_DATABASE_PASSWORD" > "$FX/role" ;;
   build) step build ;;
 esac`,
   curl: `echo "curl $*" >> "$FX/argv"; env >> "$FX/curl.env"
 [[ "$1" == -K ]] && cat > /dev/null
 case "$*" in
-  *connection_uri*) step neon; printf '{"uri":"${dbUrl}"}' ;;
+  *connection_uri*pooled=true*) step neon-pooler
+    if [[ -n "\${POOLER_ANSWER:-}" ]]; then printf %s "$POOLER_ANSWER"; else printf '{"uri":"${poolerUrl}"}'; fi ;;
+  *connection_uri*)
+    if [[ -f "$FX/migrated" ]]; then step neon-owner; else step neon; fi
+    printf '{"uri":"%s"}' "\${DIRECT_URL:-${dbUrl}}" ;;
   */domains*) step domains; printf '{"domains":[{"name":"%s","verified":true,"redirect":null}]}' "\${REAL_DOMAIN:-setcraft.vercel.app}" ;;
   */api/health*) step health; if [[ -n "\${HEALTH:-}" ]]; then echo "$HEALTH"; else echo '{"api":"up","database":"up"}'; fi ;;
   */api/auth/login*) step login; printf '%s' "$LOGIN_ANSWER" ;;
@@ -278,7 +287,7 @@ describe('the check of the plan does not fail open', () => {
 })
 
 describe('release', () => {
-  const order = ['init', 'neon', 'migrate', 'build', 'deploy', 'domains', 'site', 'health', 'login']
+  const order = ['init', 'neon', 'migrate', 'neon-owner', 'neon-pooler', 'role', 'build', 'deploy', 'domains', 'site', 'health', 'login']
 
   it('migrates, builds, publishes and checks, in that order', () => {
     const run = deploy('release')
@@ -290,6 +299,32 @@ describe('release', () => {
     expect(run.log('argv')).toContain('-X POST -H Origin: https://setcraft.vercel.app')
     expect(run.log('vercel.env')).toContain('VERCEL_ORG_ID=team_1\n')
     expect(run.log('vercel.env')).toContain('VERCEL_PROJECT_ID=prj_1\n')
+  })
+
+  it('sets up the role with the direct and pooled URLs and the derived password', () => {
+    const run = deploy('release')
+
+    expect(run.log('role')).toBe(`${dbUrl}\n${poolerUrl}\n${appPassword}\n`)
+    expect(run.log('argv')).toContain('pnpm --filter @setcraft/api db:app-role\n')
+    expect(run.log('argv')).not.toContain(appPassword)
+    expect(run.output).not.toContain(appPassword)
+    // Only the step that needs it receives it.
+    expect(run.log('pnpm.env').split(`APP_DATABASE_PASSWORD=${appPassword}`)).toHaveLength(2)
+    expect(run.log('vercel.env')).not.toContain(appPassword)
+    expect(run.log('curl.env')).not.toContain(appPassword)
+  })
+
+  it.each([
+    ['Neon gives no pooled URL', { POOLER_ANSWER: '{}' }],
+    ['the URL of the owner has no password', { DIRECT_URL: 'postgres://app@db.example.com/setcraft' }],
+  ])('publishes nothing when %s', (_, env: Record<string, string>) => {
+    const run = deploy('release', env)
+
+    expect(run.status).not.toBe(0)
+    expect(run.output).toContain('rol de la aplicación')
+    expect(run.steps).not.toContain('role')
+    expect(run.steps).not.toContain('build')
+    expect(run.steps).not.toContain('deploy')
   })
 
   it.each(order)('stops at a failure of %s', (step) => {
@@ -310,7 +345,7 @@ describe('release', () => {
     expect(run.log('vercel.env')).toContain('VERCEL_TOKEN=fake-vercel-token\n')
     for (const secret of ['fake-neon-key', stateConn, 'fake-owner-id'])
       expect(run.log('vercel.env')).not.toContain(secret)
-    for (const secret of [...Object.values(secrets), dbUrl]) {
+    for (const secret of [...Object.values(secrets), dbUrl, poolerUrl]) {
       expect(run.log('argv')).not.toContain(secret)
       expect(run.output).not.toContain(secret)
     }
@@ -320,7 +355,7 @@ describe('release', () => {
     const run = deploy('release', { GITHUB_ACTIONS: 'true' })
     const rest = run.output.replace(/^::add-mask::.*$/gm, '')
 
-    for (const value of [dbUrl, 'fake-db-password', stateConn, 'fake-state-password'])
+    for (const value of [dbUrl, poolerUrl, 'fake-db-password', appPassword, stateConn, 'fake-state-password'])
       expect(run.output).toContain(`::add-mask::${value}\n`)
     expect(rest).not.toMatch(/fake-(db|state)-password/)
   })

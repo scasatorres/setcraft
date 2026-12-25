@@ -52,9 +52,13 @@ ephemeral "neon_connection_uri" "this" {
   role        = neon_project.this.database_user
 }
 
+locals {
+  owner_url = ephemeral.neon_connection_uri.this.uri_pooler
+}
+
 output "database_url" {
-  description = "Pooled connection, as serverless functions need."
-  value       = ephemeral.neon_connection_uri.this.uri_pooler
+  description = "Pooled connection, as serverless functions need, with the role of the app."
+  value       = local.app_url
   sensitive   = true
   ephemeral   = true
 }

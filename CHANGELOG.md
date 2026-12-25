@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- La API publicada entra en la base de datos con un rol propio, `setcraft_app`, que lee y escribe pero no puede crear, cambiar ni borrar tablas. Antes usaba el dueño. Si no se puede crear o no entra por el pooler, no se publica.
 - La API admite 100 peticiones por minuto desde cada IP: lo aplica el firewall de Vercel, definido en Terraform, que lleva la cuenta por región. Si salta al crear una sesión, la pantalla muestra un fallo y deja reintentar, en vez de avisar del límite diario.
 - Crear sesión: eliges perfil (house y tech house, o techno), duración (20 a 240 minutos) y BPM, y recibes una propuesta repartida en fases, con BPM, tonalidad Camelot, avisos en las transiciones de más del 3 % o con choque de tonalidad, huecos que dicen por qué y un enlace «Abrir en Spotify» por canción. Se guarda y sale en «Mis sesiones»; las canciones de tus otras sesiones no se repiten. Hasta 20 sesiones en 24 horas. Las canciones, los títulos y el BPM vienen de ReccoBeats.
 - Invitaciones: si Spotify no admite la cuenta de quien abre un enlace, el propietario lo ve en la invitación, con la fecha, y un número junto a «Invitaciones» en la navegación. Se quita con «Ya la he añadido», o al entrar la persona, caducar o anularse la invitación. No se guarda ningún dato de la cuenta rechazada.

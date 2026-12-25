@@ -11,3 +11,12 @@ export function testDatabaseUrl() {
   if (url.pathname !== '/setcraft_e2e') url.pathname = '/setcraft_e2e'
   return url.href
 }
+
+// The API connects like in production, as a role without permission to change the tables.
+export const APP_DATABASE_PASSWORD = 'fictitious-password-only-for-browser-tests'
+export function appDatabaseUrl() {
+  const url = new URL(testDatabaseUrl())
+  url.username = 'setcraft_app'
+  url.password = APP_DATABASE_PASSWORD
+  return url.href
+}

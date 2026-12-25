@@ -39,7 +39,7 @@ variable "vercel_team" {
 variable "database_url_version" {
   description = "Raise it to send the database URL to Vercel again, such as after changing its password."
   type        = number
-  default     = 1
+  default     = 2
 }
 
 variable "spotify_client_id" {
