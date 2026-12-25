@@ -43,27 +43,35 @@ export function createCatalog(
 ) {
   async function store(artist: SourceArtist, found: SourceTrack[], until: Deadline) {
     const list = sorted(byId(found, (track) => track.spotifyId).slice(0, MAX_TRACKS), (t) => t.spotifyId)
+    // Not loaded without tracks or their data: that would keep them that way for 30 days.
+    if (!list.length) throw new Error('No readable tracks for an artist')
     const features = await source.features(list.map((track) => track.spotifyId), until)
+    if (!features.size) throw new Error('No readable audio features for an artist')
     const credited = list.map((track) => ({
       ...track,
       artists: byId(track.artists, (a) => a.spotifyId),
     }))
-    const others = sorted(
-      byId(
-        credited.flatMap((track) => track.artists),
-        (a) => a.spotifyId,
-      ).filter((a) => a.spotifyId !== artist.spotifyId),
+    const rows = byId(
+      [
+        { spotifyId: artist.spotifyId, name: artist.name, loadedAt: new Date() },
+        ...credited.flatMap((track) => track.artists.map((other) => ({ ...other, loadedAt: null }))),
+      ].reverse(),
       (a) => a.spotifyId,
     )
 
     await db.transaction(async (tx) => {
-      if (others.length) await tx.insert(artists).values(others).onConflictDoNothing()
-      const loaded = { name: artist.name, loadedAt: new Date() }
+      // Every artist in one statement and in order: two loads that credit each other cannot deadlock.
       await tx
         .insert(artists)
-        .values({ spotifyId: artist.spotifyId, ...loaded })
-        .onConflictDoUpdate({ target: artists.spotifyId, set: loaded })
-      if (!credited.length) return
+        .values(sorted(rows, (a) => a.spotifyId))
+        .onConflictDoUpdate({
+          target: artists.spotifyId,
+          // A credit neither loads an artist nor renames one.
+          set: {
+            name: sql`case when excluded.loaded_at is null then ${artists.name} else excluded.name end`,
+            loadedAt: sql`coalesce(excluded.loaded_at, ${artists.loadedAt})`,
+          },
+        })
       const excluded = (column: string) => sql.raw(`excluded.${column}`)
       await tx
         .insert(tracks)
@@ -87,10 +95,11 @@ export function createCatalog(
             titleKey: excluded('title_key'),
             durationMs: excluded('duration_ms'),
             popularity: excluded('popularity'),
-            bpm: excluded('bpm'),
-            key: excluded('key'),
-            mode: excluded('mode'),
-            energy: excluded('energy'),
+            // A reload that omits them keeps what was known.
+            bpm: sql`coalesce(excluded.bpm, ${tracks.bpm})`,
+            key: sql`coalesce(excluded.key, ${tracks.key})`,
+            mode: sql`coalesce(excluded.mode, ${tracks.mode})`,
+            energy: sql`coalesce(excluded.energy, ${tracks.energy})`,
           },
         })
       const credits = credited.flatMap((track) => {

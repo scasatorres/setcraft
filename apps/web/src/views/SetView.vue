@@ -142,7 +142,13 @@ onMounted(async () => {
               <div v-else class="my-1 flex flex-col gap-2 rounded-lg border-2 border-dashed border-line p-3.5">
                 <strong>{{ t('set.gap.title') }}</strong>
                 <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
-                <div><RouterLink to="/crear" class="btn">{{ t('set.gap.change') }}</RouterLink></div>
+                <div>
+                  <RouterLink
+                    :to="{ path: '/crear', query: { profile: set.profile, duration: set.duration, bpm: set.bpm } }"
+                    class="btn"
+                  >{{ t('set.gap.change') }}
+                  </RouterLink>
+                </div>
               </div>
             </li>
           </ol>

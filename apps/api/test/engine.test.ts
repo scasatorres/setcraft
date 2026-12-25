@@ -115,6 +115,26 @@ describe('repetition', () => {
     expect(most(120)).toBeLessThanOrEqual(4)
   })
 
+  it.each([90, 120])('takes at most two of an artist in any hour of %i minutes', (duration) => {
+    // The star fits the familiar phase far better than anyone else.
+    const star = Array.from({ length: 20 }, (_, i) =>
+      song(`star${i}`, { artistIds: ['star'], bpm: 126, popularity: 100, energy: 0.65 }),
+    )
+    const rest = Array.from({ length: 200 }, (_, i) =>
+      song(`t${i}`, { artistIds: [`artist-${i % 40}`], bpm: [121, 123.5, 129.5][i % 3], popularity: 1, energy: 0 }),
+    )
+
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const positions = entries(make({ duration, seed, candidates: [...star, ...rest] })).map(
+        (entry) => 'trackId' in entry && entry.trackId.startsWith('star'),
+      )
+      for (let from = 0; from < positions.length; from++) {
+        // 15 tracks of 4 minutes are an hour.
+        expect(positions.slice(from, from + 15).filter(Boolean).length, `seed ${seed}`).toBeLessThanOrEqual(2)
+      }
+    }
+  })
+
   it('raises the cap only as much as needed to fill', () => {
     // Three artists for 15 positions: five each.
     const candidates = Array.from({ length: 120 }, (_, i) =>
@@ -167,6 +187,27 @@ describe('transitions', () => {
           if (previous) expect(Math.abs(entry.bpm! - previous) / previous).toBeLessThanOrEqual(0.06)
           previous = entry.bpm!
         }
+      }
+    }
+  })
+
+  it('keeps the 6 % limit across a track without BPM', () => {
+    const candidates = [
+      song('first', { bpm: 118 }),
+      // 6.9 % above the first one.
+      ...Array.from({ length: 10 }, (_, i) => song(`k${i}`, { bpm: 126.2 })),
+      ...Array.from({ length: 3 }, (_, i) => song(`u${i}`, { bpm: null, key: null })),
+    ]
+
+    const phases = make({ candidates })
+
+    expect(trackIds(phases).some((id) => id.startsWith('u'))).toBe(true)
+    let last: number | undefined
+    for (const entry of entries(phases)) {
+      if ('gap' in entry) last = undefined
+      else if (entry.bpm !== null) {
+        if (last) expect(Math.abs(entry.bpm - last) / last).toBeLessThanOrEqual(0.06)
+        last = entry.bpm
       }
     }
   })

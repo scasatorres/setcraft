@@ -55,6 +55,7 @@ const above = (percent: number, limit: number) => Math.abs(percent) > limit + 1e
 const WINDOW = 3
 const UNKNOWN_SHARE = 0.2
 const ARTIST_PER_HOUR = 2
+const POSITIONS_PER_HOUR = 60 / SET_LIMITS.trackMinutes
 
 export function camelot(key: number | null, mode: number | null) {
   if (key === null || mode === null) return null
@@ -179,7 +180,6 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
     energy: energy(c.energy),
   }))
   type Pooled = (typeof candidates)[number]
-  const cap = Math.max(ARTIST_PER_HOUR, Math.ceil((duration / 60) * ARTIST_PER_HOUR))
 
   /** One pass, allowing up to `unknownLimit` tracks without BPM where there would be a gap. */
   function attempt(unknownLimit: number) {
@@ -187,14 +187,23 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
     const taken = songs(input.used)
     const perArtist = new Map<string, number>()
     let previous: Pooled | undefined
+    /** Last BPM since the last gap, also across tracks without one. */
+    let lastBpm: number | undefined
+    /** Artists of each position so far; none for a gap. */
+    const played: string[][] = []
     /** The track just before, unless a gap is in between. */
     let adjacent: Pooled | undefined
     let unknown = 0
     let total = 0
 
-    /** How far above the cap one of its artists would end up. */
-    const excess = (c: Pooled) =>
-      Math.max(0, ...c.artistIds.map((id) => (perArtist.get(id) ?? 0) + 1 - cap))
+    /** How far above the cap one of its artists would end up, in the hour that ends here. */
+    const excess = (c: Pooled) => {
+      const hour = played.slice(1 - POSITIONS_PER_HOUR)
+      return Math.max(
+        0,
+        ...c.artistIds.map((id) => hour.filter((ids) => ids.includes(id)).length + 1 - ARTIST_PER_HOUR),
+      )
+    }
 
     function choose(list: Pooled[], score: (c: Pooled) => number) {
       let best: Pooled | undefined
@@ -224,7 +233,9 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         const inWindow = candidates.filter((c) => c.bpm !== null && Math.abs(c.bpm - target) <= slack)
         const free = inWindow.filter((c) => !taken.has(c))
         const apart = free.filter(follows)
-        const reachable = apart.filter((c) => !above(transition(adjacent ?? c, c).percent ?? 0, MAX_JUMP))
+        const reachable = apart.filter(
+          (c) => lastBpm === undefined || !above(((c.bpm! - lastBpm) / lastBpm) * 100, MAX_JUMP),
+        )
         let chosen = choose(
           reachable,
           (c) =>
@@ -241,7 +252,8 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         }
 
         if (!chosen) {
-          adjacent = undefined
+          adjacent = lastBpm = undefined
+          played.push([])
           const gap: GapReason = !inWindow.length ? 'bpm' : !free.length ? 'used' : !apart.length ? 'artist' : 'transition'
           return { gap, bpmFrom: Math.round(target - slack), bpmTo: Math.round(target + slack) }
         }
@@ -249,6 +261,8 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         taken.add(chosen)
         for (const id of chosen.artistIds) perArtist.set(id, (perArtist.get(id) ?? 0) + 1)
         previous = adjacent = chosen
+        lastBpm = chosen.bpm ?? lastBpm
+        played.push(chosen.artistIds)
         return { trackId: chosen.id, bpm: chosen.bpm, camelot: chosen.camelot }
       })
       return {

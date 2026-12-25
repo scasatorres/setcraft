@@ -2,7 +2,7 @@
 import { PROFILES, profileIdSchema, SET_LIMITS, type ProfileId } from '@setcraft/shared'
 import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppNotice from '../components/AppNotice.vue'
 import PhaseLegend from '../components/PhaseLegend.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
@@ -10,25 +10,30 @@ import { phaseMinutes } from '../phases'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
 
 const { t, locale } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
 
-const profile = ref<ProfileId>('house')
-const duration = ref('60')
+/** A whole number within limits, also pasted with its unit. Otherwise null. */
+function read(text: unknown, unit: string, { min, max }: { min: number; max: number }) {
+  const match = typeof text === 'string' ? new RegExp(`^\\s*(\\d+)\\s*(${unit})?\\s*$`, 'i').exec(text) : null
+  const value = match ? Number(match[1]) : NaN
+  return value >= min && value <= max ? value : null
+}
+
+// A set may hand over its settings in the address: only the valid ones are taken.
+const asked = profileIdSchema.safeParse(route.query.profile)
+const profile = ref<ProfileId>(asked.success ? asked.data : 'house')
+const duration = ref(String(read(route.query.duration, 'min', SET_LIMITS.duration) ?? 60))
 /** Each profile keeps its own. */
 const bpms = reactive({ house: String(PROFILES.house.bpm), techno: String(PROFILES.techno.bpm) })
+const askedBpm = read(route.query.bpm, 'bpm', SET_LIMITS.bpm)
+if (askedBpm) bpms[profile.value] = String(askedBpm)
 const busy = ref(false)
 const failure = ref<Exclude<CreateFailure, 'expired'> | null>(null)
 const durationField = useTemplateRef<HTMLInputElement>('durationField')
 const bpmField = useTemplateRef<HTMLInputElement>('bpmField')
 const notice = useTemplateRef<HTMLDivElement>('notice')
-
-/** A whole number within limits, also pasted with its unit. Otherwise null. */
-function read(text: string, unit: string, { min, max }: { min: number; max: number }) {
-  const match = new RegExp(`^\\s*(\\d+)\\s*(${unit})?\\s*$`, 'i').exec(text)
-  const value = match ? Number(match[1]) : NaN
-  return value >= min && value <= max ? value : null
-}
 
 const minutes = computed(() => read(duration.value, 'min', SET_LIMITS.duration))
 const bpm = computed(() => read(bpms[profile.value], 'bpm', SET_LIMITS.bpm))

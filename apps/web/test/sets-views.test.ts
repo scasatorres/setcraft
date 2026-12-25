@@ -100,6 +100,14 @@ describe('creating a set', () => {
     expect(document.activeElement?.textContent).toBe('House, 25 dic')
   })
 
+  it('ignores settings of the address that are not valid', async () => {
+    const { view } = await open('/crear?profile=pop&duration=9000&bpm=abc&bpm=1', vi.fn())
+
+    expect((view.find('input[value="house"]').element as HTMLInputElement).checked).toBe(true)
+    expect((view.find('#duration').element as HTMLInputElement).value).toBe('60')
+    expect((view.find('#bpm').element as HTMLInputElement).value).toBe('126')
+  })
+
   it.each(['5', '241', '60,5', 'una hora', ''])('does not send a length of "%s"', async (text) => {
     const answer = vi.fn()
     const { view } = await open('/crear', answer)
@@ -163,6 +171,20 @@ describe('a set', () => {
 
     expect(text()).toContain('3 tracks and 1 gap.')
     expect(text()).toContain('+4.0% BPM (ideal up to 3%), from 8A to 10A')
+  })
+
+  it('takes the settings of the set to change them from a gap', async () => {
+    const { view, router } = await open(`/sesiones/${id}`, () =>
+      Response.json({ ...detail, profile: 'techno', duration: 90, bpm: 138 }),
+    )
+
+    await view.findAll('a').find((a) => a.text() === 'Cambiar ajustes')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/crear')
+    expect((view.find('input[value="techno"]').element as HTMLInputElement).checked).toBe(true)
+    expect((view.find('#duration').element as HTMLInputElement).value).toBe('90')
+    expect((view.find('#bpm').element as HTMLInputElement).value).toBe('138')
   })
 
   it('says when it is not there', async () => {
