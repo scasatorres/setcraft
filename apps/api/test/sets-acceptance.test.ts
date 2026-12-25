@@ -232,14 +232,17 @@ describe('2: repetitions', () => {
     expect(titles.filter((t, i) => titles.indexOf(t) !== i)).toEqual([])
   })
 
-  it('keeps at most 2 tracks of an artist when there are enough candidates', async () => {
+  it('keeps at most 2 tracks of an artist per hour when there are enough candidates', async () => {
     const cookie = await signIn()
-    for (const duration of [60, 90]) {
+    for (const duration of [60, 90, 120]) {
       await pool.query('delete from sets')
-      const each = new Map<string, number>()
-      for (const t of tracksOf(await made(cookie, { duration }))) each.set(t.artists[0]!, (each.get(t.artists[0]!) ?? 0) + 1)
-      // 12 artists with plenty of tracks: 2 each are 24 positions.
-      expect(Math.max(...each.values()), `${duration} min`).toBeLessThanOrEqual(2)
+      const artists = tracksOf(await made(cookie, { duration })).map((t) => t.artists[0]!)
+      // 12 artists with plenty of tracks, so no gaps: 15 positions of 4 minutes are one hour.
+      for (let start = 0; start === 0 || start + 15 <= artists.length; start++) {
+        const hour = artists.slice(start, start + 15)
+        const most = Math.max(...hour.map((artist) => hour.filter((a) => a === artist).length))
+        expect(most, `${duration} min, hour from position ${start + 1}`).toBeLessThanOrEqual(2)
+      }
     }
   })
 })
