@@ -1,3 +1,5 @@
+// First: the schemas of the contract are built as they are imported.
+import '@setcraft/shared/jitless'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'

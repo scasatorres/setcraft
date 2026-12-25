@@ -2,7 +2,10 @@
   "name": "@setcraft/shared",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jitless": "./src/jitless.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
