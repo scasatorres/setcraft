@@ -106,13 +106,27 @@ describe('ReccoBeats adapter', () => {
     expect(features.has('c')).toBe(false)
   })
 
-  it('fails when a whole batch of audio features comes back empty', async () => {
+  it.each([
+    ['a full batch comes back empty', 41, 'id40'],
+    ['every batch comes back empty', 2, undefined],
+  ])('fails when %s', async (_, count, onlyWith) => {
+    reply = (path) => ({
+      body: { content: onlyWith && path.includes(onlyWith) ? [{ href: link('id40'), tempo: 120 }] : [] },
+    })
+    const ids = Array.from({ length: count }, (_, i) => `id${i}`)
+
+    await expect(reccoBeats(base).features(ids, signal())).rejects.toThrow('came back empty')
+  })
+
+  it('keeps the rest when only the last, shorter batch has no data', async () => {
     reply = (path) => ({
       body: { content: path.includes('id40') ? [] : [{ href: link('id0'), tempo: 120 }] },
     })
     const ids = Array.from({ length: 41 }, (_, i) => `id${i}`)
 
-    await expect(reccoBeats(base).features(ids, signal())).rejects.toThrow('came back empty')
+    const features = await reccoBeats(base).features(ids, signal())
+
+    expect([...features.keys()]).toEqual(['id0'])
   })
 
   it('waits what a 429 asks for and tries again', async () => {

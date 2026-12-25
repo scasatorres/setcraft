@@ -143,12 +143,14 @@ export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures {
       for (const ids of chunks(trackIds, BATCH)) {
         const { content } = await get(`/audio-features?ids=${ids.map(encodeURIComponent).join(',')}`, deadline)
         const entries = readable(featuresSchema, content)
-        // A whole batch without data is a failed answer, not tracks without data.
-        if (!entries.length) throw new Error('A batch of audio features came back empty')
+        // A full batch without data is a failed answer, not tracks without data.
+        if (!entries.length && ids.length === BATCH) throw new Error('A batch of audio features came back empty')
         for (const { href, tempo, key, mode, energy } of entries) {
           found.set(href, { bpm: tempo ?? null, key: key ?? null, mode: mode ?? null, energy: energy ?? null })
         }
       }
+      // A last, shorter batch may well be of tracks without data, but not all of them.
+      if (trackIds.length && !found.size) throw new Error('The audio features came back empty')
       return found
     },
   }

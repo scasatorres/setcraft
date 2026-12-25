@@ -92,7 +92,10 @@ function change(to: (list: Artist[]) => Artist[]) {
 const minutes = computed(() => read(duration.value, 'min', SET_LIMITS.duration))
 const bpm = computed(() => read(bpms[profile.value], 'bpm', SET_LIMITS.bpm))
 const phases = computed(() => phaseMinutes(PROFILES[profile.value].phases, minutes.value ?? 60))
-const blocked = computed(() => busy.value || failure.value === 'limit' || !minutes.value || !bpm.value || badArtists.value)
+/** An artist still being checked would be left out of the set. */
+const blocked = computed(
+  () => busy.value || failure.value === 'limit' || !minutes.value || !bpm.value || badArtists.value || !!additions[profile.value].adding,
+)
 
 function step(by: number) {
   const { min, max } = SET_LIMITS.bpm

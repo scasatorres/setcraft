@@ -178,6 +178,27 @@ describe('the artists of a new set', () => {
     expect(page.text()).toContain(expected)
   })
 
+  it('does not create while an artist is still being checked', async () => {
+    let release!: () => void
+    const held = new Promise<void>((done) => (release = done))
+    const page = await open(async (path, method) => {
+      if (method !== 'POST' || path !== '/api/artists') return
+      await held
+      return Response.json({ id: id('n'), name: 'Nuevo' })
+    })
+    await page.search('nue')
+    await page.press('Añadir a Nuevo')
+
+    await page.create()
+
+    expect(page.sent.map((request) => request.path)).not.toContain('/api/sets')
+    expect(page.button('Crear sesión').attributes('aria-disabled')).toBe('true')
+    release()
+    await flushPromises()
+    await page.create()
+    expect(page.createdWith()).toContain(id('n'))
+  })
+
   it('says when there is nobody by that name', async () => {
     const page = await open((path) => (path.startsWith('/api/artists?') ? Response.json({ artists: [] }) : undefined))
 
