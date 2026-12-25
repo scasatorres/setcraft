@@ -3,11 +3,13 @@ import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { locales } from './locale'
+import { useSessionStore } from './stores/session'
 import { useLanguage } from './useLanguage'
 
 const { t } = useI18n()
 const { locale, choose } = useLanguage()
 const route = useRoute()
+const session = useSessionStore()
 
 // The sets list uses the whole width; the rest are narrow forms.
 const width = computed(() => (route.path === '/' ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
@@ -16,10 +18,11 @@ watchEffect(() => {
   const key = route.meta.title
   document.title = typeof key === 'string' ? `${t(key)} | setcraft` : 'setcraft'
 })
-const links = [
+const links = computed(() => [
   { to: '/', name: 'sessions' },
+  ...(session.role === 'owner' ? [{ to: '/invitaciones', name: 'invitations' }] : []),
   { to: '/cuenta', name: 'account' },
-]
+])
 </script>
 
 <template>
@@ -29,7 +32,7 @@ const links = [
       <RouterLink to="/" class="inline-flex min-h-11 items-center text-xl font-bold tracking-tight text-neon">
         setcraft
       </RouterLink>
-      <nav v-if="route.meta.signedIn" :aria-label="t('nav.label')" class="flex gap-1">
+      <nav v-if="route.meta.signedIn" :aria-label="t('nav.label')" class="flex flex-wrap gap-1">
         <RouterLink
           v-for="link in links"
           :key="link.to"

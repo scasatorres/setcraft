@@ -15,6 +15,20 @@
       "when": 1798133579833,
       "tag": "0001_good_makkari",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798152250022,
+      "tag": "0002_tearful_pride",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798153828375,
+      "tag": "0003_flimsy_spitfire",
+      "breakpoints": true
     }
   ]
 }

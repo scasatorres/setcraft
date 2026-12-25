@@ -23,14 +23,19 @@ createServer((request, response) => {
       return response.writeHead(302, { location: back.href }).end()
     }
     if (url.pathname === '/api/token') {
+      // A code of the form `user:<id>` picks the account of that one login, for simultaneous ones.
+      const [kind, user] = (new URLSearchParams(body).get('code') ?? '').split(':')
       return json(200, {
-        access_token: 'fake-access-token',
+        access_token: kind === 'user' ? `fake-access-token:${user}` : 'fake-access-token',
         refresh_token: 'fake-refresh-token',
         token_type: 'Bearer',
         expires_in: 3600,
       })
     }
-    if (url.pathname === '/v1/me') return json(mode.profileStatus, { id: mode.user })
+    if (url.pathname === '/v1/me') {
+      const user = request.headers.authorization?.split(':')[1]
+      return json(mode.profileStatus, { id: user ?? mode.user })
+    }
     json(404, {})
   })
 }).listen(4180, '127.0.0.1')

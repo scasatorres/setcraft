@@ -22,6 +22,7 @@
   "nav": {
     "label": "Principal",
     "sessions": "Sesiones",
+    "invitations": "Invitaciones",
     "account": "Cuenta"
   },
   "access": {
@@ -39,7 +40,7 @@
       },
       "sin-alta": {
         "title": "Spotify todavía no admite tu cuenta",
-        "text": "Pide al propietario que añada tu cuenta en el panel de Spotify y vuelve a intentarlo."
+        "text": "Pide al propietario que añada tu cuenta en el panel de Spotify y vuelve a abrir tu enlace de invitación."
       },
       "denegado": {
         "title": "No diste permiso en Spotify",
@@ -60,8 +61,29 @@
       "borrado": {
         "title": "Datos borrados",
         "text": "Las listas que exportaste siguen en tu cuenta de Spotify. Puedes borrarlas desde allí y retirar el permiso de setcraft en los ajustes de Spotify."
+      },
+      "invitacion": {
+        "title": "Invitación válida",
+        "text": "Entra con Spotify para aceptarla. Sirve una sola vez y caduca el {date}."
+      },
+      "usada": {
+        "title": "Esta invitación ya se usó",
+        "text": "Si la usaste tú, entra con la misma cuenta de Spotify. Si no, pide otra."
+      },
+      "caducada": {
+        "title": "Esta invitación ha caducado",
+        "text": "Las invitaciones duran 7 días. Pide un enlace nuevo."
+      },
+      "anulada": {
+        "title": "Esta invitación se anuló",
+        "text": "Ya no sirve. Pide un enlace nuevo."
+      },
+      "invalido": {
+        "title": "Este enlace no es válido",
+        "text": "Comprueba que lo has abierto entero o pide un enlace nuevo."
       }
-    }
+    },
+    "invitedTitle": "Te han invitado a setcraft"
   },
   "sessions": {
     "title": "Mis sesiones",
@@ -96,7 +118,80 @@
       "understood": "Entiendo que no se puede deshacer",
       "confirm": "Borrar mis datos",
       "cancel": "Cancelar",
-      "close": "Cerrar"
+      "label": "El propietario conserva el apodo que te puso hasta que lo quite de su lista."
     }
+  },
+  "dialog": {
+    "close": "Cerrar"
+  },
+  "invitations": {
+    "title": "Invitaciones",
+    "seats": "{taken} de {max} plazas ocupadas",
+    "people": "{n} personas | {n} persona | {n} personas",
+    "pending": "{n} invitaciones pendientes | {n} invitación pendiente | {n} invitaciones pendientes",
+    "created": {
+      "title": "Enlace para «{label}»",
+      "text": "Cópialo ahora: no se volverá a mostrar. Sirve una vez y caduca el {date}.",
+      "field": "Enlace de invitación",
+      "copy": "Copiar enlace",
+      "copied": {
+        "yes": "Enlace copiado",
+        "no": "No se ha podido copiar: cópialo a mano."
+      },
+      "reminder": "Antes de que lo use, añade su cuenta en el panel de Spotify."
+    },
+    "form": {
+      "title": "Crear invitación",
+      "label": "Apodo",
+      "placeholder": "Por ejemplo, Lucía del barrio",
+      "hint": "Solo lo ves tú y te sirve para reconocer a cada persona.",
+      "missing": "Escribe un apodo.",
+      "create": "Crear enlace"
+    },
+    "full": {
+      "title": "No quedan plazas",
+      "text": "Spotify admite 5 personas además de ti. Para crear otra, anula una invitación pendiente.",
+      "textNoPending": "Spotify admite 5 personas además de ti y ya han entrado todas. Todavía no se puede retirar un acceso desde setcraft."
+    },
+    "empty": {
+      "title": "Aún no has invitado a nadie",
+      "text": "Crea un enlace y envíaselo a quien quieras. Caduca a los 7 días."
+    },
+    "loading": "Cargando invitaciones",
+    "error": {
+      "title": "No se han podido cargar las invitaciones",
+      "text": "Comprueba tu conexión y vuelve a intentarlo.",
+      "reload": "Volver a cargar"
+    },
+    "failed": {
+      "title": "No se ha podido completar",
+      "text": "Comprueba tu conexión y vuelve a intentarlo."
+    },
+    "list": "Personas e invitaciones",
+    "status": {
+      "pending": "Pendiente",
+      "used": "Usada",
+      "expired": "Caducada",
+      "revoked": "Anulada",
+      "left": "Se fue"
+    },
+    "when": {
+      "pending": "Caduca hoy | Caduca en {n} día | Caduca en {n} días",
+      "used": "Entró el {date}",
+      "expired": "Caducó el {date}",
+      "revoked": "Anulada el {date}",
+      "left": "Borró sus datos. Quita su cuenta en el panel de Spotify."
+    },
+    "revoke": {
+      "open": "Anular",
+      "of": "Anular la invitación de «{label}»",
+      "title": "¿Anular la invitación de «{label}»?",
+      "text": "El enlace dejará de funcionar y la plaza quedará libre.",
+      "confirm": "Anular invitación",
+      "cancel": "Cancelar"
+    },
+    "remove": "Quitar de la lista",
+    "removeOf": "Quitar de la lista a «{label}»",
+    "panel": "Abrir el panel de Spotify"
   }
 }

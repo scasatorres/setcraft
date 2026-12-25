@@ -2,6 +2,7 @@
 import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { locales, type Locale } from '../locale'
 import { useSessionStore } from '../stores/session'
@@ -17,7 +18,7 @@ const logoutFailed = ref(false)
 const deleteFailed = ref(false)
 const understood = ref(false)
 const deleting = ref(false)
-const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const dialog = useTemplateRef('dialog')
 
 function changeLanguage(next: Locale) {
   choose(next)
@@ -33,7 +34,7 @@ async function logout() {
 function openDialog() {
   understood.value = false
   deleteFailed.value = false
-  dialog.value?.showModal()
+  dialog.value?.open()
 }
 
 async function deleteData() {
@@ -44,11 +45,6 @@ async function deleteData() {
   dialog.value?.close()
   if (result === 'failed') deleteFailed.value = true
   else await router.push({ path: '/entrar', query: result === 'deleted' ? { estado: 'borrado' } : {} })
-}
-
-// The dialog cannot be dismissed while the data is being deleted.
-function cancel(event: Event) {
-  if (deleting.value) event.preventDefault()
 }
 </script>
 
@@ -113,48 +109,28 @@ function cancel(event: Event) {
       </div>
     </section>
 
-    <dialog
-      ref="dialog"
-      aria-labelledby="delete-title"
-      class="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-full overscroll-contain rounded-t-2xl border border-line bg-deck px-4 py-5 text-ink backdrop:bg-black/75 md:my-auto md:max-w-[30rem] md:rounded-xl motion-safe:open:animate-rise"
-      @cancel="cancel"
-    >
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="delete-title" class="text-xl font-semibold">{{ t('account.dialog.title') }}</h2>
+    <AppDialog ref="dialog" :title="t('account.dialog.title')" :busy="deleting">
+      <p>{{ t('account.dialog.text') }}</p>
+      <p class="text-sm text-muted">{{ t('account.dialog.kept') }}</p>
+      <p v-if="session.role === 'member'" class="text-sm text-muted">{{ t('account.dialog.label') }}</p>
+      <p v-if="deleting" role="status">{{ t('account.dialog.deleting') }}</p>
+      <template v-else>
+        <label class="flex min-h-11 cursor-pointer items-center gap-3">
+          <input v-model="understood" type="checkbox" class="size-5 shrink-0 accent-neon" />
+          {{ t('account.dialog.understood') }}
+        </label>
+        <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="btn border-transparent px-0 text-muted"
-            :aria-label="t('account.dialog.close')"
-            :aria-disabled="deleting"
-            @click="deleting || dialog?.close()"
+            class="btn border-down bg-down text-booth hover:bg-down/80"
+            :aria-disabled="!understood"
+            @click="deleteData"
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
+            {{ t('account.dialog.confirm') }}
           </button>
+          <button type="button" class="btn" @click="dialog?.close()">{{ t('account.dialog.cancel') }}</button>
         </div>
-        <p>{{ t('account.dialog.text') }}</p>
-        <p class="text-sm text-muted">{{ t('account.dialog.kept') }}</p>
-        <p v-if="deleting" role="status">{{ t('account.dialog.deleting') }}</p>
-        <template v-else>
-          <label class="flex min-h-11 cursor-pointer items-center gap-3">
-            <input v-model="understood" type="checkbox" class="size-5 shrink-0 accent-neon" />
-            {{ t('account.dialog.understood') }}
-          </label>
-          <div class="flex flex-wrap gap-2">
-            <button
-              type="button"
-              class="btn border-down bg-down text-booth hover:bg-down/80"
-              :aria-disabled="!understood"
-              @click="deleteData"
-            >
-              {{ t('account.dialog.confirm') }}
-            </button>
-            <button type="button" class="btn" @click="dialog?.close()">{{ t('account.dialog.cancel') }}</button>
-          </div>
-        </template>
-      </div>
-    </dialog>
+      </template>
+    </AppDialog>
   </main>
 </template>

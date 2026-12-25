@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Invitaciones: el propietario crea enlaces de un solo uso que caducan a los 7 días, los copia, los anula y ve quién ha entrado. Quien abre uno entra con su cuenta de Spotify. Hay 5 plazas entre personas e invitaciones pendientes. Todavía no se puede retirar el acceso a quien ya entró.
 - El asistente avisa de que el token de Vercel debe abarcar el equipo y todos sus proyectos: limitado a uno falla con `team_unauthorized`.
 - El asistente ya conecta con la base del estado en Neon: fallaba con «Endpoint ID is not specified».
 - Al fusionar en `main`, GitHub Actions prueba, aplica la infraestructura, migra, publica y comprueba, sin aprobaciones a mitad. Si el plan borra o recrea el proyecto de Vercel o el de Neon, falla sin aplicar nada, salvo que lances `Deploy` a mano marcando `allow_destroy`. Vercel ya no publica por su cuenta.
