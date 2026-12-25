@@ -1,8 +1,8 @@
 import { randomInt } from 'node:crypto'
-import { createSetSchema, type SetDetail, type SetEntry, type setListSchema } from '@setcraft/shared'
+import { createSetSchema, renameSetSchema, type SetDetail, type SetEntry, type setListSchema } from '@setcraft/shared'
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import express, { Router, type RequestHandler } from 'express'
+import express, { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
 import { artists, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
@@ -172,16 +172,44 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     response.json(body)
   })
 
+  /** The set of the address if it is of this user; undefined for an ID that cannot be one. */
+  const own = (id: unknown, userId: string) => {
+    const parsed = z.uuid().safeParse(id)
+    return parsed.success ? and(eq(sets.id, parsed.data), eq(sets.userId, userId)) : undefined
+  }
+  const notFound = (response: Response) => response.status(404).json({ error: 'not_found' })
+
+  router.patch('/:id', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = renameSetSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const where = own(request.params.id, response.locals.userId)
+    const renamed = where ? await db.update(sets).set(input.data).where(where).returning({ id: sets.id }) : []
+    if (!renamed.length) {
+      notFound(response)
+      return
+    }
+    response.status(204).end()
+  })
+
+  // Its phases and tracks go with it, which frees the songs. The generation stays counted.
+  router.delete('/:id', async (request, response) => {
+    const where = own(request.params.id, response.locals.userId)
+    const deleted = where ? await db.delete(sets).where(where).returning({ id: sets.id }) : []
+    if (!deleted.length) {
+      notFound(response)
+      return
+    }
+    response.status(204).end()
+  })
+
   router.get('/:id', async (request, response) => {
-    const id = z.uuid().safeParse(request.params.id)
-    const [set] = id.success
-      ? await db
-          .select()
-          .from(sets)
-          .where(and(eq(sets.id, id.data), eq(sets.userId, response.locals.userId)))
-      : []
+    const where = own(request.params.id, response.locals.userId)
+    const [set] = where ? await db.select().from(sets).where(where) : []
     if (!set) {
-      response.status(404).json({ error: 'not_found' })
+      notFound(response)
       return
     }
     const phases = await db.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
@@ -215,6 +243,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         artists: credits.filter((c) => c.trackId === track.spotifyId).map((c) => c.name),
         bpm: row.bpm,
         camelot: row.camelot,
+        energy: track.energy,
         url: `https://open.spotify.com/track/${track.spotifyId}`,
         transition: from && transition(from, row),
       }

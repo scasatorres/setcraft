@@ -17,6 +17,8 @@ export const useSetsStore = defineStore('sets', () => {
   const status = ref<'loading' | 'ready' | 'error'>('loading')
   const list = ref<SetSummary[]>([])
   const session = useSessionStore()
+  /** A set was just deleted: the list takes the focus its button left. */
+  const removed = ref(false)
 
   async function send(path: string, init: RequestInit = {}, timeout = 10_000) {
     const response = await fetch(`/api/sets${path}`, { ...init, signal: AbortSignal.timeout(timeout) })
@@ -74,5 +76,35 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { status, list, load, get, create }
+  /** Both can be sent again without harm, so a lost answer is one more failure. */
+  async function change(id: string, init: RequestInit): Promise<'done' | 'missing' | 'expired' | 'failed'> {
+    try {
+      const response = await send(`/${encodeURIComponent(id)}`, init)
+      if (response.status === 401) return 'expired'
+      if (response.status === 404) return 'missing'
+      return response.ok ? 'done' : 'failed'
+    } catch {
+      return 'failed'
+    }
+  }
+
+  async function rename(id: string, name: string) {
+    const result = await change(id, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    if (result === 'done') list.value = list.value.map((set) => (set.id === id ? { ...set, name } : set))
+    return result
+  }
+
+  /** A set that is no longer there is as deleted as one deleted now. */
+  async function remove(id: string): Promise<'done' | 'expired' | 'failed'> {
+    const result = await change(id, { method: 'DELETE' })
+    if (result !== 'done' && result !== 'missing') return result
+    list.value = list.value.filter((set) => set.id !== id)
+    return 'done'
+  }
+
+  return { status, list, removed, load, get, create, rename, remove }
 })

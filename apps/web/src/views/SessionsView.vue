@@ -26,7 +26,13 @@ async function reload() {
   await nextTick()
 }
 
-onMounted(load)
+onMounted(() => {
+  if (store.removed) {
+    store.removed = false
+    title.value?.focus()
+  }
+  return load()
+})
 </script>
 
 <template>

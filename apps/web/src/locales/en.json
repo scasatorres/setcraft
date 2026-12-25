@@ -321,6 +321,44 @@
       "title": "The set could not be loaded",
       "text": "It is still saved. Check your connection and try again.",
       "reload": "Load again"
+    },
+    "curve": {
+      "label": "Curve of the set",
+      "energy": "Energy goes from {min} to {max} out of 10",
+      "byPhase": "Average by phase: {phases}",
+      "phaseUnknown": "{phase} no data",
+      "noEnergyAtAll": "No energy data",
+      "bpm": "BPM goes from {min} to {max}",
+      "noBpmAtAll": "No BPM data",
+      "gaps": "{n} gaps | {n} gap | {n} gaps",
+      "noBpm": "{n} tracks without BPM | {n} track without BPM | {n} tracks without BPM",
+      "noEnergy": "{n} tracks without energy | {n} track without energy | {n} tracks without energy",
+      "bars": "Bars: energy",
+      "line": "Line: BPM",
+      "warningMark": "! warning",
+      "gapMark": "? gap"
+    },
+    "rename": {
+      "open": "Rename",
+      "label": "Name",
+      "invalid": "Write between 1 and 60 characters.",
+      "confirm": "Save",
+      "cancel": "Cancel",
+      "failed": {
+        "title": "The change was not confirmed",
+        "text": "Check your connection and try again."
+      }
+    },
+    "delete": {
+      "open": "Delete set",
+      "title": "Delete “{name}”?",
+      "text": "Its tracks can appear in your next sets. This cannot be undone.",
+      "confirm": "Delete set",
+      "cancel": "Cancel",
+      "failed": {
+        "title": "The deletion was not confirmed",
+        "text": "Check your connection and try again."
+      }
     }
   },
   "artists": {

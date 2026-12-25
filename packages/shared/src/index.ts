@@ -116,6 +116,12 @@ export const SET_LIMITS = {
   trackMinutes: 4,
 } as const
 
+// No control characters: PostgreSQL does not even take a NUL.
+export const setNameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u)
+
+/** Body of PATCH /api/sets/:id. */
+export const renameSetSchema = z.object({ name: setNameSchema })
+
 /** How many reference artists a set is made from. */
 export const ARTIST_LIMITS = { min: 3, max: 20 } as const
 
@@ -148,7 +154,7 @@ export const createSetSchema = z.object({
   profile: profileIdSchema,
   duration: within(SET_LIMITS.duration),
   bpm: within(SET_LIMITS.bpm),
-  name: z.string().trim().min(1).max(60),
+  name: setNameSchema,
   /** Without it, the set is made with the list the user already had. */
   artistIds: z
     .array(spotifyIdSchema)
@@ -203,6 +209,8 @@ export const setEntrySchema = z.discriminatedUnion('type', [
     artists: z.array(z.string()),
     bpm: z.number().nullable(),
     camelot: z.string().nullable(),
+    /** From 0 to 1. */
+    energy: z.number().nullable(),
     url: z.url(),
     /** Null for the first track and after a gap. */
     transition: transitionSchema.nullable(),
