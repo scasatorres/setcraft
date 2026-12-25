@@ -5,7 +5,7 @@ import {
   type InvitationStatus,
   type LinkStatus,
 } from '@setcraft/shared'
-import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router } from 'express'
 import { z } from 'zod'
@@ -153,6 +153,22 @@ export function invitationsRouter(
         .where(and(byId, stillPending))
         .returning({ id: invitations.id }),
     )
+    if (result === 204) response.status(204).end()
+    else response.status(result).json({ error: refusals[result] })
+  })
+
+  // Someone's access ends: their user, with tokens and sessions (cascade), and the invitation.
+  router.post('/:id/withdraw', async (request, response) => {
+    const result = await change(request.params.id, async (tx, byId) => {
+      const holder = tx.select({ id: invitations.userId }).from(invitations).where(byId)
+      const gone = await tx
+        .delete(users)
+        // Never the owner.
+        .where(and(eq(users.role, 'member'), inArray(users.id, holder)))
+        .returning({ id: users.id })
+      if (gone.length) await tx.delete(invitations).where(byId)
+      return gone
+    })
     if (result === 204) response.status(204).end()
     else response.status(result).json({ error: refusals[result] })
   })

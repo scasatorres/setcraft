@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { WEB_WITHOUT_SPOTIFY } from './env'
 import { expect, signIn, spotifyMode, sql, test } from './helpers'
+import { enter, invite, ownerApi } from './invitations'
 
 test.beforeEach(() => {
   test.skip(test.info().project.name !== 'desktop', 'both widths are set by hand: once is enough')
@@ -10,7 +11,7 @@ test.beforeEach(() => {
 async function shot(page: Page, name: string) {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 800 })
-    await page.screenshot({ path: `e2e/.screens/${name}-${width}.png`, fullPage: true })
+    await page.screenshot({ path: `e2e/.screens/${name}-${width}.png`, fullPage: true, animations: 'disabled' })
   }
 }
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
@@ -78,4 +79,31 @@ test('empty sets, account and delete dialog', async ({ page }) => {
   await click(page, 'Desconectar y borrar mis datos')
   await expect(page.getByRole('dialog')).toBeVisible()
   await shot(page, 'cuenta-borrar')
+})
+
+test('withdrawing an access, with full seats', async ({ page, browser }) => {
+  // Three people and two pending, as the "completo" state of the mockup.
+  const owner = await ownerApi()
+  for (const [user, label] of [['one', 'Marta del curro'], ['two', 'Sergio B2B'], ['three', 'Iván, piso de arriba']]) {
+    const context = await browser.newContext()
+    await spotifyMode({ user })
+    await enter(context.request, (await invite(owner, label)).code)
+    await context.close()
+  }
+  for (const label of ['Lucía del barrio', 'Rafa vinilos']) await invite(owner, label)
+  await spotifyMode()
+  await signIn(page.request)
+  await page.goto('/invitaciones')
+  await expect(page.getByText('5 de 5 plazas ocupadas')).toBeVisible()
+  await shot(page, 'invitaciones-completo')
+  const open = () => page.getByRole('button', { name: 'Retirar acceso a «Marta del curro»' }).click()
+  await open()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await shot(page, 'invitaciones-retirar')
+  await click(page, 'Retirar y borrar datos')
+  await expect(page.getByRole('status').filter({ hasText: 'retirado' })).toBeVisible()
+  await shot(page, 'invitaciones-retirada')
+  await page.reload()
+  await expect(page.getByText('4 de 5 plazas ocupadas')).toBeVisible()
+  await shot(page, 'invitaciones-lista')
 })

@@ -150,8 +150,8 @@
     },
     "full": {
       "title": "No quedan plazas",
-      "text": "Spotify admite 5 personas además de ti. Para crear otra, anula una invitación pendiente.",
-      "textNoPending": "Spotify admite 5 personas además de ti y ya han entrado todas. Todavía no se puede retirar un acceso desde setcraft."
+      "text": "Spotify admite 5 personas además de ti. Anula una invitación pendiente o retira un acceso para crear otra.",
+      "textNoPending": "Spotify admite 5 personas además de ti y ya han entrado todas. Para crear otra invitación, retira un acceso."
     },
     "empty": {
       "title": "Aún no has invitado a nadie",
@@ -192,6 +192,19 @@
     },
     "remove": "Quitar de la lista",
     "removeOf": "Quitar de la lista a «{label}»",
-    "panel": "Abrir el panel de Spotify"
+    "panel": "Abrir el panel de Spotify",
+    "withdraw": {
+      "open": "Retirar acceso",
+      "of": "Retirar acceso a «{label}»",
+      "title": "¿Retirar el acceso a «{label}»?",
+      "text": "Se borran ya sus sesiones y todos sus datos. No se puede deshacer.",
+      "kept": "Su cuenta se quita aparte en el panel de Spotify. Las listas que exportó siguen en su Spotify.",
+      "confirm": "Retirar y borrar datos",
+      "cancel": "Cancelar"
+    },
+    "withdrawn": {
+      "title": "Acceso de «{label}» retirado",
+      "text": "Sus datos se han borrado. Quita también su cuenta en el panel de Spotify para liberar la plaza allí."
+    }
   }
 }

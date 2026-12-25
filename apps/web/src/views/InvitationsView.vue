@@ -16,7 +16,8 @@ const missingLabel = ref(false)
 const failed = ref(false)
 const busy = ref(false)
 const copied = ref<'yes' | 'no' | null>(null)
-const revoking = ref<Invitation | null>(null)
+/** Whose invitation the dialog is about. */
+const asking = ref<Invitation | null>(null)
 const dialog = useTemplateRef('dialog')
 const labelField = useTemplateRef<HTMLInputElement>('labelField')
 const linkField = useTemplateRef<HTMLInputElement>('linkField')
@@ -24,7 +25,10 @@ const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
 const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
 const failureNotice = useTemplateRef<HTMLDivElement>('failureNotice')
 const fullNotice = useTemplateRef<HTMLDivElement>('fullNotice')
+const withdrawnNotice = useTemplateRef<HTMLDivElement>('withdrawnNotice')
 
+/** What the dialog asks: who is in loses the access, a pending link is revoked. */
+const ending = computed(() => (asking.value?.status === 'used' ? 'withdraw' : 'revoke'))
 const taken = computed(() => store.seats.people + store.seats.pending)
 const full = computed(() => taken.value >= store.seats.max)
 const seatKind = (index: number) =>
@@ -61,6 +65,7 @@ async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
   busy.value = true
   failed.value = false
+  store.dismissWithdrawn()
   const result = await action()
   busy.value = false
   if (result === 'expired') await router.push('/entrar')
@@ -110,19 +115,29 @@ async function follow(result: ActionResult | null) {
   listTitle.value?.focus()
 }
 
-function askToRevoke(invitation: Invitation) {
+function ask(invitation: Invitation) {
   // The confirmation could not be carried out, and closing it would look done.
   if (busy.value) return
-  revoking.value = invitation
+  asking.value = invitation
   dialog.value?.open()
 }
 
-async function revoke() {
-  const { id } = revoking.value!
-  const result = await run(() => store.revoke(id))
+async function confirm() {
+  const { id, label } = asking.value!
+  const how = ending.value
+  const result = await run(() => (how === 'withdraw' ? store.withdraw(id, label) : store.revoke(id)))
   // Closing gives the focus back to the opener, so it is moved afterwards.
   dialog.value?.close()
+  if (await focusWithdrawn()) return
   await follow(result)
+}
+
+/** Says whether there is a withdrawal to remind of, and takes the user to it. */
+async function focusWithdrawn() {
+  if (!store.withdrawn.length) return false
+  await nextTick()
+  withdrawnNotice.value?.focus()
+  return true
 }
 
 async function remove(id: string) {
@@ -131,10 +146,14 @@ async function remove(id: string) {
 
 async function load() {
   if ((await store.load()) === 'expired') await router.push('/entrar')
+  else await focusWithdrawn()
 }
 
 onMounted(load)
-onUnmounted(store.forgetLink)
+onUnmounted(() => {
+  store.forgetLink()
+  store.dismissWithdrawn()
+})
 </script>
 
 <template>
@@ -157,6 +176,24 @@ onUnmounted(store.forgetLink)
 
     <div v-if="failed" ref="failureNotice" tabindex="-1">
       <AppNotice kind="error" :title="t('invitations.failed.title')" :text="t('invitations.failed.text')" />
+    </div>
+
+    <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2">
+      <AppNotice
+        v-for="person in store.withdrawn"
+        :key="person.id"
+        kind="success"
+        :title="t('invitations.withdrawn.title', { label: person.label })"
+        :text="t('invitations.withdrawn.text')"
+      >
+        <a
+          href="https://developer.spotify.com/dashboard"
+          rel="noreferrer"
+          class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3"
+        >
+          {{ t('invitations.panel') }}
+        </a>
+      </AppNotice>
     </div>
 
     <div v-if="store.status === 'loading'" role="status" class="flex flex-col gap-2">
@@ -279,12 +316,22 @@ onUnmounted(store.forgetLink)
                 class="btn btn-danger"
                 :aria-label="t('invitations.revoke.of', { label: invitation.label })"
                 :aria-disabled="busy"
-                @click="askToRevoke(invitation)"
+                @click="ask(invitation)"
               >
                 {{ t('invitations.revoke.open') }}
               </button>
               <button
-                v-else-if="invitation.status !== 'used'"
+                v-else-if="invitation.status === 'used'"
+                type="button"
+                class="btn btn-danger"
+                :aria-label="t('invitations.withdraw.of', { label: invitation.label })"
+                :aria-disabled="busy"
+                @click="ask(invitation)"
+              >
+                {{ t('invitations.withdraw.open') }}
+              </button>
+              <button
+                v-else
                 type="button"
                 class="btn shrink-0"
                 :aria-label="t('invitations.removeOf', { label: invitation.label })"
@@ -299,19 +346,20 @@ onUnmounted(store.forgetLink)
       </section>
     </template>
 
-    <AppDialog ref="dialog" :title="t('invitations.revoke.title', { label: revoking?.label })" :busy="busy">
-      <p>{{ t('invitations.revoke.text') }}</p>
+    <AppDialog ref="dialog" :title="t(`invitations.${ending}.title`, { label: asking?.label })" :busy="busy">
+      <p>{{ t(`invitations.${ending}.text`) }}</p>
+      <p v-if="ending === 'withdraw'" class="text-sm text-muted">{{ t('invitations.withdraw.kept') }}</p>
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
           class="btn border-down bg-down text-booth hover:bg-down/80"
           :aria-disabled="busy"
-          @click="revoke"
+          @click="confirm"
         >
-          {{ t('invitations.revoke.confirm') }}
+          {{ t(`invitations.${ending}.confirm`) }}
         </button>
         <button type="button" class="btn" :aria-disabled="busy" @click="busy || dialog?.close()">
-          {{ t('invitations.revoke.cancel') }}
+          {{ t(`invitations.${ending}.cancel`) }}
         </button>
       </div>
     </AppDialog>

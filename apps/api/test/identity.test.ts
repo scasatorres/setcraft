@@ -652,11 +652,85 @@ describe('invitations', () => {
     expect((await act(cookie, used.id, 'remove')).status).toBe(204)
   })
 
+  const withdraw = (cookie: string, id: string) =>
+    call(`/api/invitations/${id}/withdraw`, { method: 'POST', cookie })
+
+  it('withdraws one access: the person, their tokens, sessions and invitation go at once', async () => {
+    const cookie = await owner()
+    // Two with the same label: only the chosen one goes.
+    const friend = await enterAs('friend', await invite(cookie))
+    const [first] = (await list(cookie)).invitations
+    const otherCode = await invite(cookie)
+    const other = await enterAs('other', otherCode)
+    // A second device of the same person.
+    const phone = await enterAs('friend')
+
+    expect((await withdraw(cookie, first.id)).status).toBe(204)
+
+    const after = await list(cookie)
+    expect(after.seats).toEqual({ people: 1, pending: 0, max: 5 })
+    expect(after.invitations).toHaveLength(1)
+    expect(after.invitations[0].id).not.toBe(first.id)
+    const { rows } = await pool.query('select spotify_id from users order by spotify_id')
+    expect(rows).toEqual([{ spotify_id: 'other' }, { spotify_id: 'owner-id' }])
+    expect(await count('spotify_tokens')).toBe(2)
+    expect(await count('web_sessions')).toBe(2)
+    for (const session of [friend.cookie, phone.cookie]) {
+      expect((await call('/api/me', { cookie: session })).status).toBe(401)
+    }
+    expect((await call('/api/me', { cookie: other.cookie })).status).toBe(200)
+    expect((await enterAs('friend')).to).toBe('/entrar?estado=sin-invitacion')
+    expect((await enterAs('friend', await invite(cookie))).to).toBe('/')
+  })
+
+  it('deletes nothing else when the withdrawal is repeated, also at once', async () => {
+    const cookie = await owner()
+    await enterAs('friend', await invite(cookie))
+    const [used] = (await list(cookie)).invitations
+    await enterAs('other', await invite(cookie, 'Otra'))
+
+    const twice = await Promise.all([withdraw(cookie, used.id), withdraw(cookie, used.id)])
+
+    expect(twice.map((response) => response.status).sort()).toEqual([204, 409])
+    expect((await withdraw(cookie, used.id)).status).toBe(409)
+    expect(await count('users')).toBe(2)
+    expect(await count('invitations')).toBe(1)
+  })
+
+  it('withdraws nothing from an invitation that is not in use', async () => {
+    const cookie = await owner()
+    await invite(cookie)
+    const [pending] = (await list(cookie)).invitations
+
+    expect((await withdraw(cookie, pending.id)).status).toBe(409)
+    expect((await withdraw(cookie, 'not-an-id')).status).toBe(404)
+
+    const friend = await enterAs('friend', await invite(cookie, 'Otra'))
+    const used = (await list(cookie)).invitations.find((i: { status: string }) => i.status === 'used')
+    await call('/api/me', { method: 'DELETE', cookie: friend.cookie })
+    expect((await withdraw(cookie, used.id)).status).toBe(409)
+    expect(await count('invitations')).toBe(2)
+  })
+
+  it('never withdraws the owner, even with an invitation that points to them', async () => {
+    const cookie = await owner()
+    await invite(cookie)
+    // No path of the app leaves this: the guard is for data that should not exist.
+    await pool.query('update invitations set used_at = now(), user_id = (select id from users)')
+    const [entry] = (await list(cookie)).invitations
+
+    expect((await withdraw(cookie, entry.id)).status).toBe(409)
+
+    expect((await call('/api/me', { cookie })).status).toBe(200)
+    expect(await count('invitations')).toBe(1)
+  })
+
   it.each([
     ['GET', '/api/invitations'],
     ['POST', '/api/invitations'],
     ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/revoke'],
     ['DELETE', '/api/invitations/00000000-0000-4000-8000-000000000000'],
+    ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/withdraw'],
   ])('leaves %s %s to the owner', async (method, path) => {
     const friend = await enterAs('friend', await invite(await owner()))
 

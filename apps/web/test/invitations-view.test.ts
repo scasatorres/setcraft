@@ -33,6 +33,7 @@ const list = {
 
 beforeEach(() => localStorage.setItem('setcraft.locale', 'es'))
 afterEach(() => {
+  sessionStorage.clear()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   document.body.innerHTML = ''
@@ -193,15 +194,15 @@ describe('the invitations screen', () => {
   })
 
   it.each([
-    [1, 4, 'anula una invitación pendiente'],
-    [0, 5, 'Todavía no se puede retirar un acceso'],
+    [1, 4, 'Anula una invitación pendiente o retira un acceso'],
+    [0, 5, 'retira un acceso'],
   ])('explains full seats with %i pending invitations', async (pending, people, text) => {
     network(() => Response.json({ ...list, seats: { people, pending, max: 5 } }))
 
     const { view } = await open()
 
     expect(view.text()).toContain(text)
-    expect(view.text().includes('anula una invitación')).toBe(pending > 0)
+    expect(/anula una invitación/i.test(view.text())).toBe(pending > 0)
   })
 
   it('takes the user to the full notice when the seats ran out meanwhile', async () => {
@@ -235,5 +236,172 @@ describe('the invitations screen', () => {
 
     const described = button('Copiar enlace').attributes('aria-describedby')!
     expect(view.find(`#${described}`).text()).toContain('no se volverá a mostrar')
+  })
+})
+
+describe('withdrawing an access', () => {
+  const used = (id: string) => ({ ...list.invitations[0]!, id, status: 'used', usedAt: '2026-12-24T11:00:00.000Z' })
+  // Two with the same label.
+  const ids = ['00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004']
+
+  function server(status = 204) {
+    let left = ids.map(used)
+    const posted: string[] = []
+    network((method, path) => {
+      if (method === 'GET') {
+        return Response.json({ seats: { people: left.length, pending: 0, max: 5 }, invitations: left })
+      }
+      posted.push(path)
+      if (status === 204) left = left.filter(({ id }) => !path.includes(id))
+      // Refused because they had deleted their own data.
+      if (status === 409) left = left.map((i) => (path.includes(i.id) ? { ...i, status: 'left' } : i))
+      return new Response(null, { status })
+    })
+    return posted
+  }
+
+  it.each([
+    ['es', 'Retirar acceso', 'Retirar y borrar datos', 'Acceso de «Noa» retirado', 'Abrir el panel de Spotify'],
+    ['en', 'Withdraw access', 'Withdraw and delete data', 'Access of “Noa” withdrawn', 'Open the Spotify dashboard'],
+  ])('asks first, and then reminds of the Spotify dashboard (%s)', async (locale, open_, confirm, title, panel) => {
+    localStorage.setItem('setcraft.locale', locale)
+    const posted = server()
+    const { view, press } = await open()
+
+    await press(open_)
+    expect(view.find('dialog').element.open).toBe(true)
+    expect(posted).toEqual([])
+    await press(confirm)
+
+    expect(posted).toEqual([`/api/invitations/${ids[0]}/withdraw`])
+    expect(view.find('dialog').element.open).toBe(false)
+    expect(view.findAll('li')).toHaveLength(1)
+    expect(document.activeElement?.textContent).toContain(title)
+    const link = document.activeElement!.querySelector('a')!
+    expect(link.textContent!.trim()).toBe(panel)
+    expect(link.getAttribute('href')).toBe('https://developer.spotify.com/dashboard')
+    view.unmount()
+  })
+
+  it('does nothing when cancelled', async () => {
+    const posted = server()
+    const { view, press } = await open()
+
+    await press('Retirar acceso')
+    await press('Cancelar')
+
+    expect(view.find('dialog').element.open).toBe(false)
+    expect(posted).toEqual([])
+    view.unmount()
+  })
+
+  it.each([
+    [409, 'Personas e invitaciones'],
+    [500, 'No se ha podido completar'],
+  ])('does not say it was withdrawn when the answer is %i', async (status, focused) => {
+    server(status)
+    const { view, press } = await open()
+
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    expect(view.text()).not.toContain('retirado')
+    expect(document.activeElement?.textContent).toContain(focused)
+    view.unmount()
+  })
+})
+
+describe('a withdrawal whose answer is lost', () => {
+  const id = '00000000-0000-4000-8000-000000000003'
+  const used = { ...list.invitations[0]!, id, status: 'used', usedAt: '2026-12-24T11:00:00.000Z' }
+
+  /** The first withdrawal gets no answer, and leaves the list as `after` says. */
+  function server(after: object[]) {
+    const state = { entries: [used] as object[], sends: 0, reads: true }
+    network((method) => {
+      if (method === 'GET') {
+        if (!state.reads) throw new TypeError('offline')
+        return Response.json({ seats: { people: 0, pending: 0, max: 5 }, invitations: state.entries })
+      }
+      if (!state.sends++) {
+        state.entries = after
+        throw new TypeError('lost')
+      }
+      return new Response(null, { status: 409 })
+    })
+    return state
+  }
+
+  async function lose(screen: Awaited<ReturnType<typeof open>>) {
+    await screen.press('Retirar acceso')
+    await screen.press('Retirar y borrar datos')
+    expect(screen.view.text()).toContain('No se ha podido completar')
+    expect(screen.view.text()).not.toContain('retirado')
+  }
+
+  function expectReminder() {
+    expect(document.activeElement?.textContent).toContain('Acceso de «Noa» retirado')
+    expect(document.activeElement?.querySelector('a')?.getAttribute('href')).toBe(
+      'https://developer.spotify.com/dashboard',
+    )
+  }
+
+  it('reminds of the Spotify account when it is sent again', async () => {
+    server([])
+    const screen = await open()
+    await lose(screen)
+
+    await screen.press('Retirar acceso')
+    await screen.press('Retirar y borrar datos')
+
+    expectReminder()
+    screen.view.unmount()
+  })
+
+  it('reminds when the page is loaded again instead', async () => {
+    server([])
+    const first = await open()
+    await lose(first)
+    first.view.unmount()
+
+    const second = await open()
+
+    expectReminder()
+    second.view.unmount()
+    // Once seen and left behind, it does not come back.
+    const third = await open()
+    expect(third.view.text()).not.toContain('retirado')
+    third.view.unmount()
+  })
+
+  it('reminds once the list can be read, when it could not after the answer', async () => {
+    const state = server([])
+    const screen = await open()
+    await lose(screen)
+    state.reads = false
+    await screen.press('Retirar acceso')
+    await screen.press('Retirar y borrar datos')
+    expect(screen.view.text()).not.toContain('retirado')
+
+    state.reads = true
+    await screen.press('Volver a cargar')
+
+    expectReminder()
+    screen.view.unmount()
+  })
+
+  it.each([
+    ['still has access', [used]],
+    ['deleted their own data', [{ ...used, status: 'left' }]],
+  ])('does not remind when the person %s', async (_case, after) => {
+    server(after)
+    const screen = await open()
+    await lose(screen)
+
+    await screen.press('Retirar acceso')
+    await screen.press('Retirar y borrar datos')
+
+    expect(screen.view.text()).not.toContain('retirado')
+    screen.view.unmount()
   })
 })
