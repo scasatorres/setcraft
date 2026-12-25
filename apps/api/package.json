@@ -6,6 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:app-role": "tsx src/db/app-role.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

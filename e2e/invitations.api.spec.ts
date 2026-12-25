@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { request as playwright, type APIRequestContext } from '@playwright/test'
-import { SPOTIFY, testDatabaseUrl, WEB } from './env'
+import { appDatabaseUrl, SPOTIFY, WEB } from './env'
 import { count, expect, origin, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 
@@ -210,7 +210,7 @@ test('11: the plain code is in no table and in no server log', async () => {
     env: {
       ...process.env,
       PORT: String(port),
-      DATABASE_URL: testDatabaseUrl(),
+      DATABASE_URL: appDatabaseUrl(),
       SPOTIFY_CLIENT_ID: 'fake',
       OWNER_SPOTIFY_ID: 'owner-id',
       APP_SECRET: 'fictitious-secret-only-for-browser-tests',

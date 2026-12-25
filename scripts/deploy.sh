@@ -92,7 +92,38 @@ check_login() {
   say "El inicio de login lleva a Spotify."
 }
 
-# Migrations first: if they fail, nothing is published.
+# neon_url project database role pooled: the connection string Neon gives for them.
+neon_url() {
+  local url
+  url=$(neon_api "/projects/$1/connection_uri?database_name=$2&role_name=$3&pooled=$4" \
+    | jq -r '.uri // empty') && [[ -n "$url" ]] \
+    || { warn "Neon no ha devuelto la cadena de conexión." >&2; return 1; }
+  printf '%s' "$url"
+}
+
+# app_password OWNER_URL: the password of the role setcraft_app, derived from that
+# of the owner as infra/modules/database/app_url.tf does.
+app_password() {
+  local pattern='^[a-z]+://[^:/@]+:([^@]+)@'
+  [[ "$1" =~ $pattern ]] || { warn "La cadena de conexión no tiene contraseña." >&2; return 1; }
+  printf 'setcraft_app:%s' "${BASH_REMATCH[1]}" | shasum -a 256 | cut -c1-64
+}
+
+# app_role project database owner: creates the role the API connects with, and checks
+# that it logs in through the pooler. Secrets only go through the environment.
+app_role() {
+  local direct pooled password
+  direct=$(neon_url "$1" "$2" "$3" false) || return 1
+  mask_connection "$direct"
+  pooled=$(neon_url "$1" "$2" "$3" true) || return 1
+  mask_connection "$pooled"
+  password=$(app_password "$direct") || return 1
+  mask "$password"
+  DATABASE_URL="$direct" DATABASE_POOLER_URL="$pooled" APP_DATABASE_PASSWORD="$password" \
+    pnpm --filter @setcraft/api db:app-role
+}
+
+# Migrations first: if they or the role fail, nothing is published.
 release() {
   local project database user team expected
   terraform_init
@@ -103,6 +134,7 @@ release() {
   team=$(output vercel_team_id)
   expected=$(output production_domain)
   migrate_database "$project" "$database" "$user" || die "No se han aplicado las migraciones."
+  app_role "$project" "$database" "$user" || die "No se ha preparado el rol de la aplicación."
   pnpm build || die "Ha fallado «pnpm build»."
   VERCEL_TOKEN="$VERCEL_API_TOKEN" VERCEL_ORG_ID="$team" VERCEL_PROJECT_ID="$PROJECT_ID" \
     pnpm exec vercel deploy --prebuilt --prod --yes || die "No se ha publicado el despliegue."

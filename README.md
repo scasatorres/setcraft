@@ -99,7 +99,16 @@ Al fusionar un pull request en `main`, el workflow `Deploy` (`.github/workflows/
 
 1. Ejecuta las comprobaciones de la CI. Si fallan, no toca producción.
 2. Calcula el plan de Terraform y lo aplica sin pedir aprobación: la revisión es la del pull request. Si el plan borra o recrea el proyecto de Vercel o el de Neon, falla antes de aplicar nada y nombra el recurso.
-3. Aplica las migraciones, construye, publica en Vercel y comprueba `/`, `/api/health` y el inicio de login. Si algo no responde bien, la ejecución falla.
+3. Aplica las migraciones, prepara el rol de la API (`setcraft_app`) y comprueba que entra por el pooler, construye, publica en Vercel y comprueba `/`, `/api/health` y el inicio de login. Si algo no responde bien, la ejecución falla.
+
+### Roles de la base de datos
+
+| Rol | Quién lo usa | Qué puede hacer |
+| --- | --- | --- |
+| `setcraft` | Las migraciones | Es el dueño: crea, cambia y borra tablas |
+| `setcraft_app` | La API publicada | Lee y escribe en las tablas de `public`, también las de migraciones futuras. No crea, cambia, vacía (`TRUNCATE`) ni borra tablas, ni crea tablas temporales |
+
+El rol `setcraft_app` lo crea por SQL cada publicación (`apps/api/src/db/app-role.ts`), porque los roles creados desde la API o la consola de Neon entran en `neon_superuser`. Su contraseña es el SHA-256 de `setcraft_app:<contraseña del dueño>`: la calculan igual `scripts/deploy.sh` y Terraform, y no hay ningún secreto más que guardar.
 
 Vercel no publica por su cuenta (`vercel.json`), tampoco vistas previas. Las migraciones deben ser compatibles hacia atrás: se aplican mientras la versión anterior sigue publicada. `Deploy` también se puede lanzar a mano sobre `main`, desde la pestaña Actions. Solo toca producción desde el último commit de `main`: repetir («Re-run») una ejecución antigua falla.
 
@@ -132,7 +141,7 @@ Para cambiar una clave (por ejemplo, cuando caduque el token de Vercel): `--olvi
 | Variables | `SPOTIFY_CLIENT_ID`, `PROJECT_NAME`, `VERCEL_TEAM`, `PRODUCTION_DOMAIN`, y si hacen falta `NEON_ORG_ID`, `DATABASE_URL_VERSION`, `APP_SECRET_VERSION`, `REPOSITORY`, `NEON_REGION`, `VERCEL_REGION` |
 
 - El estado de Terraform está en el esquema `setcraft` del proyecto de Neon aparte, con bloqueo. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Si pierdes ese proyecto hay que importar los recursos; conserva el archivo local como copia.
-- Si cambias la contraseña en Neon, sube la variable `DATABASE_URL_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
+- Si cambias la contraseña del rol `setcraft` en Neon, cambia también la de `setcraft_app`: sube la variable `DATABASE_URL_VERSION` (por defecto 2) antes de publicar nada más, lanza `Deploy` y conserva ese valor. La web ya publicada se queda sin base de datos entre el cambio del rol y la publicación. Sin subir la variable, se queda así también después.
 - Terraform genera `APP_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `APP_SECRET_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
 - El límite de peticiones está en `infra/modules/hosting`. Vercel lleva la cuenta por separado en cada región, y quienes comparten IP comparten el límite. El plan gratuito admite una sola regla, y Terraform sustituye toda la configuración del firewall del proyecto: las reglas creadas a mano en el panel se pierden.
 - Quien controle `main` o tu cuenta de GitHub controla Neon y Vercel.

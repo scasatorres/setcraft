@@ -1,9 +1,20 @@
 import { defineConfig, devices } from '@playwright/test'
-import { API_AHEAD, RECCOBEATS, SPOTIFY, testDatabaseUrl, WEB, WEB_WITHOUT_SPOTIFY } from './e2e/env'
+import {
+  API_AHEAD,
+  APP_DATABASE_PASSWORD,
+  appDatabaseUrl,
+  RECCOBEATS,
+  SPOTIFY,
+  testDatabaseUrl,
+  WEB,
+  WEB_WITHOUT_SPOTIFY,
+} from './e2e/env'
 
 // Runs against the production build: the bundled API function and the built web.
 // Own ports and database, so a running `pnpm dev` does not get in the way.
-const DATABASE_URL = testDatabaseUrl()
+// The API connects like in production, without permission to change the tables.
+const OWNER_DATABASE_URL = testDatabaseUrl()
+const DATABASE_URL = appDatabaseUrl()
 const spotify = {
   SPOTIFY_CLIENT_ID: 'fake',
   OWNER_SPOTIFY_ID: 'owner-id',
@@ -18,6 +29,7 @@ const api = (port: string, settings: Record<string, string>) => ({
   env: { PORT: port, DATABASE_URL, RECCOBEATS_URL: `${RECCOBEATS}/v1`, ...settings },
   url: `http://127.0.0.1:${port}/api/health`,
 })
+const firstApi = api('3100', spotify)
 const apiSpecs = /.*\.api\.spec\.ts/
 
 export default defineConfig({
@@ -36,7 +48,11 @@ export default defineConfig({
     { command: 'node e2e/fake-spotify.mjs', url: `${SPOTIFY}/_mode` },
     { command: 'node e2e/fake-reccobeats.mjs', url: `${RECCOBEATS}/_mode` },
     // The first API prepares the database before it listens.
-    { command: 'node e2e/prepare-db.mjs && node scripts/serve-function.mjs', ...api('3100', spotify) },
+    {
+      command: 'node e2e/prepare-db.mjs && node scripts/serve-function.mjs',
+      ...firstApi,
+      env: { ...firstApi.env, OWNER_DATABASE_URL, APP_DATABASE_PASSWORD },
+    },
     { command: 'node scripts/serve-function.mjs', ...api('3101', unset) },
     { command: 'node --import ./e2e/clock-ahead.mjs scripts/serve-function.mjs', ...api(new URL(API_AHEAD).port, spotify) },
     { command: 'pnpm --filter @setcraft/web preview', url: WEB, env: { PORT: '3100' } },
