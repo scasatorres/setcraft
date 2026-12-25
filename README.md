@@ -2,7 +2,7 @@
 
 Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
 
-**Estado:** en construcción. Hoy funcionan el acceso, las invitaciones y la creación de sesiones: eliges perfil (house y tech house, o techno), duración y BPM y recibes una propuesta repartida en fases, que queda guardada. El propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no se puede editar una sesión, cambiar los artistas de referencia ni exportar a Spotify.
+**Estado:** en construcción. Hoy funcionan el acceso, las invitaciones y la creación de sesiones: eliges perfil (house y tech house, o techno), duración y BPM y recibes una propuesta repartida en fases, que queda guardada. Puedes cambiar los artistas de referencia de cada perfil (entre 3 y 20), que son de donde salen las canciones, buscándolos en Spotify. El propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no se puede editar una sesión ni exportar a Spotify.
 
 ## El problema
 
@@ -12,10 +12,10 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 
 - **Motor de sesiones puro y repetible:** sin base de datos ni red; la misma semilla y las mismas canciones dan la misma sesión. Reparte las fases, no repite canciones ni versiones, separa al mismo artista, nunca propone saltos de más del 6 % y explica cada hueco.
 - **Integración con una API que limita:** ReccoBeats validada con Zod, dos peticiones a la vez, respeto de `Retry-After`, plazo total con resultado parcial y catálogo en caché 30 días, compartido entre usuarios.
-- **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify.
+- **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify. El token caducado se renueva en el servidor, una sola vez aunque lleguen peticiones a la vez; si Spotify da el permiso por terminado, se pide entrar de nuevo sin perder las sesiones.
 - **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
 - **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
-- **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y de sesiones por persona en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales. En producción, el firewall de Vercel admite 100 peticiones por minuto a `/api` desde cada IP y responde 429 a las que sobran; la web estática no cuenta.
+- **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y, por persona, de sesiones, búsquedas y artistas añadidos en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales. En producción, el firewall de Vercel admite 100 peticiones por minuto a `/api` desde cada IP y responde 429 a las que sobran; la web estática no cuenta.
 - **Entrega continua:** fusionar en `main` prueba, aplica Terraform, migra, publica y comprueba. El plan que borre o recree la base de datos o el proyecto se frena.
 - **Pruebas contra lo que se publica:** Vitest con PostgreSQL real; Playwright, en móvil y escritorio, sobre la función empaquetada, con Spotify y ReccoBeats simulados.
 
@@ -54,7 +54,7 @@ pnpm dev
 
 Arranca PostgreSQL 17 en Docker, aplica las migraciones y levanta la API y la web en <http://127.0.0.1:5173>. No hace falta configurar nada. Usa `127.0.0.1` y no `localhost`, que Spotify no admite.
 
-Crear sesiones usa la API pública de [ReccoBeats](https://reccobeats.com), sin clave. La primera de cada perfil carga su catálogo y tarda unos segundos.
+Crear sesiones usa la API pública de [ReccoBeats](https://reccobeats.com), sin clave. La primera de cada perfil carga su catálogo y tarda unos segundos, y añadir un artista carga el suyo. Buscar artistas usa Spotify, así que necesita la entrada configurada.
 
 Para usar otra base de datos, copia `.env.example` a `.env` y define `DATABASE_URL`. Los tests no la usan.
 

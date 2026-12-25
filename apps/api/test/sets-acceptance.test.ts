@@ -21,6 +21,9 @@ const music: MusicService = {
   authorizationUrl: ({ state }) => `https://music.example/authorize?${new URLSearchParams({ state })}`,
   exchangeCode: async ({ code }) => ({ accessToken: code, refreshToken: 'r', accessExpiresAt: new Date(Date.now() + 3600_000) }),
   currentUserId: async (accessToken) => accessToken,
+  // Making a set never renews access nor searches: doing it must fail loudly.
+  refreshTokens: async () => { throw new Error('unexpected token refresh') },
+  searchArtists: async () => { throw new Error('unexpected artist search') },
 }
 
 interface Song { title?: string; tempo?: number | null; key?: number; mode?: number; popularity?: number }

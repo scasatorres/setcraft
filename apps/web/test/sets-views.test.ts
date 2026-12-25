@@ -20,10 +20,17 @@ afterEach(() => {
 
 type Answer = (path: string, method: string, body?: string) => Response | Promise<Response>
 
+const artistIds = ['a', 'b', 'c'].map((letter) => letter.repeat(22))
+const references = { artists: artistIds.map((id) => ({ id, name: 'Same name' })), initial: [] }
+
 /** Only the network and the clock are replaced; the signed-in user is one more answer of it. */
 async function open(path: string, answer: Answer) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) =>
-    url === '/api/me' ? Response.json({ role: 'member' }) : answer(url, init.method ?? 'GET', init.body as string),
+    url === '/api/me'
+      ? Response.json({ role: 'member' })
+      : url.startsWith('/api/artists/reference/')
+        ? Response.json(references)
+        : answer(url, init.method ?? 'GET', init.body as string),
   )
   const pinia = createPinia()
   // The guard of the router reads the session before the app is mounted.
@@ -94,7 +101,7 @@ describe('creating a set', () => {
 
     await submit(view)
 
-    expect(sent).toEqual({ profile: 'techno', duration: 90, bpm: 133, name: 'Techno, 25 dic' })
+    expect(sent).toEqual({ profile: 'techno', duration: 90, bpm: 133, name: 'Techno, 25 dic', artistIds })
     expect(router.currentRoute.value.path).toBe(`/sesiones/${id}`)
     expect(document.activeElement?.tagName).toBe('H1')
     expect(document.activeElement?.textContent).toBe('House, 25 dic')

@@ -5,8 +5,15 @@ import helmet from 'helmet'
 import type { Pool } from 'pg'
 import { errorHandler, notFound } from './errors'
 import { createCatalog, reccoBeats, RECCOBEATS_URL } from './modules/catalog'
-import { generationLimit, identityRouter, requireUser, type IdentityOptions } from './modules/identity'
-import { setsRouter } from './modules/sets'
+import {
+  artistSearch,
+  generationLimit,
+  identityRouter,
+  requireUser,
+  userLimit,
+  type IdentityOptions,
+} from './modules/identity'
+import { artistsRouter, setsRouter } from './modules/sets'
 
 const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
@@ -48,17 +55,23 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
   const { auth } = options
   if (auth) {
     const db = drizzle(pool)
+    // One for both: it paces the calls to ReccoBeats.
+    const catalog = createCatalog(db, reccoBeats(options.reccoBeatsUrl ?? RECCOBEATS_URL))
+    const signedIn = requireUser(db, auth)
+    app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
     app.use(
-      '/api/sets',
-      setsRouter({
+      '/api/artists',
+      artistsRouter({
         db,
-        catalog: createCatalog(db, reccoBeats(options.reccoBeatsUrl ?? RECCOBEATS_URL)),
-        requireUser: requireUser(db, auth),
-        generations: generationLimit(db),
+        catalog,
+        requireUser: signedIn,
+        search: artistSearch(db, auth, options.music),
+        searchLimit: userLimit(db, 'search'),
+        addLimit: userLimit(db, 'artist'),
       }),
     )
   } else {
-    app.use('/api/sets', (_request, response) => {
+    app.use(['/api/sets', '/api/artists'], (_request, response) => {
       response.status(503).json({ error: 'login_unavailable' })
     })
   }

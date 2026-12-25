@@ -54,6 +54,23 @@ function source(tracks: (artist: string) => SourceTrack[], features = (ids: stri
 const outOfDate = () => pool.query("update artists set loaded_at = now() - interval '31 days'")
 
 describe('catalog', () => {
+  it('does not mark as loaded an artist without any BPM, and loads them once there is one', async () => {
+    let bpm: number | null = null
+    const fake = source((id) => [track(`${id}-1`, [id]), track(`${id}-2`, [id])])
+    const catalog = createCatalog(drizzle(pool), {
+      ...fake,
+      features: async (ids) => new Map(ids.map((id) => [id, { ...data, bpm }])),
+    })
+
+    expect(await catalog.add('a')).toBeNull()
+    await expect(catalog.load(['a'])).rejects.toThrow()
+    expect(await catalog.loadedNames(['a'])).toEqual(new Map())
+
+    bpm = 124
+    expect(await catalog.add('a')).toBe('a')
+    expect((await catalog.load(['a'])).tracks).toHaveLength(2)
+  })
+
   it('loads at once two artists who credit each other', async () => {
     for (let round = 0; round < 20; round++) {
       const [a, b] = [`a${round}`, `b${round}`]

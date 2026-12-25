@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { PROFILES, profileIdSchema, SET_LIMITS, type ProfileId } from '@setcraft/shared'
-import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
+import {
+  ARTIST_LIMITS,
+  PROFILES,
+  profileIdSchema,
+  SET_LIMITS,
+  type Artist,
+  type ProfileId,
+  type ReferenceArtists,
+} from '@setcraft/shared'
+import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { noAddition } from '../additions'
 import AppNotice from '../components/AppNotice.vue'
+import ArtistPanel from '../components/ArtistPanel.vue'
 import PhaseLegend from '../components/PhaseLegend.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
 import { phaseMinutes } from '../phases'
+import { useArtistsStore } from '../stores/artists'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
+const artistsStore = useArtistsStore()
 
 /** A whole number within limits, also pasted with its unit. Otherwise null. */
 function read(text: unknown, unit: string, { min, max }: { min: number; max: number }) {
@@ -34,11 +46,53 @@ const failure = ref<Exclude<CreateFailure, 'expired'> | null>(null)
 const durationField = useTemplateRef<HTMLInputElement>('durationField')
 const bpmField = useTemplateRef<HTMLInputElement>('bpmField')
 const notice = useTemplateRef<HTMLDivElement>('notice')
+const panel = useTemplateRef('panel')
+
+/** Each profile keeps its own list, with the changes not yet used. */
+const lists = reactive<Record<ProfileId, ReferenceArtists | null>>({ house: null, techno: null })
+const listFailed = reactive({ house: false, techno: false })
+const artists = computed(() => lists[profile.value]?.artists ?? null)
+/** Unread, the server uses the list it has, so there is nothing to check. */
+const badArtists = computed(
+  () => !!artists.value && (artists.value.length < ARTIST_LIMITS.min || artists.value.length > ARTIST_LIMITS.max),
+)
+
+async function loadArtists(of: ProfileId) {
+  listFailed[of] = false
+  const found = await artistsStore.reference(of)
+  if (found === 'expired') return router.push('/entrar')
+  if (found === 'failed') listFailed[of] = true
+  else lists[of] = found
+}
+watch(profile, (of) => lists[of] || loadArtists(of), { immediate: true })
+
+/** By profile: the answer goes to the one that asked, whichever is on screen by then. */
+const additions = reactive({ house: noAddition(), techno: noAddition() })
+
+async function addArtist(artist: Artist) {
+  const of = profile.value
+  additions[of] = { ...noAddition(), adding: artist.id }
+  const result = await artistsStore.add(artist.id)
+  additions[of] = noAddition()
+  if (result === 'expired') return left || router.push('/entrar')
+  if (typeof result === 'string') {
+    additions[of].failure = { reason: result, name: artist.name }
+    return
+  }
+  const list = lists[of]
+  if (list && !list.artists.some((a) => a.id === result.id)) list.artists = [...list.artists, result]
+  additions[of].added = result.name
+}
+
+function change(to: (list: Artist[]) => Artist[]) {
+  const list = lists[profile.value]
+  if (list) list.artists = to(list.artists)
+}
 
 const minutes = computed(() => read(duration.value, 'min', SET_LIMITS.duration))
 const bpm = computed(() => read(bpms[profile.value], 'bpm', SET_LIMITS.bpm))
 const phases = computed(() => phaseMinutes(PROFILES[profile.value].phases, minutes.value ?? 60))
-const blocked = computed(() => busy.value || failure.value === 'limit' || !minutes.value || !bpm.value)
+const blocked = computed(() => busy.value || failure.value === 'limit' || !minutes.value || !bpm.value || badArtists.value)
 
 function step(by: number) {
   const { min, max } = SET_LIMITS.bpm
@@ -53,6 +107,7 @@ onUnmounted(() => (left = true))
 async function create() {
   if (minutes.value === null) return durationField.value?.focus()
   if (bpm.value === null) return bpmField.value?.focus()
+  if (badArtists.value) return panel.value?.focus()
   if (blocked.value) return
   busy.value = true
   failure.value = null
@@ -62,6 +117,7 @@ async function create() {
     duration: minutes.value,
     bpm: bpm.value,
     name: `${t(`profiles.short.${profile.value}`)}, ${day}`,
+    ...(artists.value && { artistIds: artists.value.map((artist) => artist.id) }),
   })
   busy.value = false
   if (left) return
@@ -154,7 +210,21 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
         </section>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+      <!-- Not sticky: a long list would leave the button out of reach. -->
+      <div class="flex min-w-0 flex-col gap-4">
+        <ArtistPanel
+          :key="profile"
+          ref="panel"
+          :artists="artists"
+          :initial="lists[profile]?.initial ?? []"
+          :failed="listFailed[profile]"
+          :addition="additions[profile]"
+          @add="addArtist"
+          @dismiss="additions[profile].failure = null"
+          @remove="(id) => change((list) => list.filter((a) => a.id !== id))"
+          @restore="change(() => [...lists[profile]!.initial])"
+          @reload="loadArtists(profile)"
+        />
         <div v-if="failure" ref="notice" tabindex="-1">
           <AppNotice
             :kind="failure === 'limit' || failure === 'unconfirmed' ? 'warning' : 'error'"
@@ -171,7 +241,7 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           <progress class="h-2.5 w-full accent-neon" />
           <p class="text-sm text-muted">{{ t('create.wait') }}</p>
         </div>
-        <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked">{{ t('create.submit') }}</button>
+        <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : undefined">{{ t('create.submit') }}</button>
       </div>
     </form>
   </main>

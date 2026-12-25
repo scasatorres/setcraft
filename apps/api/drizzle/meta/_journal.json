@@ -43,6 +43,13 @@
       "when": 1798213619382,
       "tag": "0005_brainy_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798231299438,
+      "tag": "0006_gorgeous_impossible_man",
+      "breakpoints": true
     }
   ]
 }

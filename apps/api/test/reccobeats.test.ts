@@ -106,6 +106,15 @@ describe('ReccoBeats adapter', () => {
     expect(features.has('c')).toBe(false)
   })
 
+  it('fails when a whole batch of audio features comes back empty', async () => {
+    reply = (path) => ({
+      body: { content: path.includes('id40') ? [] : [{ href: link('id0'), tempo: 120 }] },
+    })
+    const ids = Array.from({ length: 41 }, (_, i) => `id${i}`)
+
+    await expect(reccoBeats(base).features(ids, signal())).rejects.toThrow('came back empty')
+  })
+
   it('waits what a 429 asks for and tries again', async () => {
     let calls = 0
     reply = () =>

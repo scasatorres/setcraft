@@ -299,7 +299,7 @@
     "unchecked": "Transición sin comprobar: faltan datos",
     "gap": {
       "title": "Hueco de unos 4 minutos",
-      "bpm": "No hay canciones entre {from} y {to} BPM en los artistas del perfil.",
+      "bpm": "No hay canciones entre {from} y {to} BPM en los artistas de la sesión.",
       "used": "Las canciones entre {from} y {to} BPM ya están en esta sesión o en otras tuyas.",
       "artist": "Las canciones que quedan entre {from} y {to} BPM repetirían artista seguido.",
       "transition": "Las canciones que quedan entre {from} y {to} BPM saltan más del 6 % desde la anterior.",
@@ -320,6 +320,71 @@
       "title": "No se ha podido cargar la sesión",
       "text": "Sigue guardada. Comprueba tu conexión y vuelve a intentarlo.",
       "reload": "Volver a cargar"
+    }
+  },
+  "artists": {
+    "title": "Artistas de referencia",
+    "hint": "De sus canciones sale la sesión. Entre {min} y {max}.",
+    "search": "Buscar en Spotify",
+    "searchWhat": "un artista",
+    "placeholder": "Nombre del artista",
+    "searching": "Buscando…",
+    "results": "{n} resultados | {n} resultado | {n} resultados",
+    "none": "No hay artistas con ese nombre. Prueba a escribirlo de otra forma.",
+    "add": "Añadir",
+    "addOf": "Añadir a {name}",
+    "checking": "Comprobando…",
+    "checkingOf": "Comprobando a {name}",
+    "already": "Añadido",
+    "alreadyOf": "Añadido: {name}",
+    "added": "Has añadido a {name}.",
+    "removed": "Has quitado a {name}.",
+    "again": "Buscar otra vez",
+    "attribution": "Artistas de Spotify.",
+    "chosen": "{n} artistas elegidos | {n} artista elegido | {n} artistas elegidos",
+    "removeOf": "Quitar a {name}",
+    "restore": "Restaurar los iniciales",
+    "loading": "Cargando tus artistas",
+    "loadFailed": {
+      "title": "No se han podido cargar tus artistas",
+      "text": "Puedes crear la sesión con la lista que ya tenías.",
+      "reload": "Volver a cargar"
+    },
+    "failures": {
+      "failed": {
+        "title": "La búsqueda no responde",
+        "text": "Puedes crear la sesión con la lista actual o volver a buscar en unos segundos."
+      },
+      "limit": {
+        "title": "Demasiadas búsquedas",
+        "text": "Espera un minuto y vuelve a buscar."
+      },
+      "permission": {
+        "title": "Spotify ha retirado el permiso",
+        "text": "Entra otra vez para seguir buscando. Tus sesiones siguen guardadas y puedes crear una con la lista actual."
+      }
+    },
+    "addFailures": {
+      "tracks": {
+        "title": "No se puede añadir a {name}",
+        "text": "El catálogo no tiene canciones suyas que usar. Elige otro artista."
+      },
+      "limit": {
+        "title": "No se ha añadido a {name}",
+        "text": "Has añadido muchos artistas seguidos. Espera unos minutos."
+      },
+      "failed": {
+        "title": "No se ha podido comprobar a {name}",
+        "text": "El catálogo de canciones no responde. Vuelve a intentarlo en unos segundos."
+      }
+    },
+    "tooFew": {
+      "title": "Faltan artistas",
+      "text": "Elige al menos {min} para crear la sesión."
+    },
+    "tooMany": {
+      "title": "Sobran artistas",
+      "text": "Deja {max} como máximo para crear la sesión."
     }
   }
 }

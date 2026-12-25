@@ -32,6 +32,9 @@ export class CatalogUnavailableError extends Error {
   }
 }
 
+/** The source has no tracks of the artist that a set could use. */
+class NoTracksError extends Error {}
+
 const byId = <T>(list: T[], id: (item: T) => string) => [...new Map(list.map((item) => [id(item), item])).values()]
 // The same order in every writer, so two of them cannot lock each other.
 const sorted = <T>(list: T[], id: (item: T) => string) => list.sort((a, b) => id(a).localeCompare(id(b)))
@@ -44,9 +47,10 @@ export function createCatalog(
   async function store(artist: SourceArtist, found: SourceTrack[], until: Deadline) {
     const list = sorted(byId(found, (track) => track.spotifyId).slice(0, MAX_TRACKS), (t) => t.spotifyId)
     // Not loaded without tracks or their data: that would keep them that way for 30 days.
-    if (!list.length) throw new Error('No readable tracks for an artist')
+    if (!list.length) throw new NoTracksError('No readable tracks for an artist')
     const features = await source.features(list.map((track) => track.spotifyId), until)
     if (!features.size) throw new Error('No readable audio features for an artist')
+    if (![...features.values()].some((f) => f.bpm !== null)) throw new NoTracksError('No track of an artist has BPM')
     const credited = list.map((track) => ({
       ...track,
       artists: byId(track.artists, (a) => a.spotifyId),
@@ -113,6 +117,35 @@ export function createCatalog(
     })
   }
 
+  const timeLimit = () => ({ signal: AbortSignal.timeout(deadline), at: Date.now() + deadline })
+  const failed = (error: unknown) => console.error('Catalog load failed:', describeError(error))
+
+  /** The names of those already in the catalog, by Spotify ID. */
+  async function loadedNames(ids: string[]) {
+    const found = await db.select().from(artists).where(inArray(artists.spotifyId, ids))
+    return new Map(found.filter((a) => a.loadedAt).map((a) => [a.spotifyId, a.name]))
+  }
+
+  /**
+   * Makes sure an artist is in the catalog. Returns their name there, or null if the
+   * source has nothing of theirs to use.
+   */
+  async function add(id: string) {
+    const known = (await loadedNames([id])).get(id)
+    if (known !== undefined) return known
+    const until = timeLimit()
+    try {
+      const artist = (await source.artists([id], until)).find((a) => a.spotifyId === id)
+      if (!artist) return null
+      await store(artist, await source.tracks(artist.sourceId, until), until)
+      return artist.name
+    } catch (error) {
+      if (error instanceof NoTracksError) return null
+      failed(error)
+      throw new CatalogUnavailableError()
+    }
+  }
+
   /** Loads those never loaded or out of date. A failure leaves what was there. */
   async function refresh(ids: string[]) {
     const known = await db.select().from(artists).where(inArray(artists.spotifyId, ids))
@@ -122,8 +155,7 @@ export function createCatalog(
     const stale = ids.filter((id) => !fresh.has(id))
     if (!stale.length) return
 
-    const until = { signal: AbortSignal.timeout(deadline), at: Date.now() + deadline }
-    const failed = (error: unknown) => console.error('Catalog load failed:', describeError(error))
+    const until = timeLimit()
     let queue: SourceArtist[]
     try {
       queue = (await source.artists(stale, until)).filter((a) => stale.includes(a.spotifyId))
@@ -143,6 +175,8 @@ export function createCatalog(
   }
 
   return {
+    add,
+    loadedNames,
     /** Tracks of those artists, and which of them could not be had. */
     async load(artistIds: string[]) {
       await refresh(artistIds)
