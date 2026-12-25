@@ -4,14 +4,19 @@ import { useSessionStore } from './stores/session'
 import AccessView from './views/AccessView.vue'
 import AccountView from './views/AccountView.vue'
 import InvitationsView from './views/InvitationsView.vue'
+import CreateView from './views/CreateView.vue'
 import SessionsView from './views/SessionsView.vue'
+import SetView from './views/SetView.vue'
 import StatusView from './views/StatusView.vue'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title' } },
+      // `wide`: uses the whole width. `nav`: the section marked in the navigation.
+      { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title', wide: true, nav: 'sessions' } },
+      { path: '/crear', component: CreateView, meta: { signedIn: true, title: 'create.title', wide: true, nav: 'sessions' } },
+      { path: '/sesiones/:id', component: SetView, meta: { signedIn: true, title: 'set.tab', wide: true, nav: 'sessions' } },
       { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title' } },
       {
         path: '/invitaciones',

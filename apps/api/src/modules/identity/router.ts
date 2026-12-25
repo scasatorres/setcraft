@@ -11,6 +11,14 @@ import { Router, type CookieOptions, type Request, type RequestHandler, type Res
 import type { Pool } from 'pg'
 import { invitations, spotifyTokens, users, webSessions } from '../../db/schema'
 import { describeError } from '../../errors'
+import {
+  readCookie,
+  SESSION_COOKIE,
+  SESSION_COOKIE_AGE,
+  sessionAuthenticator,
+  sessionCookie,
+  sessionExpiry,
+} from './authentication'
 import { createVault, randomId, sha256 } from './crypto'
 import {
   countWaiting,
@@ -42,13 +50,8 @@ export interface IdentityOptions {
   clientIp?: (request: Request) => string | undefined
 }
 
-const SESSION_COOKIE = 'setcraft_session'
 const LOGIN_COOKIE = 'setcraft_oauth'
-const DAY = 24 * 60 * 60 * 1000
 const LOGIN_TTL = 10 * 60 * 1000
-// Outlives the 30 idle days of the session, so the server can tell the user it expired.
-const SESSION_COOKIE_AGE = 90 * DAY
-const sessionExpiry = sql`now() + interval '30 days'`
 
 /** What the access screen calls each link that does not let in. */
 const linkRefusals: Record<Exclude<LinkStatus, 'valid'>, string> = {
@@ -56,14 +59,6 @@ const linkRefusals: Record<Exclude<LinkStatus, 'valid'>, string> = {
   expired: 'caducada',
   revoked: 'anulada',
   invalid: 'invalido',
-}
-
-function readCookie(request: Request, name: string) {
-  const pair = request.headers.cookie
-    ?.split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`))
-  return pair?.slice(name.length + 1)
 }
 
 export function identityRouter(pool: Pool, options: IdentityOptions) {
@@ -94,36 +89,10 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
   const music = options.music ?? spotifyMusicService(auth)
   const clientIp = options.clientIp ?? ((request: Request) => request.socket.remoteAddress)
   const redirectUri = `${auth.publicUrl}/api/auth/callback`
-  const cookie: CookieOptions = {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: auth.publicUrl.startsWith('https:'),
-    path: '/',
-  }
+  const cookie = sessionCookie(auth)
   const loginCookie: CookieOptions = { ...cookie, path: '/api/auth' }
 
-  /** The user of a live session, which this use renews; otherwise answers 401. */
-  async function authenticate(request: Request, response: Response) {
-    const id = readCookie(request, SESSION_COOKIE)
-    if (id) {
-      const [user] = await db
-        .update(webSessions)
-        .set({ expiresAt: sessionExpiry })
-        .from(users)
-        .where(
-          sql`${webSessions.idHash} = ${vault.hashSession(id)} and ${webSessions.expiresAt} > now() and ${users.id} = ${webSessions.userId}
-            and (${users.role} <> 'owner' or ${users.spotifyId} = ${auth!.ownerSpotifyId})`,
-        )
-        .returning({ id: users.id, role: users.role })
-      if (user) {
-        response.cookie(SESSION_COOKIE, id, { ...cookie, maxAge: SESSION_COOKIE_AGE })
-        return user
-      }
-      response.clearCookie(SESSION_COOKIE, cookie)
-    }
-    response.status(401).json({ error: id ? 'session_expired' : 'unauthenticated' })
-    return null
-  }
+  const authenticate = sessionAuthenticator(db, auth)
 
   /** Answers 429 and returns true once this address has tried too much. */
   async function limited(request: Request, response: Response, scope: 'login' | 'invitation') {

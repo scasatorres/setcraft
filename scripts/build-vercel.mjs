@@ -41,6 +41,8 @@ json(`${functionDir}/.vc-config.json`, {
   handler: 'index.cjs',
   launcherType: 'Nodejs',
   shouldAddHelpers: false,
+  // Making a set may wait 45 s for the catalog.
+  maxDuration: 60,
 })
 json(`${output}/config.json`, {
   version: 3,

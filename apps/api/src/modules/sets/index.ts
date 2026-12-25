@@ -1,2 +1,4 @@
 // Public interface of the sets module. Other modules import only from here.
-export {}
+export { referenceArtists } from './artists'
+export { camelot, generateSet, transition, type Candidate, type EngineInput, type ProposedEntry } from './engine'
+export { setsRouter, type SetsDependencies } from './router'

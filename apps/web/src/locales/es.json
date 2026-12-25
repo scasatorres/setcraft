@@ -89,7 +89,15 @@
   "sessions": {
     "title": "Mis sesiones",
     "emptyTitle": "Todavía no tienes sesiones",
-    "emptyText": "Elige perfil, duración y BPM. Recibirás una propuesta repartida en fases que puedes cambiar."
+    "emptyText": "Elige perfil, duración y BPM. Recibirás una propuesta repartida en fases que puedes cambiar.",
+    "create": "Crear sesión",
+    "createFirst": "Crear tu primera sesión",
+    "loading": "Cargando tus sesiones",
+    "error": {
+      "title": "No se han podido cargar tus sesiones",
+      "text": "Siguen guardadas. Comprueba tu conexión y vuelve a intentarlo.",
+      "reload": "Volver a cargar"
+    }
   },
   "account": {
     "title": "Cuenta",
@@ -211,6 +219,107 @@
     "withdrawn": {
       "title": "Acceso de «{label}» retirado",
       "text": "Sus datos se han borrado. Quita también su cuenta en el panel de Spotify para liberar la plaza allí."
+    }
+  },
+  "minutes": "{n} min",
+  "profiles": {
+    "name": {
+      "house": "House y tech house",
+      "techno": "Techno"
+    },
+    "short": {
+      "house": "House",
+      "techno": "Techno"
+    }
+  },
+  "phases": {
+    "warm": "Calentamiento",
+    "rise": "Subida",
+    "known": "Reconocibles",
+    "peak": "Pico",
+    "close": "Cierre"
+  },
+  "create": {
+    "title": "Crear sesión",
+    "profile": "Perfil",
+    "duration": "Duración (min)",
+    "durationError": "Entre {min} y {max} minutos.",
+    "about": "Unas {n} canciones. | Una {n} canción. | Unas {n} canciones.",
+    "bpm": "BPM central",
+    "bpmError": "Entre {min} y {max} BPM.",
+    "lower": "Bajar BPM",
+    "raise": "Subir BPM",
+    "split": "El perfil reparte el BPM y la popularidad entre las fases.",
+    "phases": "Fases",
+    "breather": "El pico incluye un respiro a mitad.",
+    "submit": "Crear sesión",
+    "creating": "Creando tu sesión…",
+    "wait": "Puede tardar unos segundos.",
+    "failures": {
+      "limit": {
+        "title": "Has llegado al límite de hoy",
+        "text": "Puedes crear 20 sesiones al día. Vuelve mañana."
+      },
+      "catalog": {
+        "title": "No se ha podido crear la sesión",
+        "text": "El catálogo de canciones no responde. Tus ajustes siguen aquí."
+      },
+      "failed": {
+        "title": "No se ha podido crear la sesión",
+        "text": "Algo ha fallado. Tus ajustes siguen aquí."
+      },
+      "unconfirmed": {
+        "title": "No sabemos si se ha creado",
+        "text": "Se ha cortado la conexión. Mira en tus sesiones antes de repetir."
+      }
+    }
+  },
+  "set": {
+    "tab": "Sesión",
+    "summaryLabel": "Resumen",
+    "summary": "{profile}, {duration} min, {bpm} BPM",
+    "tracks": "{n} canciones | {n} canción | {n} canciones",
+    "andGaps": "y {n} huecos | y {n} hueco | y {n} huecos",
+    "withWarning": "{n} transiciones con aviso | {n} transición con aviso | {n} transiciones con aviso",
+    "withoutData": "{n} canciones sin datos | {n} canción sin datos | {n} canciones sin datos",
+    "list": "Canciones por fase",
+    "phase": "{minutes} min, {from} a {to} BPM",
+    "key": "Tonalidad",
+    "noData": "Sin datos de BPM ni tonalidad",
+    "noBpm": "Sin datos de BPM",
+    "open": "Abrir en Spotify",
+    "openOf": "Abrir en Spotify: {title}",
+    "change": "{percent} de BPM{ideal}, de {from} a {to}",
+    "changeBpm": "{percent} de BPM{ideal}",
+    "ideal": "(ideal hasta 3 %)",
+    "warnings": {
+      "bpm": "Salto forzado",
+      "key": "Chocan las tonalidades"
+    },
+    "unchecked": "Transición sin comprobar: faltan datos",
+    "gap": {
+      "title": "Hueco de unos 4 minutos",
+      "bpm": "No hay canciones entre {from} y {to} BPM en los artistas del perfil.",
+      "used": "Las canciones entre {from} y {to} BPM ya están en esta sesión o en otras tuyas.",
+      "artist": "Las canciones que quedan entre {from} y {to} BPM repetirían artista seguido.",
+      "transition": "Las canciones que quedan entre {from} y {to} BPM saltan más del 6 % desde la anterior.",
+      "change": "Cambiar ajustes"
+    },
+    "attribution": "Títulos y artistas de Spotify, a través de ReccoBeats.",
+    "incomplete": {
+      "title": "El catálogo no respondió entero",
+      "text": "Esta sesión se hizo sin canciones de: {artists}."
+    },
+    "loading": "Cargando la sesión",
+    "toList": "Ir a mis sesiones",
+    "missing": {
+      "title": "No encontramos esta sesión",
+      "text": "Puede que se haya borrado o que el enlace no sea tuyo."
+    },
+    "failed": {
+      "title": "No se ha podido cargar la sesión",
+      "text": "Sigue guardada. Comprueba tu conexión y vuelve a intentarlo.",
+      "reload": "Volver a cargar"
     }
   }
 }

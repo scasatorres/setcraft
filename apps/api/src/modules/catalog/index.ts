@@ -1,2 +1,5 @@
 // Public interface of the catalog module. Other modules import only from here.
-export {}
+export { CatalogUnavailableError, createCatalog, LOAD_DEADLINE, type CatalogTrack } from './catalog'
+export type { CandidateSource, Deadline, Features, SourceArtist, SourceTrack, TrackFeatures } from './ports'
+export { reccoBeats, RECCOBEATS_URL } from './reccobeats'
+export { titleKey } from './title'

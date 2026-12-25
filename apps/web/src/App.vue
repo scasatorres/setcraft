@@ -11,8 +11,8 @@ const { locale, choose } = useLanguage()
 const route = useRoute()
 const session = useSessionStore()
 
-// The sets list uses the whole width; the rest are narrow forms.
-const width = computed(() => (route.path === '/' ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
+// The screens of the sets use the whole width; the rest are narrow forms.
+const width = computed(() => (route.meta.wide ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
 // One tab title per screen, in the chosen language.
 watchEffect(() => {
   const key = route.meta.title
@@ -37,6 +37,7 @@ const links = computed(() => [
           v-for="link in links"
           :key="link.to"
           :to="link.to"
+          :aria-current="route.meta.nav === link.name ? 'page' : undefined"
           class="inline-flex min-h-11 items-center border-b-3 border-transparent px-1.5 text-muted min-[24rem]:px-2.5 aria-[current=page]:border-neon aria-[current=page]:font-semibold aria-[current=page]:text-ink"
         >
           {{ t(`nav.${link.name}`) }}

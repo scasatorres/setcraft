@@ -1,10 +1,19 @@
+<script setup lang="ts">
+import type { PhaseKey } from '@setcraft/shared'
+import { phaseColor } from '../phases'
+
+defineProps<{ phases: { key: PhaseKey; minutes: number }[]; thin?: boolean }>()
+</script>
+
 <template>
-  <!-- Decoration: the phases of a sample set, sized by their minutes. -->
-  <div class="flex h-8 gap-0.5 overflow-hidden rounded-xs" aria-hidden="true">
-    <span class="basis-0 grow-20 bg-warm" />
-    <span class="basis-0 grow-20 bg-rise" />
-    <span class="basis-0 grow-20 bg-known" />
-    <span class="basis-0 grow-30 bg-peak" />
-    <span class="basis-0 grow-10 bg-close" />
+  <!-- Decoration: the phases of a set, sized by their minutes. -->
+  <div class="flex gap-0.5 overflow-hidden rounded-xs" :class="thin ? 'h-2' : 'h-8'" aria-hidden="true">
+    <span
+      v-for="phase in phases"
+      :key="phase.key"
+      class="basis-0"
+      :class="phaseColor[phase.key].fill"
+      :style="{ flexGrow: phase.minutes }"
+    />
   </div>
 </template>

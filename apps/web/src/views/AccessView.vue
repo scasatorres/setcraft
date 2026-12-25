@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppNotice from '../components/AppNotice.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
+import { samplePhases } from '../phases'
 import { checkInvitation, forgetInvitation, pendingInvitation } from '../invitation'
 import { useSessionStore } from '../stores/session'
 
@@ -126,7 +127,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
 <template>
   <main class="flex flex-col gap-8">
     <div class="flex flex-col gap-4">
-      <PhaseStrip />
+      <PhaseStrip :phases="samplePhases" />
       <h1 class="text-[1.75rem] leading-tight font-bold text-balance">
         {{ t(state === 'invitacion' ? 'access.invitedTitle' : 'access.title') }}
       </h1>

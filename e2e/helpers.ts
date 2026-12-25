@@ -52,6 +52,8 @@ export const test = base.extend<{ clean: void }>({
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       await sql('delete from invitations; delete from users; delete from usage_counters')
+      // The catalog outlives its users and is cached for 30 days: no test may find another's.
+      await sql('delete from tracks; delete from artists')
       await spotifyMode()
       await use()
     },

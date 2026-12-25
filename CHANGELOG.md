@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Crear sesión: eliges perfil (house y tech house, o techno), duración (20 a 240 minutos) y BPM, y recibes una propuesta repartida en fases, con BPM, tonalidad Camelot, avisos en las transiciones de más del 3 % o con choque de tonalidad, huecos que dicen por qué y un enlace «Abrir en Spotify» por canción. Se guarda y sale en «Mis sesiones»; las canciones de tus otras sesiones no se repiten. Hasta 20 sesiones en 24 horas. Las canciones, los títulos y el BPM vienen de ReccoBeats.
 - Invitaciones: si Spotify no admite la cuenta de quien abre un enlace, el propietario lo ve en la invitación, con la fecha, y un número junto a «Invitaciones» en la navegación. Se quita con «Ya la he añadido», o al entrar la persona, caducar o anularse la invitación. No se guarda ningún dato de la cuenta rechazada.
 - Invitaciones: el propietario crea enlaces de un solo uso que caducan a los 7 días, los copia, los anula y ve quién ha entrado. Quien abre uno entra con su cuenta de Spotify. Hay 5 plazas entre personas e invitaciones pendientes. El propietario puede retirar el acceso a quien ya entró: se borran sus datos al momento y la plaza queda libre; su cuenta se quita aparte en el panel de Spotify.
 - El asistente avisa de que el token de Vercel debe abarcar el equipo y todos sus proyectos: limitado a uno falla con `team_unauthorized`.
