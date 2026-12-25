@@ -321,6 +321,44 @@
       "title": "No se ha podido cargar la sesión",
       "text": "Sigue guardada. Comprueba tu conexión y vuelve a intentarlo.",
       "reload": "Volver a cargar"
+    },
+    "curve": {
+      "label": "Curva de la sesión",
+      "energy": "La energía va de {min} a {max} sobre 10",
+      "byPhase": "Media por fase: {phases}",
+      "phaseUnknown": "{phase} sin datos",
+      "noEnergyAtAll": "Sin datos de energía",
+      "bpm": "El BPM va de {min} a {max}",
+      "noBpmAtAll": "Sin datos de BPM",
+      "gaps": "{n} huecos | {n} hueco | {n} huecos",
+      "noBpm": "{n} canciones sin BPM | {n} canción sin BPM | {n} canciones sin BPM",
+      "noEnergy": "{n} canciones sin energía | {n} canción sin energía | {n} canciones sin energía",
+      "bars": "Barras: energía",
+      "line": "Línea: BPM",
+      "warningMark": "! aviso",
+      "gapMark": "? hueco"
+    },
+    "rename": {
+      "open": "Cambiar nombre",
+      "label": "Nombre",
+      "invalid": "Escribe entre 1 y 60 caracteres.",
+      "confirm": "Guardar",
+      "cancel": "Cancelar",
+      "failed": {
+        "title": "No se ha confirmado el cambio",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
+    },
+    "delete": {
+      "open": "Borrar sesión",
+      "title": "¿Borrar «{name}»?",
+      "text": "Sus canciones podrán salir en tus próximas sesiones. No se puede deshacer.",
+      "confirm": "Borrar sesión",
+      "cancel": "Cancelar",
+      "failed": {
+        "title": "No se ha confirmado el borrado",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
     }
   },
   "artists": {

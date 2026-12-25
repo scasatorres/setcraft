@@ -51,6 +51,7 @@ const track = (position: number, over: object = {}) => ({
   artists: ['One', 'Two'],
   bpm: 126,
   camelot: '8A',
+  energy: 0.5,
   url: `https://open.spotify.com/track/t${position}`,
   transition: null,
   ...over,
@@ -212,6 +213,171 @@ describe('a set', () => {
     await flushPromises()
 
     expect(document.activeElement?.textContent).toBe('House, 25 dic')
+  })
+})
+
+const button = (view: Awaited<ReturnType<typeof open>>['view'], text: string) =>
+  view.findAll('button').find((b) => b.text() === text)!
+/** The open one, with its buttons. */
+const dialog = (view: Awaited<ReturnType<typeof open>>['view']) => view.find('dialog[open]')
+const choose = async (view: Awaited<ReturnType<typeof open>>['view'], text: string) => {
+  await dialog(view).findAll('button').find((b) => b.text() === text)!.trigger('click')
+  await flushPromises()
+}
+const noContent = () => new Response(null, { status: 204 })
+
+describe('the curve on the page of a set', () => {
+  it('describes what it draws, in both languages', async () => {
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const label = () => view.find('svg[role="img"]').attributes('aria-label')
+
+    expect(label()).toBe(
+      'Curva de la sesión. La energía va de 5 a 5 sobre 10. Media por fase: Calentamiento 5, Subida 5. ' +
+        'El BPM va de 126 a 131. 1 transición con aviso. 1 hueco. 1 canción sin BPM.',
+    )
+
+    view.vm.$i18n.locale = 'en'
+    await flushPromises()
+
+    expect(label()).toContain('Curve of the set. Energy goes from 5 to 5 out of 10.')
+    expect(label()).toContain('BPM goes from 126 to 131. 1 transition with a warning. 1 gap. 1 track without BPM.')
+  })
+})
+
+describe('renaming a set', () => {
+  async function ask(answer: Answer) {
+    const opened = await open(`/sesiones/${id}`, (path, method, body) =>
+      method === 'GET' ? Response.json(detail) : answer(path, method, body),
+    )
+    await button(opened.view, 'Cambiar nombre').trigger('click')
+    return opened
+  }
+  const save = async (view: Awaited<ReturnType<typeof open>>['view'], name: string) => {
+    await view.find('#set-name').setValue(name)
+    await view.find('dialog[open] form').trigger('submit')
+    await flushPromises()
+  }
+
+  it('saves the name without the spaces around and shows it', async () => {
+    const sent: unknown[] = []
+    const { view } = await ask((path, method, body) => {
+      sent.push([path, method, JSON.parse(body!)])
+      return noContent()
+    })
+    expect((view.find('#set-name').element as HTMLInputElement).value).toBe('House, 25 dic')
+
+    await save(view, `  ${'x'.repeat(60)}  `)
+
+    expect(sent).toEqual([[`/api/sets/${id}`, 'PATCH', { name: 'x'.repeat(60) }]])
+    expect(view.find('h1').text()).toBe('x'.repeat(60))
+    expect(document.title).toBe(`${'x'.repeat(60)} | setcraft`)
+    expect(dialog(view).exists()).toBe(false)
+  })
+
+  it.each(['   ', 'x'.repeat(61)])('does not send "%s"', async (name) => {
+    const answer = vi.fn()
+    const { view } = await ask(answer)
+
+    await save(view, name)
+
+    expect(answer).not.toHaveBeenCalled()
+    expect(view.text()).toContain('Escribe entre 1 y 60 caracteres.')
+    expect(document.activeElement?.id).toBe('set-name')
+  })
+
+  it('keeps the old name and what was written when it fails', async () => {
+    const { view } = await ask(() => new Response(null, { status: 500 }))
+
+    await save(view, 'Other')
+
+    expect(dialog(view).text()).toContain('No se ha confirmado el cambio')
+    expect(view.find('h1').text()).toBe('House, 25 dic')
+    expect((view.find('#set-name').element as HTMLInputElement).value).toBe('Other')
+  })
+
+  it('does not send again nor close while it waits', async () => {
+    let respond!: (response: Response) => void
+    const answer = vi.fn(() => new Promise<Response>((resolve) => (respond = resolve)))
+    const { view } = await ask(answer)
+
+    await save(view, 'Other')
+    await view.find('dialog[open] form').trigger('submit')
+    await choose(view, 'Cancelar')
+
+    expect(answer).toHaveBeenCalledTimes(1)
+    expect(dialog(view).exists()).toBe(true)
+    respond(noContent())
+    await flushPromises()
+    expect(dialog(view).exists()).toBe(false)
+  })
+
+  it('says when the set is not there', async () => {
+    const { view } = await ask(() => Response.json({ error: 'not_found' }, { status: 404 }))
+
+    await save(view, 'Other')
+
+    expect(view.text()).toContain('No encontramos esta sesión')
+  })
+})
+
+describe('deleting a set', () => {
+  const other = { ...summary, id: '00000000-0000-4000-8000-000000000002', phases: [] }
+
+  async function ask(answer: Answer) {
+    const calls: string[] = []
+    const opened = await open(`/sesiones/${id}`, (path, method) => {
+      if (method !== 'GET') {
+        calls.push(`${method} ${path}`)
+        return answer(path, method)
+      }
+      return Response.json(path === '/api/sets' ? { sets: [other] } : detail)
+    })
+    await button(opened.view, 'Borrar sesión').trigger('click')
+    return { ...opened, calls }
+  }
+
+  it('asks first, and cancelling changes nothing', async () => {
+    const { view, router, calls } = await ask(vi.fn())
+    expect(dialog(view).text()).toContain('¿Borrar «House, 25 dic»?')
+
+    await choose(view, 'Cancelar')
+
+    expect(calls).toEqual([])
+    expect(dialog(view).exists()).toBe(false)
+    expect(router.currentRoute.value.path).toBe(`/sesiones/${id}`)
+  })
+
+  it.each([204, 404])('goes to the list, on its title, after a %i', async (status) => {
+    const { view, router, calls } = await ask(() => new Response(null, { status }))
+
+    await choose(view, 'Borrar sesión')
+
+    expect(calls).toEqual([`DELETE /api/sets/${id}`])
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(document.activeElement?.textContent).toBe('Mis sesiones')
+  })
+
+  it('stays and says so when it fails', async () => {
+    const { view, router } = await ask(() => {
+      throw new TypeError('network')
+    })
+
+    await choose(view, 'Borrar sesión')
+
+    expect(dialog(view).text()).toContain('No se ha confirmado el borrado')
+    expect(router.currentRoute.value.path).toBe(`/sesiones/${id}`)
+  })
+
+  it('does not move whoever left before the answer', async () => {
+    let respond!: (response: Response) => void
+    const { view, router } = await ask(() => new Promise<Response>((resolve) => (respond = resolve)))
+    await choose(view, 'Borrar sesión')
+    await router.push('/cuenta')
+
+    respond(noContent())
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/cuenta')
   })
 })
 

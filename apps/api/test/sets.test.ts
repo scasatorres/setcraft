@@ -344,3 +344,107 @@ describe('whose a set is', () => {
     base = previous
   })
 })
+
+const missing = '00000000-0000-4000-8000-000000000000'
+const rename = (cookie: string, id: string, json: unknown = { name: 'Friday' }) =>
+  call(`/api/sets/${id}`, { method: 'PATCH', cookie, json })
+const remove = (cookie: string, id: string) => call(`/api/sets/${id}`, { method: 'DELETE', cookie })
+const listed = async (cookie: string) => setListSchema.parse((await call('/api/sets', { cookie })).body).sets
+
+describe('the energy of a set', () => {
+  it('comes with each track, or null when unknown', async () => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+    expect(tracksOf(await read(cookie, id)).map((track) => track.energy)).toEqual(Array(15).fill(0.5))
+
+    await pool.query('update tracks set energy = null')
+
+    expect(tracksOf(await read(cookie, id)).map((track) => track.energy)).toEqual(Array(15).fill(null))
+  })
+})
+
+describe('renaming and deleting a set', () => {
+  it('needs a signed-in user and the origin of the web', async () => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+
+    expect((await rename('', id)).status).toBe(401)
+    expect((await remove('', id)).status).toBe(401)
+    for (const method of ['PATCH', 'DELETE']) {
+      const response = await fetch(`${base}/api/sets/${id}`, {
+        method,
+        headers: { cookie, origin: 'https://evil.example' },
+      })
+      expect(response.status).toBe(403)
+    }
+    expect(await listed(cookie)).toHaveLength(1)
+  })
+
+  it("answers 404 for another person's, an unknown one and a broken ID, and changes nothing", async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id } = (await create(owner)).body
+
+    for (const target of [id, missing, 'nope']) {
+      expect((await rename(friend, target)).status).toBe(404)
+      expect((await remove(friend, target)).status).toBe(404)
+    }
+
+    expect(await listed(owner)).toMatchObject([{ id, name: 'House, 25 dic' }])
+    expect(tracksOf(await read(owner, id))).toHaveLength(15)
+  })
+
+  it('renames it, also to the name of another one', async () => {
+    const cookie = await signIn()
+    const first = (await create(cookie)).body.id
+    const second = (await create(cookie, { name: 'Other' })).body.id
+
+    expect((await rename(cookie, first, { name: `  ${'x'.repeat(60)} ` })).status).toBe(204)
+    expect((await rename(cookie, second, { name: 'x'.repeat(60) })).status).toBe(204)
+
+    expect((await read(cookie, first)).name).toBe('x'.repeat(60))
+    expect((await listed(cookie)).map((set) => set.name)).toEqual(['x'.repeat(60), 'x'.repeat(60)])
+  })
+
+  it.each([{}, { name: '   ' }, { name: 'x'.repeat(61) }, { name: 5 }])('refuses the name %j', async (json) => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+
+    expect((await rename(cookie, id, json)).status).toBe(400)
+    expect((await read(cookie, id)).name).toBe('House, 25 dic')
+  })
+
+  it('takes its phases and tracks with it, and frees its songs', async () => {
+    const cookie = await signIn()
+    // Three artists only, and the longest sets: the first one takes most of what there is.
+    const over = { duration: 240, artistIds: referenceArtists.house.slice(0, 3).map((artist) => artist.id) }
+    const urls = async (id: string) => tracksOf(await read(cookie, id)).map((track) => track.url)
+    const first = (await create(cookie, over)).body.id
+    const taken = await urls(first)
+    const second = (await create(cookie, over)).body.id
+    const left = await urls(second)
+    expect(left.filter((url) => taken.includes(url))).toEqual([])
+
+    expect((await remove(cookie, first)).status).toBe(204)
+    expect((await remove(cookie, second)).status).toBe(204)
+
+    expect((await call(`/api/sets/${first}`, { cookie })).status).toBe(404)
+    expect(await listed(cookie)).toEqual([])
+    expect([await count('set_phases'), await count('set_tracks')]).toEqual([0, 0])
+    const third = (await create(cookie, over)).body.id
+    const again = await urls(third)
+    expect(again.length).toBeGreaterThan(left.length)
+    expect(again.filter((url) => taken.includes(url))).not.toEqual([])
+    expect((await remove(cookie, first)).status).toBe(404)
+  })
+
+  it('does not give back the generation it used', async () => {
+    const cookie = await signIn()
+    const ids: string[] = []
+    for (let i = 0; i < 20; i++) ids.push((await create(cookie)).body.id)
+
+    expect((await remove(cookie, ids[0]!)).status).toBe(204)
+
+    expect((await create(cookie)).status).toBe(429)
+  })
+})
