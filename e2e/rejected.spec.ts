@@ -322,7 +322,7 @@ for (const width of [320, 1280]) {
 
     const card = entry(page, LONG)
     await expect(card.getByText('Spotify does not')).toBeVisible()
-    await expect(card.getByText('Spotify does not')).toContainText(dayAndMonth(new Date(), 'en-GB'))
+    await expect(card.getByText('Spotify does not')).toContainText(dayAndMonth(new Date(), 'en'))
     await expect(card).not.toContainText(/Intentó|añadido|invitations\./)
     await expect(nav(page, 'Invitations')).toHaveAccessibleName(/^Invitations\D*1 account to add (in|to|on) Spotify$/)
     await expect(nav(page, 'Invitations').getByText('1', { exact: true })).toBeInViewport({ ratio: 1 })
