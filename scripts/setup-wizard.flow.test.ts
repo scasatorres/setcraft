@@ -14,7 +14,10 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// These tests start many processes: on a busy machine they take longer than 5 s.
+vi.setConfig({ testTimeout: 30_000 })
 
 const script = resolve(import.meta.dirname, 'setup-wizard.sh')
 const neonKey = 'fake-neon-key-1234'
