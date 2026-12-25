@@ -62,11 +62,13 @@ export const useSetsStore = defineStore('sets', () => {
       return 'unconfirmed'
     }
     if (response.status === 401) return 'expired'
-    if (response.status === 429) return 'limit'
     try {
       const body: unknown = await response.json()
       if (response.ok) return createdSetSchema.parse(body)
-      return (body as { error?: string }).error === 'catalog_unavailable' ? 'catalog' : 'failed'
+      const { error } = body as { error?: unknown }
+      // The firewall also answers 429: only the API's own says the day is used up.
+      if (response.status === 429 && error === 'too_many_sets') return 'limit'
+      return error === 'catalog_unavailable' ? 'catalog' : 'failed'
     } catch {
       return response.ok ? 'unconfirmed' : 'failed'
     }

@@ -15,7 +15,7 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 - **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify.
 - **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
 - **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
-- **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y de sesiones por persona en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales.
+- **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y de sesiones por persona en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales. En producción, el firewall de Vercel admite 100 peticiones por minuto a `/api` desde cada IP y responde 429 a las que sobran; la web estática no cuenta.
 - **Entrega continua:** fusionar en `main` prueba, aplica Terraform, migra, publica y comprueba. El plan que borre o recree la base de datos o el proyecto se frena.
 - **Pruebas contra lo que se publica:** Vitest con PostgreSQL real; Playwright, en móvil y escritorio, sobre la función empaquetada, con Spotify y ReccoBeats simulados.
 
@@ -134,5 +134,6 @@ Para cambiar una clave (por ejemplo, cuando caduque el token de Vercel): `--olvi
 - El estado de Terraform está en el esquema `setcraft` del proyecto de Neon aparte, con bloqueo. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Si pierdes ese proyecto hay que importar los recursos; conserva el archivo local como copia.
 - Si cambias la contraseña en Neon, sube la variable `DATABASE_URL_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
 - Terraform genera `APP_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `APP_SECRET_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
+- El límite de peticiones está en `infra/modules/hosting`. Vercel lleva la cuenta por separado en cada región, y quienes comparten IP comparten el límite. El plan gratuito admite una sola regla, y Terraform sustituye toda la configuración del firewall del proyecto: las reglas creadas a mano en el panel se pierden.
 - Quien controle `main` o tu cuenta de GitHub controla Neon y Vercel.
 - A mano, en Vercel: acceso de su app de GitHub al repositorio y exclusión del uso de datos para entrenar IA.

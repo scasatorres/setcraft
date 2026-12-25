@@ -75,6 +75,35 @@ resource "vercel_project" "this" {
   }
 }
 
+# One rule is all the free plan allows. Replaces whatever the panel holds, and
+# counts per address in each region.
+resource "vercel_firewall_config" "this" {
+  project_id = vercel_project.this.id
+
+  rules {
+    rule {
+      name = "Limit API requests per address"
+      condition_group = [{
+        conditions = [{
+          type  = "path"
+          op    = "pre"
+          value = "/api"
+        }]
+      }]
+      action = {
+        action = "rate_limit"
+        rate_limit = {
+          algo   = "fixed_window"
+          window = 60
+          limit  = 100
+          keys   = ["ip"]
+          action = "rate_limit"
+        }
+      }
+    }
+  }
+}
+
 resource "vercel_project_environment_variable" "database_url" {
   project_id = vercel_project.this.id
   key        = "DATABASE_URL"
