@@ -73,15 +73,19 @@ export const useInvitationsStore = defineStore('invitations', () => {
       created.value = createdInvitationSchema.parse(await response.json())
     })
 
-  const revoke = (id: string) =>
-    act(`/${id}/revoke`, 'POST', undefined, async () => {
+  /** Ends what an invitation gives: its link is no longer worth showing. */
+  const end = (id: string, how: 'revoke' | 'withdraw') =>
+    act(`/${id}/${how}`, 'POST', undefined, async () => {
       if (created.value?.id === id) created.value = null
     })
+
+  const revoke = (id: string) => end(id, 'revoke')
+  const withdraw = (id: string) => end(id, 'withdraw')
 
   const remove = (id: string) => act(`/${id}`, 'DELETE')
 
   /** The link is not kept once the screen is left. */
   const forgetLink = () => (created.value = null)
 
-  return { status, list, seats, created, load, create, revoke, remove, forgetLink }
+  return { status, list, seats, created, load, create, revoke, withdraw, remove, forgetLink }
 })

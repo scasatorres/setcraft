@@ -150,8 +150,8 @@
     },
     "full": {
       "title": "No seats left",
-      "text": "Spotify admits 5 people besides you. To create another one, revoke a pending invitation.",
-      "textNoPending": "Spotify admits 5 people besides you, and all of them are already in. Access cannot be withdrawn from setcraft yet."
+      "text": "Spotify admits 5 people besides you. Revoke a pending invitation or withdraw an access to create another one.",
+      "textNoPending": "Spotify admits 5 people besides you, and all of them are already in. To create another invitation, withdraw an access."
     },
     "empty": {
       "title": "You have not invited anyone yet",
@@ -192,6 +192,19 @@
     },
     "remove": "Remove from list",
     "removeOf": "Remove “{label}” from the list",
-    "panel": "Open the Spotify dashboard"
+    "panel": "Open the Spotify dashboard",
+    "withdraw": {
+      "open": "Withdraw access",
+      "of": "Withdraw access from “{label}”",
+      "title": "Withdraw access from “{label}”?",
+      "text": "Their sessions and all their data are deleted now. This cannot be undone.",
+      "kept": "Their account is removed separately in the Spotify dashboard. The playlists they exported stay in their Spotify.",
+      "confirm": "Withdraw and delete data",
+      "cancel": "Cancel"
+    },
+    "withdrawn": {
+      "title": "Access of “{label}” withdrawn",
+      "text": "Their data has been deleted. Also remove their account in the Spotify dashboard to free the seat there."
+    }
   }
 }

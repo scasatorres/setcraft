@@ -2,7 +2,7 @@
 
 Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
 
-**Estado:** en construcción. Hoy funcionan el acceso y las invitaciones: el propietario entra con Spotify e invita con enlaces de un solo uso, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no se puede retirar el acceso a quien ya entró. Todavía no genera sesiones ni exporta listas.
+**Estado:** en construcción. Hoy funcionan el acceso y las invitaciones: el propietario entra con Spotify e invita con enlaces de un solo uso y puede retirar el acceso a quien ya entró, y cada persona puede salir del dispositivo y borrar sus datos. Todavía no genera sesiones ni exporta listas.
 
 ## El problema
 
@@ -67,6 +67,8 @@ Sin configurar, la app arranca y el acceso indica que no está disponible. Para 
 En «Invitaciones», que solo ve el propietario, crea un enlace con un apodo y envíalo: se muestra una sola vez, sirve una vez y caduca a los 7 días. Hay 5 plazas entre personas e invitaciones pendientes, que es lo que admite Spotify además del propietario.
 
 La cuenta de cada persona debe estar además en los usuarios de la app del [panel de Spotify](https://developer.spotify.com/dashboard). Si alguien borra sus datos, aparece como «Se fue»: quita también su cuenta allí.
+
+«Retirar acceso» borra al momento a la persona, sus tokens, sus accesos web y su invitación, y libera la plaza; para volver necesita otra invitación. Su cuenta se quita aparte en el panel.
 
 ## Comprobaciones
 
