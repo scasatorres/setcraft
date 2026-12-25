@@ -97,7 +97,7 @@ neon_url() {
   local url
   url=$(neon_api "/projects/$1/connection_uri?database_name=$2&role_name=$3&pooled=$4" \
     | jq -r '.uri // empty') && [[ -n "$url" ]] \
-    || { warn "Neon no ha devuelto la cadena de conexión."; return 1; }
+    || { warn "Neon no ha devuelto la cadena de conexión." >&2; return 1; }
   printf '%s' "$url"
 }
 

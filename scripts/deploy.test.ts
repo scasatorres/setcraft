@@ -314,6 +314,10 @@ describe('release', () => {
     expect(run.log('curl.env')).not.toContain(appPassword)
   })
 
+  it('says that Neon gave no connection string', () => {
+    expect(deploy('release', { POOLER_ANSWER: '{}' }).output).toContain('Neon no ha devuelto la cadena de conexión.')
+  })
+
   it.each([
     ['Neon gives no pooled URL', { POOLER_ANSWER: '{}' }],
     ['the URL of the owner has no password', { DIRECT_URL: 'postgres://app@db.example.com/setcraft' }],

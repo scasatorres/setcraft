@@ -95,7 +95,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) {
     // The logs of the deployment are public, and network errors name the host.
     const { syscall, code, message } = error as NodeJS.ErrnoException
-    console.error('Application role not set up:', syscall ? code : message)
+    // With several addresses, the error of the connection has a code and no message.
+    console.error('Application role not set up:', syscall || !message ? code : message)
     process.exitCode = 1
   }
 }
