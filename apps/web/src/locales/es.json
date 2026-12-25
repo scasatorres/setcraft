@@ -23,7 +23,8 @@
     "label": "Principal",
     "sessions": "Sesiones",
     "invitations": "Invitaciones",
-    "account": "Cuenta"
+    "account": "Cuenta",
+    "waiting": "{n} cuentas por añadir en Spotify | {n} cuenta por añadir en Spotify | {n} cuentas por añadir en Spotify"
   },
   "access": {
     "tab": "Entrar",
@@ -166,6 +167,11 @@
     "failed": {
       "title": "No se ha podido completar",
       "text": "Comprueba tu conexión y vuelve a intentarlo."
+    },
+    "rejected": {
+      "text": "Intentó entrar el {date}, pero Spotify no admite su cuenta. Pídele el nombre y el correo de su cuenta, añádela en el panel y dile que vuelva a abrir su enlace.",
+      "done": "Ya la he añadido",
+      "doneOf": "Ya la he añadido: «{label}»"
     },
     "list": "Personas e invitaciones",
     "status": {

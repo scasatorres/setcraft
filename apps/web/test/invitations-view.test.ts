@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { createAppI18n } from '../src/i18n'
 import { createAppRouter } from '../src/router'
+import App from '../src/App.vue'
 import InvitationsView from '../src/views/InvitationsView.vue'
 
 const list = {
@@ -18,6 +19,7 @@ const list = {
       expiresAt: '2026-12-31T10:00:00.000Z',
       revokedAt: null,
       usedAt: null,
+      rejectedAt: null,
     },
     {
       id: '00000000-0000-4000-8000-000000000002',
@@ -27,6 +29,7 @@ const list = {
       expiresAt: '2026-12-08T10:00:00.000Z',
       revokedAt: '2026-12-02T10:00:00.000Z',
       usedAt: null,
+      rejectedAt: null,
     },
   ],
 }
@@ -403,5 +406,95 @@ describe('a withdrawal whose answer is lost', () => {
 
     expect(screen.view.text()).not.toContain('retirado')
     screen.view.unmount()
+  })
+})
+
+describe('an account that Spotify did not admit', () => {
+  // Two with the same label.
+  const ids = ['00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000006']
+  const refused = (id: string) => ({ ...list.invitations[0]!, id, rejectedAt: '2026-12-25T10:00:00.000Z' })
+
+  function server(waiting = ids, status = 204) {
+    let left = [...waiting]
+    const posted: string[] = []
+    network((method, path) => {
+      if (path === '/api/me') return Response.json({ role: 'owner', waiting: left.length })
+      if (method === 'GET') {
+        return Response.json({
+          seats: { people: 0, pending: waiting.length, max: 5 },
+          invitations: waiting.map((id) => (left.includes(id) ? refused(id) : { ...refused(id), rejectedAt: null })),
+        })
+      }
+      posted.push(path)
+      if (status !== 500) left = left.filter((id) => !path.includes(id))
+      return new Response(null, { status })
+    })
+    return posted
+  }
+
+  async function openApp(path = '/invitaciones') {
+    const router = createAppRouter(createMemoryHistory())
+    const pinia = createPinia()
+    // The guard of the router reads the store before the app is mounted.
+    setActivePinia(pinia)
+    await router.push(path)
+    const view = mount(App, { attachTo: document.body, global: { plugins: [pinia, router, createAppI18n()] } })
+    await flushPromises()
+    const link = () => view.find('nav a[href="/invitaciones"]')
+    const press = async () => {
+      await view.findAll('button').find((b) => b.text() === done())!.trigger('click')
+      await flushPromises()
+    }
+    const done = () => (localStorage.getItem('setcraft.locale') === 'en' ? 'I have added it' : 'Ya la he añadido')
+    return { view, router, link, press }
+  }
+
+  it.each([
+    ['es', 'Intentó entrar el 25 dic, pero Spotify no admite su cuenta.', '2 cuentas por añadir en Spotify', '1 cuenta por añadir en Spotify'],
+    ['en', 'They tried to sign in on Dec 25, but Spotify does not admit their account.', '2 accounts to add in Spotify', '1 account to add in Spotify'],
+  ])('is told in %s on its card and in the navigation until the owner adds it', async (locale, text, two, one) => {
+    localStorage.setItem('setcraft.locale', locale)
+    const posted = server()
+    const { view, link, press } = await openApp()
+    expect(view.find('li').text()).toContain(text)
+    expect(view.find('li a').attributes('href')).toBe('https://developer.spotify.com/dashboard')
+    expect(link().text()).toContain(two)
+
+    await press()
+
+    expect(posted).toEqual([`/api/invitations/${ids[0]}/registered`])
+    expect(view.findAll('li')[0]!.text()).not.toContain(text)
+    expect(link().text()).toContain(one)
+    expect(document.activeElement?.tagName).toBe('H2')
+
+    await press()
+
+    expect(link().text()).not.toContain('Spotify')
+    view.unmount()
+  })
+
+  it.each([
+    [409, 'H2'],
+    [500, 'DIV'],
+  ])('moves the focus on when the answer is %i', async (status, focused) => {
+    server([ids[0]!], status)
+    const { view, press } = await openApp()
+
+    await press()
+
+    expect(document.activeElement?.tagName).toBe(focused)
+    view.unmount()
+  })
+
+  it('is counted on any screen, and not at all when there is none', async () => {
+    server()
+    const busy = await openApp('/cuenta')
+    expect(busy.link().text()).toContain('2 cuentas por añadir en Spotify')
+    busy.view.unmount()
+
+    server([])
+    const idle = await openApp('/cuenta')
+    expect(idle.link().text()).toBe('Invitaciones')
+    idle.view.unmount()
   })
 })

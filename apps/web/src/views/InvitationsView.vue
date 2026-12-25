@@ -144,6 +144,10 @@ async function remove(id: string) {
   await follow(await run(() => store.remove(id)))
 }
 
+async function registered(id: string) {
+  await follow(await run(() => store.registered(id)))
+}
+
 async function load() {
   if ((await store.load()) === 'expired') await router.push('/entrar')
   else await focusWithdrawn()
@@ -293,6 +297,30 @@ onUnmounted(() => {
               >
                 {{ t(`invitations.status.${invitation.status}`) }}
               </span>
+            </div>
+            <div v-if="invitation.rejectedAt" class="flex flex-col gap-1">
+              <p class="text-sm text-warn">
+                <strong aria-hidden="true">! </strong>
+                {{ t('invitations.rejected.text', { date: day(invitation.rejectedAt) }) }}
+              </p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <a
+                  href="https://developer.spotify.com/dashboard"
+                  rel="noreferrer"
+                  class="inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3"
+                >
+                  {{ t('invitations.panel') }}
+                </a>
+                <button
+                  type="button"
+                  class="btn"
+                  :aria-label="t('invitations.rejected.doneOf', { label: invitation.label })"
+                  :aria-disabled="busy"
+                  @click="registered(invitation.id)"
+                >
+                  {{ t('invitations.rejected.done') }}
+                </button>
+              </div>
             </div>
             <!-- Who left has more to read: the text goes on its own, above the two actions. -->
             <p v-if="invitation.status === 'left'" class="text-sm text-muted">{{ when(invitation) }}</p>

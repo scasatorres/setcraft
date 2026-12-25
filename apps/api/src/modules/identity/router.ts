@@ -12,7 +12,14 @@ import type { Pool } from 'pg'
 import { invitations, spotifyTokens, users, webSessions } from '../../db/schema'
 import { describeError } from '../../errors'
 import { createVault, randomId, sha256 } from './crypto'
-import { findLink, invitationsRouter, jsonBody, lockInvitations } from './invitations'
+import {
+  countWaiting,
+  findLink,
+  invitationsRouter,
+  jsonBody,
+  lockInvitations,
+  markRejected,
+} from './invitations'
 import { MusicServiceError, type MusicService } from './music-service'
 import { countAttempt, deleteExpiredAttempts } from './rate-limit'
 import { spotifyMusicService } from './spotify'
@@ -184,7 +191,19 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
     if (typeof code !== 'string' || !code) return 'no-disponible'
 
     const tokens = await music.exchangeCode({ code, codeVerifier: login.verifier, redirectUri })
-    const spotifyId = await music.currentUserId(tokens.accessToken)
+    let spotifyId: string
+    try {
+      spotifyId = await music.currentUserId(tokens.accessToken)
+    } catch (error) {
+      const refused = error instanceof MusicServiceError && error.reason === 'not_registered'
+      if (refused && login.invitation) {
+        // So the owner knows. Failing to note it does not change what the person is told.
+        await markRejected(db, vault.hashInvitation(login.invitation)).catch((failure) =>
+          console.error('Could not note the refused account:', describeError(failure)),
+        )
+      }
+      throw error
+    }
 
     const sessionId = randomId()
     const refusal = await db.transaction(async (tx) => {
@@ -268,7 +287,10 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
   router.get('/me', async (request, response) => {
     const user = await authenticate(request, response)
     if (!user) return
-    const body: Me = { role: user.role }
+    const body: Me = {
+      role: user.role,
+      ...(user.role === 'owner' && { waiting: await countWaiting(db) }),
+    }
     response.json(body)
   })
 

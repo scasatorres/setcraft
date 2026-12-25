@@ -41,6 +41,8 @@ export const invitations = pgTable('invitations', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   usedAt: timestamp('used_at', { withTimezone: true }),
+  /** Last time Spotify refused the account of whoever tried the link. Nothing else is kept of it. */
+  rejectedAt: timestamp('rejected_at', { withTimezone: true }),
   /** Emptied when the person deletes their data: the invitation stays, without them. */
   userId: uuid('user_id')
     .unique()
