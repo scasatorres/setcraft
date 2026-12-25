@@ -31,7 +31,6 @@ export const referenceArtists: Record<ProfileId, ReferenceArtist[]> = {
     { id: '50ZyjIaVHOy5Xt7FLJ7RZl', name: 'Sam Paganini' },
     { id: '21A7bhIL1m6CNZn8y57PIZ', name: 'Reinier Zonneveld' },
     { id: '144HzhpLjcR9k37w5Ico9B', name: 'Deborah De Luca' },
-    { id: '3wkaDi2HJV3eCaBJ4iH6om', name: 'ANNA' },
     { id: '2ZvIFwl0BuQgHqWvDE80hC', name: 'Kobosil' },
     { id: '1vJHfCreWAS46V8RZ67ojo', name: 'Ben Klock' },
     { id: '3fI3Z6NnYoeSQjcqPQDbM4', name: 'Len Faki' },
