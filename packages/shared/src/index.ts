@@ -9,7 +9,11 @@ export const healthSchema = z.object({
 export type Health = z.infer<typeof healthSchema>
 
 /** Body of GET /api/me for a signed-in user. */
-export const meSchema = z.object({ role: z.enum(['owner', 'member']) })
+export const meSchema = z.object({
+  role: z.enum(['owner', 'member']),
+  /** Only for the owner: pending invitations whose account Spotify refused. */
+  waiting: z.number().int().nonnegative().optional(),
+})
 
 export type Me = z.infer<typeof meSchema>
 
@@ -51,6 +55,8 @@ export const invitationListSchema = z.object({
       expiresAt: z.iso.datetime(),
       revokedAt: z.iso.datetime().nullable(),
       usedAt: z.iso.datetime().nullable(),
+      /** Only on pending ones: the last time Spotify refused the account. */
+      rejectedAt: z.iso.datetime().nullable(),
     }),
   ),
 })

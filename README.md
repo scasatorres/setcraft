@@ -68,6 +68,8 @@ En «Invitaciones», que solo ve el propietario, crea un enlace con un apodo y e
 
 La cuenta de cada persona debe estar además en los usuarios de la app del [panel de Spotify](https://developer.spotify.com/dashboard). Si alguien borra sus datos, aparece como «Se fue»: quita también su cuenta allí.
 
+Si alguien lo intenta antes de estar añadido, Spotify rechaza su cuenta y la invitación no se gasta. Aparece un número junto a «Invitaciones» y, en su tarjeta, la fecha del último intento: pídele el nombre y el correo de su cuenta, añádela en el panel, pulsa «Ya la he añadido» y dile que vuelva a abrir su enlace. El número se actualiza al cargar la app o la lista.
+
 «Retirar acceso» borra al momento a la persona, sus tokens, sus accesos web y su invitación, y libera la plaza; para volver necesita otra invitación. Su cuenta se quita aparte en el panel.
 
 ## Comprobaciones

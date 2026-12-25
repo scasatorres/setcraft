@@ -40,6 +40,16 @@ const links = computed(() => [
           class="inline-flex min-h-11 items-center border-b-3 border-transparent px-2.5 text-muted aria-[current=page]:border-neon aria-[current=page]:font-semibold aria-[current=page]:text-ink"
         >
           {{ t(`nav.${link.name}`) }}
+          <template v-if="link.name === 'invitations' && session.waiting">
+            <span
+              aria-hidden="true"
+              class="ml-1.5 inline-flex min-w-5 justify-center rounded-full bg-warn px-1.5 text-xs font-bold text-booth tabular-nums"
+            >
+              {{ session.waiting }}
+            </span>
+            {{ ' ' }}
+            <span class="sr-only">{{ t('nav.waiting', session.waiting) }}</span>
+          </template>
         </RouterLink>
       </nav>
       <div v-else role="group" :aria-label="t('language.label')" class="flex gap-1">

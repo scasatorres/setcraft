@@ -166,7 +166,7 @@ describe('login', () => {
 
     const me = await call('/api/me', { cookie })
     expect(me.status).toBe(200)
-    expect(me.body).toEqual({ role: 'owner' })
+    expect(me.body).toEqual({ role: 'owner', waiting: 0 })
 
     const { rows } = await pool.query(
       `select u.spotify_id, t.*, s.id_hash from users u
@@ -731,12 +731,114 @@ describe('invitations', () => {
     ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/revoke'],
     ['DELETE', '/api/invitations/00000000-0000-4000-8000-000000000000'],
     ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/withdraw'],
+    ['POST', '/api/invitations/00000000-0000-4000-8000-000000000000/registered'],
   ])('leaves %s %s to the owner', async (method, path) => {
     const friend = await enterAs('friend', await invite(await owner()))
 
     expect((await call(path, { method })).status).toBe(401)
     expect((await call(path, { method, cookie: friend.cookie })).status).toBe(403)
     expect(await count('invitations')).toBe(1)
+  })
+
+  describe('an account that Spotify does not admit', () => {
+    const registered = (cookie: string, id: string) =>
+      call(`/api/invitations/${id}/registered`, { method: 'POST', cookie })
+    const me = async (cookie: string) => (await call('/api/me', { cookie })).body
+
+    async function fail(reason: 'not_registered' | 'unavailable', code?: string) {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      failure = new MusicServiceError(reason, 'Spotify answered 403')
+      const { to } = await enterAs('friend', code)
+      failure = undefined
+      return to
+    }
+
+    it('is noted on its pending invitation, which stays good, with the last attempt', async () => {
+      const cookie = await owner()
+      // Two with the same label: only the one tried is noted.
+      const code = await invite(cookie)
+      await invite(cookie)
+
+      expect(await fail('not_registered', code)).toBe('/entrar?estado=sin-alta')
+      await pool.query("update invitations set rejected_at = '2020-01-01' where rejected_at is not null")
+      await fail('not_registered', code)
+
+      const { invitations: entries } = await list(cookie)
+      const noted = entries.filter((entry: { rejectedAt: string | null }) => entry.rejectedAt)
+      expect(noted).toHaveLength(1)
+      expect(noted[0].status).toBe('pending')
+      expect(Date.parse(noted[0].rejectedAt)).toBeGreaterThan(Date.now() - 60_000)
+      expect(await me(cookie)).toEqual({ role: 'owner', waiting: 1 })
+      expect((await check(code)).body.status).toBe('valid')
+    })
+
+    it('is cleared by the owner once, and comes back if refused again', async () => {
+      const cookie = await owner()
+      const code = await invite(cookie)
+      await fail('not_registered', code)
+      const [entry] = (await list(cookie)).invitations
+
+      expect((await registered(cookie, entry.id)).status).toBe(204)
+      expect((await registered(cookie, entry.id)).status).toBe(409)
+      expect((await registered(cookie, 'x')).status).toBe(404)
+      expect(await me(cookie)).toEqual({ role: 'owner', waiting: 0 })
+      expect((await list(cookie)).invitations[0].rejectedAt).toBeNull()
+
+      await fail('not_registered', code)
+      expect(await me(cookie)).toEqual({ role: 'owner', waiting: 1 })
+    })
+
+    it.each([
+      ['the person gets in', async (code: string) => void (await enterAs('friend', code))],
+      ['it expires', async () => void (await expire())],
+      ['it is revoked', async () => void (await pool.query('update invitations set revoked_at = now()'))],
+    ])('stops counting when %s', async (_case, end) => {
+      const cookie = await owner()
+      const code = await invite(cookie)
+      await fail('not_registered', code)
+
+      await end(code)
+
+      expect(await me(cookie)).toEqual({ role: 'owner', waiting: 0 })
+      const [entry] = (await list(cookie)).invitations
+      expect(entry.rejectedAt).toBeNull()
+      expect((await registered(cookie, entry.id)).status).toBe(409)
+    })
+
+    it.each([
+      ['there is no link', 'not_registered', () => undefined],
+      ['the link is another', 'not_registered', () => 'unknown'],
+      ['Spotify fails otherwise', 'unavailable', (code: string) => code],
+    ] as const)('notes nothing when %s', async (_case, reason, sent) => {
+      const code = await invite(await owner())
+
+      await fail(reason, sent(code))
+
+      expect((await pool.query('select rejected_at from invitations')).rows).toEqual([{ rejected_at: null }])
+    })
+
+    it.each(['revoked_at = now()', 'expires_at = now()'])('notes nothing on a link with %s', async (change) => {
+      const code = await invite(await owner())
+      spotifyId = 'friend'
+      failure = new MusicServiceError('not_registered', 'Spotify answered 403')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { state, cookie } = await startLogin(code)
+      await pool.query(`update invitations set ${change}`)
+
+      await call(`/api/auth/callback?code=abc&state=${state}`, { cookie })
+
+      expect((await pool.query('select rejected_at from invitations')).rows).toEqual([{ rejected_at: null }])
+    })
+
+    it('tells the person the same when it cannot be noted', async () => {
+      const code = await invite(await owner())
+      await pool.query('alter table invitations add constraint no_notes check (rejected_at is null)')
+      try {
+        expect(await fail('not_registered', code)).toBe('/entrar?estado=sin-alta')
+      } finally {
+        await pool.query('alter table invitations drop constraint no_notes')
+      }
+    })
   })
 
   it('turns an invited person into the owner, and asks the former one for a link', async () => {
@@ -750,7 +852,7 @@ describe('invitations', () => {
     expect((await enterAs('owner-id')).to).toBe('/entrar?estado=sin-invitacion')
     const friend = await enterAs('friend')
 
-    expect((await call('/api/me', { cookie: friend.cookie })).body).toEqual({ role: 'owner' })
+    expect((await call('/api/me', { cookie: friend.cookie })).body).toEqual({ role: 'owner', waiting: 0 })
     expect((await list(friend.cookie)).invitations.map((i: { label: string }) => i.label)).toEqual(['Otra'])
     const { rows } = await pool.query('select spotify_id, role from users order by role')
     expect(rows).toEqual([

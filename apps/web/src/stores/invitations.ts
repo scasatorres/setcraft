@@ -79,6 +79,7 @@ export const useInvitationsStore = defineStore('invitations', () => {
       const body = invitationListSchema.parse(await response.json())
       list.value = body.invitations
       seats.value = body.seats
+      session.waiting = body.invitations.filter((invitation) => invitation.rejectedAt).length
       status.value = 'ready'
       settleAll()
     } catch {
@@ -133,6 +134,9 @@ export const useInvitationsStore = defineStore('invitations', () => {
 
   const dismissWithdrawn = () => (withdrawn.value = [])
 
+  /** The account is now in Spotify, or so says the owner. */
+  const registered = (id: string) => act(`/${id}/registered`, 'POST')
+
   const remove = (id: string) => act(`/${id}`, 'DELETE')
 
   /** The link is not kept once the screen is left. */
@@ -148,6 +152,7 @@ export const useInvitationsStore = defineStore('invitations', () => {
     create,
     revoke,
     withdraw,
+    registered,
     remove,
     forgetLink,
     dismissWithdrawn,

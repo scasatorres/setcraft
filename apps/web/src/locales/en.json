@@ -23,7 +23,8 @@
     "label": "Main",
     "sessions": "Sets",
     "invitations": "Invitations",
-    "account": "Account"
+    "account": "Account",
+    "waiting": "{n} accounts to add in Spotify | {n} account to add in Spotify | {n} accounts to add in Spotify"
   },
   "access": {
     "tab": "Sign in",
@@ -166,6 +167,11 @@
     "failed": {
       "title": "It could not be done",
       "text": "Check your connection and try again."
+    },
+    "rejected": {
+      "text": "They tried to sign in on {date}, but Spotify does not admit their account. Ask them for the name and email of their account, add it in the dashboard and tell them to open their link again.",
+      "done": "I have added it",
+      "doneOf": "I have added it: “{label}”"
     },
     "list": "People and invitations",
     "status": {

@@ -5,7 +5,7 @@ import {
   type InvitationStatus,
   type LinkStatus,
 } from '@setcraft/shared'
-import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, count, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router } from 'express'
 import { z } from 'zod'
@@ -59,6 +59,22 @@ async function countSeats(db: NodePgDatabase | Transaction) {
   return { people: people!.n, pending: pending!.n, max: MAX_SEATS }
 }
 
+/** Notes on a link still pending that Spotify refused the account of whoever tried it. */
+export async function markRejected(db: NodePgDatabase, tokenHash: string) {
+  await db
+    .update(invitations)
+    .set({ rejectedAt: sql`now()` })
+    .where(and(eq(invitations.tokenHash, tokenHash), stillPending))
+}
+
+const waiting = and(isNotNull(invitations.rejectedAt), stillPending)
+
+/** How many accounts the owner has to add in Spotify. */
+export async function countWaiting(db: NodePgDatabase) {
+  const [found] = await db.select({ n: count() }).from(invitations).where(waiting)
+  return found!.n
+}
+
 /** Routes of the owner: whoever mounts them must have checked who is asking. */
 export function invitationsRouter(
   db: NodePgDatabase,
@@ -76,6 +92,7 @@ export function invitationsRouter(
         expiresAt: invitations.expiresAt,
         revokedAt: invitations.revokedAt,
         usedAt: invitations.usedAt,
+        rejectedAt: invitations.rejectedAt,
       })
       .from(invitations)
       .orderBy(sql`coalesce(${invitations.usedAt}, ${invitations.createdAt}) desc`)
@@ -88,6 +105,8 @@ export function invitationsRouter(
         expiresAt: row.expiresAt.toISOString(),
         revokedAt: row.revokedAt?.toISOString() ?? null,
         usedAt: row.usedAt?.toISOString() ?? null,
+        // Once it no longer serves, there is nothing left to do about it.
+        rejectedAt: row.status === 'pending' ? (row.rejectedAt?.toISOString() ?? null) : null,
       })),
     }
     response.json(body)
@@ -151,6 +170,19 @@ export function invitationsRouter(
         .update(invitations)
         .set({ revokedAt: sql`now()` })
         .where(and(byId, stillPending))
+        .returning({ id: invitations.id }),
+    )
+    if (result === 204) response.status(204).end()
+    else response.status(result).json({ error: refusals[result] })
+  })
+
+  // The owner says the account is now in Spotify: if it is refused again, it comes back.
+  router.post('/:id/registered', async (request, response) => {
+    const result = await change(request.params.id, (tx, byId) =>
+      tx
+        .update(invitations)
+        .set({ rejectedAt: null })
+        .where(and(byId, waiting))
         .returning({ id: invitations.id }),
     )
     if (result === 204) response.status(204).end()

@@ -16,12 +16,16 @@ export const useSessionStore = defineStore('session', () => {
   const status = ref<SessionStatus>('unknown')
   const role = ref<Me['role'] | null>(null)
 
+  /** Accounts the owner has yet to add in Spotify. */
+  const waiting = ref(0)
+
   /** Seconds the server asked to wait after the last refused login. */
   const retryAfter = ref(0)
 
   function end(next: SessionStatus) {
     status.value = next
     role.value = null
+    waiting.value = 0
   }
 
   /** Asks the server, which also renews the session. */
@@ -34,7 +38,9 @@ export const useSessionStore = defineStore('session', () => {
         return end(error === 'session_expired' || status.value === 'expired' ? 'expired' : 'signedOut')
       }
       if (!response.ok) return end('unavailable')
-      role.value = meSchema.parse(await response.json()).role
+      const me = meSchema.parse(await response.json())
+      role.value = me.role
+      waiting.value = me.waiting ?? 0
       status.value = 'signedIn'
       // Whoever is in has no use for a link.
       forgetInvitation()
@@ -90,5 +96,5 @@ export const useSessionStore = defineStore('session', () => {
     return 'deleted'
   }
 
-  return { status, role, retryAfter, load, login, expire, logout, deleteData }
+  return { status, role, waiting, retryAfter, load, login, expire, logout, deleteData }
 })
