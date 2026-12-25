@@ -116,6 +116,31 @@ export const SET_LIMITS = {
   trackMinutes: 4,
 } as const
 
+/** How many reference artists a set is made from. */
+export const ARTIST_LIMITS = { min: 3, max: 20 } as const
+
+export const spotifyIdSchema = z.string().regex(/^[0-9A-Za-z]{22}$/)
+
+export const artistSchema = z.object({ id: spotifyIdSchema, name: z.string() })
+
+export type Artist = z.infer<typeof artistSchema>
+
+/** Query of GET /api/artists. */
+export const searchArtistsSchema = z.object({ q: z.string().trim().min(1).max(100) })
+
+/** Answer to it: what Spotify found. */
+export const artistSearchSchema = z.object({ artists: z.array(artistSchema) })
+
+export type ArtistSearch = z.infer<typeof artistSearchSchema>
+
+/** Body of POST /api/artists, which answers with the artist as the catalog names it. */
+export const addArtistSchema = z.object({ id: spotifyIdSchema })
+
+/** Body of GET /api/artists/reference/:profile: the current list and the initial one. */
+export const referenceArtistsSchema = z.object({ artists: z.array(artistSchema), initial: z.array(artistSchema) })
+
+export type ReferenceArtists = z.infer<typeof referenceArtistsSchema>
+
 const within = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max)
 
 /** Body of POST /api/sets. The name is suggested by the web, in its language and time zone. */
@@ -124,6 +149,13 @@ export const createSetSchema = z.object({
   duration: within(SET_LIMITS.duration),
   bpm: within(SET_LIMITS.bpm),
   name: z.string().trim().min(1).max(60),
+  /** Without it, the set is made with the list the user already had. */
+  artistIds: z
+    .array(spotifyIdSchema)
+    .min(ARTIST_LIMITS.min)
+    .max(ARTIST_LIMITS.max)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
 })
 
 export type CreateSet = z.infer<typeof createSetSchema>

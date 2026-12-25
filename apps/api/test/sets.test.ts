@@ -28,6 +28,10 @@ const music: MusicService = {
     accessExpiresAt: new Date(Date.now() + 3600_000),
   }),
   currentUserId: async (accessToken) => accessToken,
+  refreshTokens: async () => {
+    throw new Error('Not used here')
+  },
+  searchArtists: async () => [],
 }
 
 // A fake ReccoBeats: each artist has 20 tracks, from 120 to 131 BPM.

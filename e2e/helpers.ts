@@ -23,7 +23,15 @@ export async function sql(text: string) {
 
 export const count = async (table: string) => Number((await sql(`select count(*) as n from ${table}`))[0]!.n)
 
-export async function spotifyMode(mode: { user?: string; deny?: boolean; profileStatus?: number } = {}) {
+export async function spotifyMode(mode: {
+  user?: string
+  deny?: boolean
+  profileStatus?: number
+  expiresIn?: number
+  revoked?: boolean
+  refreshStatus?: number
+  searchStatus?: number
+} = {}) {
   const response = await fetch(`${SPOTIFY}/_mode`, { method: 'POST', body: JSON.stringify(mode) })
   expect(response.ok).toBe(true)
 }

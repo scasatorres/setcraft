@@ -82,6 +82,63 @@ describe('Spotify adapter', () => {
     expect(received).toMatchObject({ method: 'GET', url: '/v1/me', authorization: 'Bearer at' })
   })
 
+  it('refreshes with the refresh token and no client secret, with or without a new one', async () => {
+    reply.body = JSON.stringify(tokens)
+    expect(await music.refreshTokens('old')).toMatchObject({ accessToken: 'at', refreshToken: 'rt' })
+    expect(received).toMatchObject({ method: 'POST', url: '/api/token' })
+    expect(received.authorization).toBeUndefined()
+    expect(Object.fromEntries(new URLSearchParams(received.body))).toEqual({
+      grant_type: 'refresh_token',
+      refresh_token: 'old',
+      client_id: 'the-client',
+    })
+
+    reply.body = '{"access_token":"next","expires_in":3600}'
+    const kept = await music.refreshTokens('old')
+    expect(kept.accessToken).toBe('next')
+    expect(kept.refreshToken).toBeUndefined()
+  })
+
+  it.each([
+    [400, '{"error":"invalid_grant","error_description":"secret detail"}', 'revoked'],
+    [400, '{"error":"invalid_client"}', 'unavailable'],
+    [400, 'not JSON', 'unavailable'],
+    [500, '{"error":"invalid_grant"}', 'unavailable'],
+  ])('reads a %i answer %s to a refresh as %s', async (status, body, reason) => {
+    reply = { status, body }
+
+    const error = await music.refreshTokens('old').catch((cause) => cause)
+
+    expect(error.reason).toBe(reason)
+    expect(error.message).not.toContain('secret')
+  })
+
+  it('searches artists, at most ten, and leaves out the unreadable ones', async () => {
+    const id = '1VJ0briNOlXRtJUAzoUJdt'
+    reply.body = JSON.stringify({
+      artists: {
+        items: [{ id, name: 'FISHER', popularity: 1 }, null, { id: '../x', name: 'Bad' }, { id, name: ' ' }],
+      },
+    })
+
+    expect(await music.searchArtists('at', 'Fisher & co')).toEqual([{ id, name: 'FISHER' }])
+    expect(received).toMatchObject({
+      method: 'GET',
+      url: '/v1/search?q=Fisher+%26+co&type=artist&limit=10',
+      authorization: 'Bearer at',
+    })
+  })
+
+  it.each([
+    [401, 'unauthorized'],
+    [403, 'unavailable'],
+    [429, 'unavailable'],
+  ])('reads a %i answer to a search as %s', async (status, reason) => {
+    reply = { status, body: '{}' }
+
+    await expect(music.searchArtists('at', 'x')).rejects.toMatchObject({ reason })
+  })
+
   it('tells apart an account not added in the dashboard', async () => {
     reply = { status: 403, body: '{}' }
 

@@ -1,4 +1,5 @@
-// Fake ReccoBeats for the browser tests: any artist exists, with 30 tracks.
+// Fake ReccoBeats for the browser tests: any artist exists, with 30 tracks, but for
+// those whose ID starts with `Empty`, which have none.
 // POST /_mode with {"down":true} makes it fail; any other body brings it back.
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -37,7 +38,7 @@ createServer((request, response) => {
     }
     const id = /^\/v1\/artist\/([^/]+)\/track$/.exec(url.pathname)?.[1]
     if (!id) return json(404, {})
-    const content = Array.from({ length: 30 }, (_, n) => {
+    const content = Array.from({ length: id.startsWith('Empty') ? 0 : 30 }, (_, n) => {
       numbers.set(trackId(id, n), n)
       return {
         trackTitle: `Tema ${n} de ${id.slice(0, 4)}`,

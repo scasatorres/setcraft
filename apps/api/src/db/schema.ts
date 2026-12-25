@@ -123,6 +123,24 @@ export const sets = pgTable(
   (table) => [index('sets_user_id_index').on(table.userId)],
 )
 
+/**
+ * The artists a user chose for a profile. Without rows, the initial ones. No foreign
+ * key to the catalog: an initial artist may not be loaded yet.
+ */
+export const referenceArtists = pgTable(
+  'reference_artists',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    profile: text('profile', { enum: ['house', 'techno'] }).notNull(),
+    /** Spotify ID. */
+    artistId: text('artist_id').notNull(),
+    position: integer('position').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.profile, table.artistId] })],
+)
+
 export const setPhases = pgTable(
   'set_phases',
   {

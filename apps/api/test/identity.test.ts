@@ -38,6 +38,10 @@ const music: MusicService = {
     if (failure) throw failure
     return spotifyId
   },
+  refreshTokens: async () => {
+    throw new Error('Not used here')
+  },
+  searchArtists: async () => [],
 }
 
 let pool: pg.Pool

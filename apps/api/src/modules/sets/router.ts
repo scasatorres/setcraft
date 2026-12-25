@@ -7,8 +7,8 @@ import { z } from 'zod'
 import { artists, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
 import type { UsageLimit } from '../identity'
-import { referenceArtists } from './artists'
 import { generateSet, transition, type ProposedPhase, type SongRef } from './engine'
+import { currentArtists, initialIds, keepArtists, named } from './reference'
 
 export interface SetsDependencies {
   db: NodePgDatabase
@@ -81,7 +81,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
   })
   router.use(requireUser)
 
-  router.post('/', express.json({ limit: '1kb' }), async (request, response) => {
+  router.post('/', express.json({ limit: '2kb' }), async (request, response) => {
     const input = createSetSchema.safeParse(request.body)
     if (!input.success) {
       response.status(400).json({ error: 'bad_request' })
@@ -99,7 +99,17 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     }
 
     const { profile, duration, bpm, name } = input.data
-    const artistIds = referenceArtists[profile].map((artist) => artist.id)
+    const chosen = input.data.artistIds
+    if (chosen) {
+      // Only those checked when they were added: this does not load whatever is asked.
+      const loaded = await catalog.loadedNames(chosen)
+      const initial = initialIds(profile)
+      if (!chosen.every((id) => loaded.has(id) || initial.includes(id))) {
+        response.status(400).json({ error: 'unknown_artist' })
+        return
+      }
+    }
+    const artistIds = chosen ?? (await currentArtists(db, userId, profile))
     let loaded: { tracks: CatalogTrack[]; missing: string[] }
     try {
       loaded = await catalog.load(artistIds)
@@ -119,6 +129,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
       const set = { userId, profile, duration, bpm, seed, artistIds, missingArtistIds: loaded.missing }
       const id = await save(tx, { ...set, name: freeName(name, names.map((row) => row.name)) }, phases)
+      if (chosen) await keepArtists(tx, userId, profile, chosen)
       // Only a set that was made counts: both are kept, or neither.
       await generations.record(userId, tx)
       return { id }
@@ -211,10 +222,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     // In order: each transition looks at the entry before it.
     const shown = entries.map((row) => ({ phase: row.set_tracks.phasePosition, entry: toEntry(row) }))
 
-    const known = referenceArtists[set.profile]
+    const names = await catalog.loadedNames(set.missingArtistIds)
     const body: SetDetail = {
       ...summary(set),
-      missingArtists: set.missingArtistIds.map((missing) => known.find((a) => a.id === missing)?.name ?? missing),
+      missingArtists: named(set.missingArtistIds, set.profile, names).map((artist) => artist.name),
       phases: phases.map(({ position, key, minutes, bpmFrom, bpmTo }) => ({
         key,
         minutes,
