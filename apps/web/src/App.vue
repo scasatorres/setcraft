@@ -37,13 +37,13 @@ const links = computed(() => [
           v-for="link in links"
           :key="link.to"
           :to="link.to"
-          class="inline-flex min-h-11 items-center border-b-3 border-transparent px-2.5 text-muted aria-[current=page]:border-neon aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+          class="inline-flex min-h-11 items-center border-b-3 border-transparent px-1.5 text-muted min-[24rem]:px-2.5 aria-[current=page]:border-neon aria-[current=page]:font-semibold aria-[current=page]:text-ink"
         >
           {{ t(`nav.${link.name}`) }}
           <template v-if="link.name === 'invitations' && session.waiting">
             <span
               aria-hidden="true"
-              class="ml-1.5 inline-flex min-w-5 justify-center rounded-full bg-warn px-1.5 text-xs font-bold text-booth tabular-nums"
+              class="ml-1 inline-flex min-w-5 justify-center rounded-full bg-warn px-1.5 text-xs font-bold text-booth tabular-nums"
             >
               {{ session.waiting }}
             </span>

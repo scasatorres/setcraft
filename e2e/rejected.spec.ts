@@ -75,6 +75,15 @@ async function fits(page: Page) {
   expect(wrong).toEqual([])
 }
 
+/** The navigation keeps its links on one line, with the number too. */
+async function oneRow(page: Page) {
+  const tops = await page
+    .getByRole('navigation')
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top))
+  expect(new Set(tops).size).toBe(1)
+}
+
 async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeVisible()
   for (let i = 0; i < 40; i++) {
@@ -282,6 +291,7 @@ for (const width of [320, 1280]) {
     await expect(notice(page, LONG)).toBeVisible()
     await badge(page, 5)
     await fits(page)
+    await oneRow(page)
 
     await tabTo(page, nav(page))
     await tabTo(page, entry(page, LONG).getByRole('link', { name: 'Abrir el panel de Spotify' }))
