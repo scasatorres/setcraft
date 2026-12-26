@@ -1,7 +1,9 @@
 import {
+  alternativesSchema,
   createdSetSchema,
   setDetailSchema,
   setListSchema,
+  type Alternatives,
   type CreateSet,
   type EditEntry,
   type SetDetail,
@@ -107,26 +109,63 @@ export const useSetsStore = defineStore('sets', () => {
     return 'done'
   }
 
-  /** A lost or unreadable answer is `failed`: the change may or may not have been made. */
-  async function edit(
-    id: string,
-    entryId: string,
-    change: EditEntry,
-  ): Promise<SetDetail | 'stale' | 'expired' | 'failed'> {
+  /** An answer that could not be had, or what the API says when it refuses. */
+  async function post(path: string, method: 'POST' | 'PATCH', body: object, timeout?: number) {
     try {
-      const response = await send(`/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(change),
-      })
+      const response = await send(
+        path,
+        { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+        timeout,
+      )
+      if (response.ok) return { body: (await response.json()) as unknown }
       if (response.status === 401) return 'expired'
+      const { error } = ((await response.json().catch(() => null)) ?? {}) as { error?: unknown }
+      if (error === 'track_unavailable') return 'taken'
       if (response.status === 409) return 'stale'
-      if (!response.ok) return 'failed'
-      return setDetailSchema.parse(await response.json())
+      if (error === 'catalog_unavailable') return 'catalog'
+      // The firewall also answers 429: only the API's own says the day is used up.
+      if (error === 'too_many_sets') return 'limit'
+      return response.status === 404 ? 'gone' : 'failed'
     } catch {
       return 'failed'
     }
   }
 
-  return { status, list, removed, load, get, create, rename, remove, edit }
+  /** Longer than the server may take when it has to load the catalog again. */
+  const CATALOG_TIMEOUT = 70_000
+
+  const entryPath = (id: string, entryId: string) =>
+    `/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}`
+
+  async function parsed<T>(answer: ReturnType<typeof post>, schema: { parse(body: unknown): T }) {
+    const result = await answer
+    if (typeof result === 'string') return result
+    try {
+      return schema.parse(result.body)
+    } catch {
+      return 'failed'
+    }
+  }
+
+  /** A lost or unreadable answer is `failed`: the change may or may not have been made. */
+  function edit(id: string, entryId: string, change: EditEntry) {
+    const timeout = 'trackId' in change ? CATALOG_TIMEOUT : undefined
+    return parsed<SetDetail>(post(entryPath(id, entryId), 'PATCH', change, timeout), setDetailSchema)
+  }
+
+  function regenerate(id: string, revision: number) {
+    const path = `/${encodeURIComponent(id)}/regenerate`
+    return parsed<SetDetail>(post(path, 'POST', { revision }, CATALOG_TIMEOUT), setDetailSchema)
+  }
+
+  /** Changes nothing, so whatever means the set is not as read is `stale`. */
+  async function alternatives(id: string, entryId: string, asked: { revision: number; page: number }) {
+    const path = `${entryPath(id, entryId)}/alternatives`
+    const result = await parsed<Alternatives>(post(path, 'POST', asked, CATALOG_TIMEOUT), alternativesSchema)
+    if (typeof result !== 'string') return result
+    if (result === 'gone') return 'stale'
+    return result === 'expired' || result === 'stale' || result === 'catalog' ? result : 'failed'
+  }
+
+  return { status, list, removed, load, get, create, rename, remove, edit, regenerate, alternatives }
 })

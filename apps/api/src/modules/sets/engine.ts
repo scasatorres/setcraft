@@ -130,6 +130,109 @@ function songs(taken: SongRef[]) {
   return { add, has }
 }
 
+/** The candidates in a fixed order, with their scales from 0 to 100. */
+function ranked(candidates: Candidate[]) {
+  const sorted = [...candidates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const popularity = percentiles(sorted.map((c) => c.popularity))
+  const energy = percentiles(sorted.map((c) => c.energy))
+  return sorted.map((c) => ({
+    ...c,
+    camelot: camelot(c.key, c.mode),
+    popularity: popularity(c.popularity),
+    energy: energy(c.energy),
+  }))
+}
+type Pooled = ReturnType<typeof ranked>[number]
+
+/** BPM and energy looked for in position `i` of the `positions` of a phase. */
+function aim(
+  profile: ProfileId,
+  phase: { key: PhaseKey; bpmFrom: number; bpmTo: number },
+  i: number,
+  positions: number,
+) {
+  const along = positions === 1 ? 0.5 : i / (positions - 1)
+  const breather = profile === 'techno' && phase.key === 'peak' && i === Math.floor(positions / 2)
+  return {
+    target: phase.bpmFrom + (phase.bpmTo - phase.bpmFrom) * along,
+    energy: breather ? BREATHER : energies[profile][phase.key]!,
+  }
+}
+
+const jumps = (from: number | null | undefined, to: number | null) =>
+  from != null && to !== null && above(((to - from) / from) * 100, MAX_JUMP)
+
+/** Whether a rank goes before another: compared number by number. */
+function before(a: number[], b: number[]) {
+  const i = a.findIndex((value, i) => value !== b[i])
+  return i >= 0 && a[i]! < b[i]!
+}
+
+/** What an alternative has to sit between. */
+export type Neighbour = Pick<FixedTrack, 'artistIds' | 'bpm' | 'camelot'>
+
+export interface AlternativesInput {
+  profile: ProfileId
+  /** The phase of the position, the place of this one in it and how many it has. */
+  phase: { key: PhaseKey; bpmFrom: number; bpmTo: number; popularity: number }
+  index: number
+  positions: number
+  /** The tracks right before and after. None at the ends of the set or next to a gap. */
+  previous?: Neighbour | null
+  next?: Neighbour | null
+  /** The rest of the set, to spread the artists. */
+  others: Pick<Candidate, 'artistIds'>[]
+  candidates: Candidate[]
+  /** Songs that cannot be proposed: the one of the position among them. */
+  used: SongRef[]
+}
+
+/**
+ * Every track that can take a position, the best first: none repeats a song, shares an
+ * artist with a neighbour or jumps more than 6 % from one, or from what the position looks for.
+ */
+export function rankAlternatives(input: AlternativesInput) {
+  const { profile, phase, previous, next, others } = input
+  const { target, energy } = aim(profile, phase, input.index, input.positions)
+  const taken = songs(input.used)
+  const fitting = ranked(input.candidates).flatMap((c) => {
+    if (c.bpm === null || taken.has(c)) return []
+    const bpm = nearest(c.bpm, target)
+    if (above(((bpm - target) / target) * 100, MAX_JUMP)) return []
+    if ([previous, next].some((other) => other && sharesArtist(other, c))) return []
+    if (jumps(previous?.bpm, bpm) || jumps(bpm, next?.bpm ?? null)) return []
+    const sounds = { bpm, camelot: c.camelot }
+    const warnings = [
+      ...new Set([
+        ...(previous ? transition(previous, sounds).warnings : []),
+        ...(next ? transition(sounds, next).warnings : []),
+      ]),
+    ]
+    const repeats = c.artistIds.map((id) => others.filter((o) => o.artistIds.includes(id)).length)
+    const rank = [
+      Math.max(0, ...repeats.map((n) => n + 1 - ARTIST_PER_HOUR)),
+      Number(above(((bpm - target) / target) * 100, WINDOW)),
+      warnings.length * 100 +
+        (Math.abs(bpm - target) / target) * 1000 +
+        Math.abs(c.popularity - phase.popularity) / 10 +
+        Math.abs(c.energy - energy) / 10 +
+        repeats.reduce((a, b) => a + b, 0) * 5,
+    ]
+    return [{ song: c as SongRef, rank, trackId: c.id, bpm, camelot: c.camelot, warnings }]
+  })
+  // Stable: ties keep the order of the IDs, so each page follows the previous one.
+  fitting.sort((a, b) => (before(a.rank, b.rank) ? -1 : before(b.rank, a.rank) ? 1 : 0))
+  // Only one version of each song.
+  return fitting.flatMap(({ song, trackId, bpm, camelot, warnings }) => {
+    if (taken.has(song)) return []
+    taken.add(song)
+    return [{ trackId, bpm, camelot, warnings }]
+  })
+}
+
+/** A track that stays where it is. */
+export type FixedTrack = SongRef & { bpm: number | null; camelot: string | null }
+
 export interface EngineInput {
   profile: ProfileId
   duration: number
@@ -141,13 +244,22 @@ export interface EngineInput {
   popularity?: SetSettings['popularity']
   trackMinutes?: SetSettings['trackMinutes']
   phases?: SetSettings['phases']
+  /** To make a set again: the positions of each phase, with the track that stays in it or null. */
+  slots?: (FixedTrack | null)[][]
+  /** Songs proposed only where there is nothing else. */
+  avoid?: SongRef[]
 }
 
 export function generateSet(input: EngineInput): ProposedPhase[] {
   const { profile, duration, bpm, trackMinutes = SET_LIMITS.trackMinutes.default } = input
   const asked = resolvePhases(profile, bpm, input)
   const shares = asked.map((phase) => phase.share)
-  const positions = split(Math.max(asked.length, trackCount(duration, trackMinutes)), shares)
+  const positions =
+    input.slots?.map((phase) => phase.length) ??
+    split(Math.max(asked.length, trackCount(duration, trackMinutes)), shares)
+  const slots = input.slots?.flat() ?? []
+  const fixed = slots.filter((slot) => slot !== null)
+  const avoided = songs(input.avoid ?? [])
   const minutes = split(duration, shares)
   const positionsPerHour = Math.ceil(60 / trackMinutes)
   const phases = asked.map((phase, i) => ({
@@ -157,29 +269,22 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
     positions: positions[i]!,
   }))
 
-  const sorted = [...input.candidates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const popularity = percentiles(sorted.map((c) => c.popularity))
-  const energy = percentiles(sorted.map((c) => c.energy))
-  const candidates = sorted.map((c) => ({
-    ...c,
-    camelot: camelot(c.key, c.mode),
-    popularity: popularity(c.popularity),
-    energy: energy(c.energy),
-  }))
-  type Pooled = (typeof candidates)[number]
+  const candidates = ranked(input.candidates)
 
   /** One pass, allowing up to `unknownLimit` tracks without BPM where there would be a gap. */
   function attempt(unknownLimit: number) {
     const next = random(input.seed)
-    const taken = songs(input.used)
+    const taken = songs([...input.used, ...fixed])
     const perArtist = new Map<string, number>()
-    let previous: Pooled | undefined
+    let previous: Neighbour | undefined
     /** Last BPM since the last gap, also across tracks without one. */
     let lastBpm: number | undefined
     /** Artists of each position so far; none for a gap. */
     const played: string[][] = []
     /** The track just before, unless a gap is in between. */
-    let adjacent: Pooled | undefined
+    let adjacent: Neighbour | undefined
+    /** Position in the whole set, and the track that stays right after the one being chosen. */
+    let at = 0
     let unknown = 0
     let total = 0
 
@@ -194,10 +299,10 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
 
     function choose(list: Pooled[], score: (c: Pooled) => number) {
       let best: Pooled | undefined
-      let bestRank: [number, number] = [Infinity, Infinity]
+      let bestRank: number[] = [Infinity]
       for (const c of list) {
-        const rank: [number, number] = [excess(c), score(c) + next() * 8]
-        if (rank[0] < bestRank[0] || (rank[0] === bestRank[0] && rank[1] < bestRank[1])) {
+        const rank = [excess(c), Number(avoided.has(c)), score(c) + next() * 8]
+        if (before(rank, bestRank)) {
           best = c
           bestRank = rank
         }
@@ -207,15 +312,24 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
 
     const result: ProposedPhase[] = phases.map((phase) => {
       const entries = Array.from({ length: phase.positions }, (_, i): ProposedEntry => {
-        const along = phase.positions === 1 ? 0.5 : i / (phase.positions - 1)
-        const target = phase.bpmFrom + (phase.bpmTo - phase.bpmFrom) * along
+        const { target, energy } = aim(profile, phase, i, phase.positions)
         const slack = (target * WINDOW) / 100
-        const breather = profile === 'techno' && phase.key === 'peak' && i === Math.floor(phase.positions / 2)
+        const index = at++
+        const stays = slots[index]
+        if (stays) {
+          for (const id of stays.artistIds) perArtist.set(id, (perArtist.get(id) ?? 0) + 1)
+          previous = adjacent = stays
+          lastBpm = stays.bpm ?? lastBpm
+          played.push(stays.artistIds)
+          return { trackId: stays.id, bpm: stays.bpm, camelot: stays.camelot }
+        }
+        const ahead = slots[index + 1] ?? undefined
         const mood = (c: Pooled) =>
           Math.abs(c.popularity - phase.popularity) / 10 +
-          Math.abs(c.energy - (breather ? BREATHER : phase.energy)) / 10 +
+          Math.abs(c.energy - energy) / 10 +
           c.artistIds.reduce((sum, id) => sum + (perArtist.get(id) ?? 0) * 5, 0)
-        const follows = (c: Pooled) => !previous || !sharesArtist(previous, c)
+        const follows = (c: Pooled) =>
+          (!previous || !sharesArtist(previous, c)) && (!ahead || !sharesArtist(ahead, c))
 
         // Half or double speed is read next to what this position looks for.
         const inWindow = candidates
@@ -224,14 +338,15 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         const free = inWindow.filter((c) => !taken.has(c))
         const apart = free.filter(follows)
         const reachable = apart.filter(
-          (c) => lastBpm === undefined || !above(((c.bpm! - lastBpm) / lastBpm) * 100, MAX_JUMP),
+          (c) => !jumps(lastBpm, c.bpm) && !jumps(c.bpm, ahead?.bpm ?? null),
         )
         let chosen = choose(
           reachable,
           (c) =>
             (Math.abs(c.bpm! - target) / target) * 1000 +
             mood(c) +
-            (adjacent && transition(adjacent, c).warnings.length ? 100 : 0),
+            (adjacent && transition(adjacent, c).warnings.length ? 100 : 0) +
+            (ahead && transition(c, ahead).warnings.length ? 100 : 0),
         )
         if (!chosen && unknown < unknownLimit) {
           chosen = choose(
@@ -267,7 +382,7 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
   }
 
   // Tracks without BPM are at most a share of the tracks actually proposed.
-  let limit = Math.floor(positions.reduce((a, b) => a + b, 0) * UNKNOWN_SHARE)
+  let limit = Math.floor((positions.reduce((a, b) => a + b, 0) - fixed.length) * UNKNOWN_SHARE)
   let proposal = attempt(limit)
   while (proposal.unknown > proposal.total * UNKNOWN_SHARE) proposal = attempt(--limit)
   return proposal.phases

@@ -1,14 +1,19 @@
 import { randomInt } from 'node:crypto'
 import {
+  ALTERNATIVES_PER_PAGE,
+  askAlternativesSchema,
   createSetSchema,
   editEntrySchema,
+  regenerateSchema,
   renameSetSchema,
+  resolvePhases,
   SET_LIMITS,
+  type Alternatives,
   type SetDetail,
   type SetEntry,
   type setListSchema,
 } from '@setcraft/shared'
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
@@ -18,8 +23,10 @@ import type { UsageLimit } from '../identity'
 import {
   generateSet,
   moveEntry,
+  rankAlternatives,
   remainingMinutes,
   transition,
+  type FixedTrack,
   type ProposedPhase,
   type SongRef,
 } from './engine'
@@ -35,20 +42,10 @@ export interface SetsDependencies {
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
 
-/** Songs of the other sets of the user. */
-async function usedSongs(tx: Transaction, userId: string): Promise<SongRef[]> {
-  const rows = await tx
-    .select({
-      id: tracks.spotifyId,
-      titleKey: tracks.titleKey,
-      isrc: tracks.isrc,
-      artistId: trackArtists.artistId,
-    })
-    .from(sets)
-    .innerJoin(setTracks, eq(setTracks.setId, sets.id))
-    .innerJoin(tracks, eq(tracks.spotifyId, setTracks.trackId))
-    .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
-    .where(and(eq(sets.userId, userId), eq(setTracks.removed, false)))
+type SongRow = Omit<SongRef, 'artistIds'> & { artistId: string }
+
+/** One per song, with all its artists. */
+function grouped(rows: SongRow[]) {
   const songs = new Map<string, SongRef>()
   for (const { artistId, ...row } of rows) {
     const song = songs.get(row.id) ?? { ...row, artistIds: [] }
@@ -56,6 +53,37 @@ async function usedSongs(tx: Transaction, userId: string): Promise<SongRef[]> {
     songs.set(row.id, song)
   }
   return [...songs.values()]
+}
+
+const songColumns = {
+  id: tracks.spotifyId,
+  titleKey: tracks.titleKey,
+  isrc: tracks.isrc,
+  artistId: trackArtists.artistId,
+}
+
+/** Songs of the other sets of the user. */
+async function usedSongs(tx: Transaction, userId: string, but?: string) {
+  const rows = await tx
+    .select(songColumns)
+    .from(sets)
+    .innerJoin(setTracks, eq(setTracks.setId, sets.id))
+    .innerJoin(tracks, eq(tracks.spotifyId, setTracks.trackId))
+    .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
+    .where(and(eq(sets.userId, userId), eq(setTracks.removed, false), but ? ne(sets.id, but) : undefined))
+  return grouped(rows)
+}
+
+/** The entries of a set in order, and the songs they name, removed ones too. */
+async function contents(tx: Transaction, setId: string) {
+  const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, setId)).orderBy(setTracks.position)
+  const songs = await tx
+    .select(songColumns)
+    .from(setTracks)
+    .innerJoin(tracks, eq(tracks.spotifyId, setTracks.trackId))
+    .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
+    .where(eq(setTracks.setId, setId))
+  return { rows, songs: new Map(grouped(songs).map((song) => [song.id, song])) }
 }
 
 /** The name, numbered from the second time on. */
@@ -67,6 +95,10 @@ function freeName(base: string, taken: string[]) {
   }
   return name
 }
+
+/** How a proposed entry is stored. */
+const stored = (entry: ProposedPhase['entries'][number]) =>
+  'gap' in entry ? { gapReason: entry.gap, gapBpmFrom: entry.bpmFrom, gapBpmTo: entry.bpmTo } : entry
 
 async function save(tx: Transaction, set: typeof sets.$inferInsert, phases: ProposedPhase[]) {
   const [created] = await tx.insert(sets).values(set).returning({ id: sets.id })
@@ -80,9 +112,7 @@ async function save(tx: Transaction, set: typeof sets.$inferInsert, phases: Prop
       setId,
       position,
       phasePosition,
-      ...('gap' in entry
-        ? { gapReason: entry.gap, gapBpmFrom: entry.bpmFrom, gapBpmTo: entry.bpmTo }
-        : entry),
+      ...stored(entry),
     })),
   )
   return setId
@@ -91,7 +121,7 @@ async function save(tx: Transaction, set: typeof sets.$inferInsert, phases: Prop
 /** Why an edit was not made: what it had already done is undone. */
 class Refused extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 503,
     readonly code: string,
   ) {
     super(code)
@@ -145,8 +175,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       return
     }
     const result = await db.transaction(async (tx) => {
-      // One at a time per user: two at once would not see each other's songs, names and count.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sets:${userId}`}))`)
+      await lockUser(tx, userId)
       const wait = await generations.wait(userId, tx)
       if (wait) return { wait }
       const seed = randomInt(2 ** 31)
@@ -326,6 +355,204 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     response.json(await detail(set))
   })
 
+  /** The set of the address, if it is of this user and has not changed since `revision`. */
+  async function current(id: unknown, userId: string, revision: number) {
+    const where = own(id, userId)
+    const [set] = where ? await db.select().from(sets).where(where) : []
+    if (!set) throw new Refused(404, 'not_found')
+    if (set.revision !== revision) throw new Refused(409, 'stale_revision')
+    return set
+  }
+
+  /** Takes the row of the set: edits of one set wait for each other. */
+  async function claim(tx: Transaction, where: NonNullable<ReturnType<typeof own>>, revision: number) {
+    const [set] = await tx
+      .update(sets)
+      .set({ revision: sql`${sets.revision} + 1` })
+      .where(and(where, eq(sets.revision, revision)))
+      .returning()
+    if (!set) {
+      const [there] = await tx.select({ id: sets.id }).from(sets).where(where)
+      throw there ? new Refused(409, 'stale_revision') : new Refused(404, 'not_found')
+    }
+    return set
+  }
+
+  /** One at a time per user: two at once would not see each other's songs, names and count. */
+  const lockUser = (tx: Transaction, userId: string) =>
+    tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sets:${userId}`}))`)
+
+  /** Every track that can take the place of an entry in sight, the best first. */
+  async function alternativesOf(
+    tx: Transaction,
+    set: typeof sets.$inferSelect,
+    entryId: unknown,
+    candidates: CatalogTrack[],
+  ) {
+    const { rows, songs } = await contents(tx, set.id)
+    const inSight = rows.filter((row) => !row.removed)
+    const at = inSight.findIndex((row) => row.id === entryId)
+    const entry = inSight[at]
+    if (!entry) throw new Refused(404, 'not_found')
+    const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
+    const phase = phases[entry.phasePosition]!
+    const asked = resolvePhases(set.profile, set.bpm, set.settings ?? {}).find((p) => p.key === phase.key)!
+    const inPhase = inSight.filter((row) => row.phasePosition === entry.phasePosition)
+    const neighbour = (row: (typeof rows)[number] | undefined) =>
+      row?.trackId ? { ...songs.get(row.trackId)!, bpm: row.bpm, camelot: row.camelot } : null
+    const others = set.settings?.allowRepeated ? [] : await usedSongs(tx, set.userId, set.id)
+    return rankAlternatives({
+      profile: set.profile,
+      phase: { ...phase, popularity: asked.popularity },
+      index: inPhase.indexOf(entry),
+      positions: inPhase.length,
+      previous: neighbour(inSight[at - 1]),
+      next: neighbour(inSight[at + 1]),
+      others: inSight.flatMap((row) => (row !== entry && row.trackId ? [songs.get(row.trackId)!] : [])),
+      candidates,
+      // What was removed too: it can still be brought back.
+      used: [...others, ...songs.values()],
+    })
+  }
+
+  /** The catalog of the artists of a set, or a refusal if it gives none. */
+  async function catalogOf(set: typeof sets.$inferSelect) {
+    try {
+      return await catalog.load(set.artistIds)
+    } catch (error) {
+      if (!(error instanceof CatalogUnavailableError)) throw error
+      throw new Refused(503, 'catalog_unavailable')
+    }
+  }
+
+  const refusal = (response: Response, error: unknown) => {
+    if (!(error instanceof Refused)) throw error
+    response.status(error.status).json({ error: error.code })
+  }
+
+  const answer = async (response: Response, where: NonNullable<ReturnType<typeof own>>) => {
+    const [set] = await db.select().from(sets).where(where)
+    if (!set) {
+      notFound(response)
+      return
+    }
+    response.json(await detail(set))
+  }
+
+  // Changes nothing and does not count as a generation.
+  router.post('/:id/entries/:entryId/alternatives', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = askAlternativesSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const { revision, page } = input.data
+    try {
+      const set = await current(request.params.id, response.locals.userId, revision)
+      const loaded = await catalogOf(set)
+      const ranked = await db.transaction((tx) => alternativesOf(tx, set, request.params.entryId, loaded.tracks))
+      const from = page * ALTERNATIVES_PER_PAGE
+      const byId = new Map(loaded.tracks.map((track) => [track.id, track]))
+      const names = await catalog.loadedNames(loaded.missing)
+      const body: Alternatives = {
+        alternatives: ranked.slice(from, from + ALTERNATIVES_PER_PAGE).map(({ trackId, bpm, camelot, warnings }) => ({
+          trackId,
+          title: byId.get(trackId)!.title,
+          artists: byId.get(trackId)!.artistNames,
+          bpm,
+          camelot,
+          url: `https://open.spotify.com/track/${trackId}`,
+          warnings,
+        })),
+        more: ranked.length > from + ALTERNATIVES_PER_PAGE,
+        missingArtists: named(loaded.missing, set.profile, names).map((artist) => artist.name),
+      }
+      response.json(body)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
+  router.post('/:id/regenerate', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = regenerateSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const userId: string = response.locals.userId
+    const refuse = (wait: number) =>
+      response.status(429).set('Retry-After', String(wait)).json({ error: 'too_many_sets' })
+    const { revision } = input.data
+    try {
+      const found = await current(request.params.id, userId, revision)
+      const where = own(found.id, userId)!
+      await generations.deleteExpired()
+      const early = await generations.wait(userId)
+      if (early) {
+        refuse(early)
+        return
+      }
+      const loaded = await catalogOf(found)
+      const wait = await db.transaction(async (tx) => {
+        await lockUser(tx, userId)
+        const wait = await generations.wait(userId, tx)
+        if (wait) return wait
+        const set = await claim(tx, where, revision)
+        const { rows, songs } = await contents(tx, set.id)
+        const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
+        const inSight = rows.filter((row) => !row.removed)
+        if (inSight.every((row) => row.pinned)) throw new Refused(400, 'nothing_to_regenerate')
+        // What was removed shortened the set: it stays that long.
+        const minutes = remaining(set, phases, rows)
+        const slots = phases.map(({ position }) => inSight.filter((row) => row.phasePosition === position))
+        const songsOf = (list: typeof rows) => list.flatMap((row) => (row.trackId ? [songs.get(row.trackId)!] : []))
+        const settings = set.settings ?? {}
+        const others = settings.allowRepeated ? [] : await usedSongs(tx, userId, set.id)
+        const seed = randomInt(2 ** 31)
+        const proposed = generateSet({
+          ...settings,
+          profile: set.profile,
+          duration: set.duration,
+          bpm: set.bpm,
+          seed,
+          candidates: loaded.tracks,
+          used: [...others, ...songsOf(rows.filter((row) => row.removed))],
+          avoid: songsOf(inSight.filter((row) => !row.pinned)),
+          slots: slots.map((list) =>
+            list.map((row): FixedTrack | null =>
+              row.pinned ? { ...songs.get(row.trackId!)!, bpm: row.bpm, camelot: row.camelot } : null,
+            ),
+          ),
+        })
+        const entries = slots.flatMap((list, phasePosition) =>
+          list.map((row, i) =>
+            row.pinned
+              ? { ...row, homePhase: null }
+              : { setId: set.id, phasePosition, ...stored(proposed[phasePosition]!.entries[i]!) },
+          ),
+        )
+        await tx.delete(setTracks).where(eq(setTracks.setId, set.id))
+        await tx.insert(setTracks).values(entries.map((entry, position) => ({ ...entry, position })))
+        for (const { position } of phases) {
+          await tx
+            .update(setPhases)
+            .set({ minutes: minutes[position]! })
+            .where(and(eq(setPhases.setId, set.id), eq(setPhases.position, position)))
+        }
+        await tx.update(sets).set({ seed, missingArtistIds: loaded.missing }).where(where)
+        await generations.record(userId, tx)
+        return 0
+      })
+      if (wait) {
+        refuse(wait)
+        return
+      }
+      await answer(response, where)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
   router.patch('/:id/entries/:entryId', express.json({ limit: '2kb' }), async (request, response) => {
     const input = editEntrySchema.safeParse(request.body)
     if (!input.success) {
@@ -338,17 +565,25 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       return
     }
     const { revision, ...change } = input.data
+    const userId: string = response.locals.userId
     try {
+      // Before the transaction: it may take long, and a failure changes nothing.
+      const loaded =
+        'trackId' in change ? await catalogOf(await current(request.params.id, userId, revision)) : undefined
       await db.transaction(async (tx) => {
-        // Takes the row of the set first: edits of one set wait for each other.
-        const [set] = await tx
-          .update(sets)
-          .set({ revision: sql`${sets.revision} + 1` })
-          .where(and(where, eq(sets.revision, revision)))
-          .returning({ id: sets.id })
-        if (!set) {
-          const [there] = await tx.select({ id: sets.id }).from(sets).where(where)
-          throw there ? new Refused(409, 'stale_revision') : new Refused(404, 'not_found')
+        // Another set made meanwhile may take the song.
+        if (loaded) await lockUser(tx, userId)
+        const set = await claim(tx, where, revision)
+        if ('trackId' in change) {
+          const ranked = await alternativesOf(tx, set, request.params.entryId, loaded!.tracks)
+          const chosen = ranked.find((c) => c.trackId === change.trackId)
+          if (!chosen) throw new Refused(409, 'track_unavailable')
+          const { trackId, bpm, camelot } = chosen
+          await tx
+            .update(setTracks)
+            .set({ trackId, bpm, camelot, pinned: false, gapReason: null, gapBpmFrom: null, gapBpmTo: null })
+            .where(and(eq(setTracks.setId, set.id), eq(setTracks.id, String(request.params.entryId))))
+          return
         }
         const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, set.id)).orderBy(setTracks.position)
         const entry = rows.find((row) => row.id === request.params.entryId)
@@ -369,17 +604,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           await tx.insert(setTracks).values(moved.map((row, position) => ({ ...row, position })))
         }
       })
+      await answer(response, where)
     } catch (error) {
-      if (!(error instanceof Refused)) throw error
-      response.status(error.status).json({ error: error.code })
-      return
+      refusal(response, error)
     }
-    const [set] = await db.select().from(sets).where(where)
-    if (!set) {
-      notFound(response)
-      return
-    }
-    response.json(await detail(set))
   })
 
   return router

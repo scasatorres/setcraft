@@ -4,6 +4,7 @@ import {
   camelot,
   generateSet,
   moveEntry,
+  rankAlternatives,
   remainingMinutes,
   transition,
   type Candidate,
@@ -404,5 +405,93 @@ describe('the minutes left after editing', () => {
     expect(remainingMinutes([12, 12], entries, 4)).toEqual([8, 16])
     const emptied = moveEntry([placed('a', 0), ...four(1, ['d'])], 'a', 1, 0)!
     expect(remainingMinutes([12, 6], emptied, 4)).toEqual([0, 18])
+  })
+})
+
+describe('the alternatives of a position', () => {
+  const phase = { key: 'warm' as const, bpmFrom: 124, bpmTo: 124, popularity: 20 }
+  const place = { profile: 'house' as const, phase, index: 0, positions: 1, others: [], used: [] }
+  const at = (bpm: number, camelot = '8A') => ({ artistIds: ['neighbour'], bpm, camelot })
+  const ids = (list: ReturnType<typeof rankAlternatives>) => list.map((c) => c.trackId)
+
+  it('offers only what keeps within 6 % of the position and of its neighbours', () => {
+    const candidates = [
+      song('fits', { bpm: 124 }),
+      song('half', { bpm: 62 }),
+      song('far', { bpm: 140 }),
+      song('unknown', { bpm: null }),
+    ]
+
+    expect(ids(rankAlternatives({ ...place, candidates })).sort()).toEqual(['fits', 'half'])
+    expect(ids(rankAlternatives({ ...place, candidates, previous: at(112) }))).toEqual([])
+    expect(ids(rankAlternatives({ ...place, candidates, next: at(140) }))).toEqual([])
+  })
+
+  it('repeats no song, whatever the version, nor the artist of a neighbour', () => {
+    const used = [song('taken', { titleKey: 'one', isrc: 'X', artistIds: ['a'] })]
+    const candidates = [
+      song('taken', { artistIds: ['a'] }),
+      song('version', { titleKey: 'one', artistIds: ['a'] }),
+      song('recording', { isrc: 'X' }),
+      song('neighbours', { artistIds: ['neighbour'] }),
+      song('twin-1', { titleKey: 'two', artistIds: ['b'] }),
+      song('twin-2', { titleKey: 'two', artistIds: ['b'] }),
+    ]
+
+    const found = rankAlternatives({ ...place, used, candidates, previous: at(124) })
+
+    expect(ids(found)).toEqual(['twin-1'])
+  })
+
+  it('puts first what is near the BPM and goes without warnings', () => {
+    // A minor is 8A; a G major, 9B, clashes with it.
+    const candidates = [
+      song('a-clash', { bpm: 124, key: 7, mode: 1 }),
+      song('b-away', { bpm: 130, key: 9, mode: 0 }),
+      song('c-clean', { bpm: 124, key: 9, mode: 0 }),
+    ]
+
+    const found = rankAlternatives({ ...place, candidates, previous: at(124) })
+
+    expect(ids(found)).toEqual(['c-clean', 'a-clash', 'b-away'])
+    expect(found.map((c) => c.warnings)).toEqual([[], ['key'], ['bpm']])
+  })
+})
+
+describe('making a set again', () => {
+  const stays = (id: string, bpm: number, artistIds = [id]) => ({
+    ...{ id, titleKey: id, isrc: null, artistIds },
+    bpm,
+    camelot: '8A',
+  })
+  const slots = () =>
+    make().map((phase, i) => phase.entries.map((_, j) => (i === 1 && j === 1 ? stays('pinned', 123) : null)))
+
+  it('keeps each fixed track in its position, whatever the seed', () => {
+    for (const seed of [1, 2, 3]) {
+      const again = make({ seed, slots: slots() })
+
+      expect(again[1]!.entries[1]).toEqual({ trackId: 'pinned', bpm: 123, camelot: '8A' })
+      expect(again.map((phase) => phase.entries.length)).toEqual(slots().map((phase) => phase.length))
+      expect(trackIds(again).filter((id) => id === 'pinned')).toHaveLength(1)
+    }
+  })
+
+  it('does not put next to a fixed track one of its artists, or a jump of more than 6 %', () => {
+    const slots = [[null, stays('pinned', 140, ['x'])]]
+    const candidates = [song('jumps', { bpm: 122 }), song('same', { bpm: 122, artistIds: ['x'] })]
+
+    const [phase] = make({ phases: [{ key: 'warm' }], candidates, slots })
+
+    expect(phase!.entries[0]).toMatchObject({ gap: 'transition' })
+  })
+
+  it('brings back what is to be avoided only when there is nothing else', () => {
+    const candidates = [song('old', { bpm: 122 }), song('new', { bpm: 123 })]
+    const one = (avoid: Candidate[], seed: number) =>
+      trackIds(make({ phases: [{ key: 'warm' }], candidates, slots: [[null]], avoid, seed }))
+
+    for (const seed of [1, 2, 3]) expect(one([candidates[0]!], seed)).toEqual(['new'])
+    expect(one(candidates, 1)).toHaveLength(1)
   })
 })

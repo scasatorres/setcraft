@@ -334,8 +334,9 @@
       "used": "The tracks between {from} and {to} BPM are already in this set or in others of yours.",
       "usedHere": "The tracks between {from} and {to} BPM are already in this set.",
       "artist": "The tracks left between {from} and {to} BPM would repeat an artist back to back.",
-      "transition": "The tracks left between {from} and {to} BPM jump more than 6% from the previous one.",
-      "change": "Change settings"
+      "transition": "The tracks left between {from} and {to} BPM jump more than 6% from the previous one or to the next one.",
+      "change": "Change settings",
+      "candidates": "See nearby candidates"
     },
     "attribution": "Titles and artists from Spotify, through ReccoBeats.",
     "incomplete": {
@@ -400,6 +401,18 @@
       "failed": {
         "title": "The change was not confirmed",
         "text": "Check your connection. See how the set is before repeating it."
+      },
+      "catalog": {
+        "title": "The catalog is not answering",
+        "text": "Your set has not changed. Try again in a while."
+      },
+      "taken": {
+        "title": "That track can no longer be used",
+        "text": "It may be in another of your sets now. Ask for alternatives again."
+      },
+      "limit": {
+        "title": "You have reached today's limit",
+        "text": "Creating and regenerating add up to 20 sets a day. Your set has not changed."
       }
     },
     "rename": {
@@ -423,6 +436,47 @@
         "title": "The deletion was not confirmed",
         "text": "Check your connection and try again."
       }
+    },
+    "alternatives": {
+      "ask": "Ask for alternatives",
+      "of": "Alternatives to {title}",
+      "title": "Alternatives to “{title}”",
+      "gapTitle": "Candidates for the gap",
+      "text": "{phase} candidates that fit between the previous and the next track.",
+      "searching": "Looking for candidates…",
+      "shown": "Page {page}: {n} listed.",
+      "fits": "Fits without warnings",
+      "use": "Use",
+      "useOf": "Use {title}, by {artists}",
+      "more": "See three more",
+      "noMore": "There are no more candidates.",
+      "none": "There are no candidates for this place among the artists of the set.",
+      "used": "“{title}” placed. Transitions recalculated.",
+      "retry": "Try again",
+      "incomplete": "Candidates are missing from: {artists}.",
+      "catalog": {
+        "title": "The catalog is not answering",
+        "text": "Your set has not changed."
+      },
+      "failed": {
+        "title": "The alternatives could not be loaded",
+        "text": "Your set has not changed. Check your connection."
+      }
+    },
+    "regenerate": {
+      "open": "Regenerate what is not pinned",
+      "title": "Regenerate what is not pinned?",
+      "changes": "{n} tracks will be looked for again. | {n} track will be looked for again. | {n} tracks will be looked for again.",
+      "keeps": "{n} pinned tracks stay in place. | {n} pinned track stays in place. | {n} pinned tracks stay in place.",
+      "gaps": "Gaps will be filled if possible.",
+      "text": "What you removed is discarded. It counts as one of your 20 sets a day.",
+      "confirm": "Regenerate",
+      "cancel": "Cancel",
+      "searching": "Looking for new tracks…",
+      "pinnedStay": "Pinned tracks stay.",
+      "done": "Set regenerated. Transitions recalculated.",
+      "allPinned": "Everything is pinned: unpin a track to regenerate.",
+      "empty": "There is nothing left to regenerate."
     }
   },
   "artists": {

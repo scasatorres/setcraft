@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
+import { alternativesSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
 import type { Express } from 'express'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -691,6 +691,208 @@ describe('editing the entries of a set', () => {
     for (const track of tracksOf(set)) await patch(cookie, id, track.id, { revision: revision++, removed: true })
 
     expect(await read(cookie, id)).toMatchObject({ duration: 0, askedDuration: 60 })
+  })
+})
+
+describe('alternatives and making again', () => {
+  async function made(over: object = {}) {
+    const cookie = await signIn()
+    const { id } = (await create(cookie, over)).body
+    return { cookie, id: id as string, set: await read(cookie, id) }
+  }
+  const ask = (cookie: string, id: string, entry: string, revision: number, page = 0) =>
+    call(`/api/sets/${id}/entries/${entry}/alternatives`, { method: 'POST', cookie, json: { revision, page } })
+  const use = (cookie: string, id: string, entry: string, revision: number, trackId: string) =>
+    call(`/api/sets/${id}/entries/${entry}`, { method: 'PATCH', cookie, json: { revision, trackId } })
+  const regenerate = (cookie: string, id: string, revision: number) =>
+    call(`/api/sets/${id}/regenerate`, { method: 'POST', cookie, json: { revision } })
+  const pin = (cookie: string, id: string, entry: string, revision: number) =>
+    call(`/api/sets/${id}/entries/${entry}`, { method: 'PATCH', cookie, json: { revision, pinned: true } })
+  const trackId = (url: string) => url.split('/').at(-1)!
+  const urls = (set: SetDetail) => tracksOf(set).map((track) => track.url)
+  const generations = () => count('usage_counters where key like \'generation:%\'')
+  /** As if every artist had been loaded long ago: the next use asks the catalog again. */
+  const age = () => pool.query(`update artists set loaded_at = loaded_at - interval '40 days' where loaded_at is not null`)
+
+  it('offers three, then other three, none of the set nor of the other sets, without counting', async () => {
+    const first = await made()
+    const { id } = (await create(first.cookie)).body
+    const set = await read(first.cookie, id)
+    const entry = tracksOf(set)[0]!.id
+    const counted = await generations()
+
+    const one = alternativesSchema.parse((await ask(first.cookie, id, entry, 0)).body)
+    const two = alternativesSchema.parse((await ask(first.cookie, id, entry, 0, 1)).body)
+
+    const offered = [...one.alternatives, ...two.alternatives].map((a) => a.url)
+    expect(offered).toHaveLength(6)
+    expect(new Set(offered).size).toBe(6)
+    expect(offered.filter((url) => [...urls(set), ...urls(first.set)].includes(url))).toEqual([])
+    expect(one.more).toBe(true)
+    expect(await generations()).toBe(counted)
+    expect(await read(first.cookie, id)).toEqual(set)
+  })
+
+  it('places the one used, recalculating, in a track or in a gap', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+    await pin(cookie, id, second!.id, 0)
+    const [chosen] = alternativesSchema.parse((await ask(cookie, id, second!.id, 1)).body).alternatives
+
+    const used = setDetailSchema.parse((await use(cookie, id, second!.id, 1, chosen!.trackId)).body)
+
+    expect(used).toEqual(await read(cookie, id))
+    expect(used.revision).toBe(2)
+    expect(tracksOf(used)[1]).toMatchObject({ id: second!.id, pinned: false, url: chosen!.url, bpm: chosen!.bpm })
+    expect(tracksOf(used)[1]!.transition).not.toBeNull()
+    expect(urls(used)).not.toContain(second!.url)
+
+    await pool.query(
+      `update set_tracks set track_id = null, bpm = null, camelot = null, gap_reason = 'bpm',
+         gap_bpm_from = 120, gap_bpm_to = 124 where id = $1`,
+      [first!.id],
+    )
+    const [filler] = alternativesSchema.parse((await ask(cookie, id, first!.id, 2)).body).alternatives
+    const filled = setDetailSchema.parse((await use(cookie, id, first!.id, 2, filler!.trackId)).body)
+
+    expect(filled.phases[0]!.entries[0]).toMatchObject({ type: 'track', id: first!.id, url: filler!.url })
+  })
+
+  it('refuses a track that is not an alternative, such as one of the set or a removed one', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+    await call(`/api/sets/${id}/entries/${first!.id}`, { method: 'PATCH', cookie, json: { revision: 0, removed: true } })
+
+    for (const url of [first!.url, second!.url, 'https://open.spotify.com/track/aaaaaaaaaaaaaaaaaaaaaa']) {
+      const refused = await use(cookie, id, second!.id, 1, trackId(url))
+      expect([refused.status, refused.body]).toEqual([409, { error: 'track_unavailable' }])
+    }
+    expect((await ask(cookie, id, first!.id, 1)).status).toBe(404)
+    expect((await read(cookie, id)).revision).toBe(1)
+  })
+
+  it('keeps the pinned ones in place and replaces the rest, counting one generation', async () => {
+    const { cookie, id, set } = await made()
+    const tracks = tracksOf(set)
+    const pinned = [tracks[2]!, tracks[9]!]
+    await pin(cookie, id, pinned[0]!.id, 0)
+    await pin(cookie, id, pinned[1]!.id, 1)
+
+    const answered = await regenerate(cookie, id, 2)
+
+    expect(answered.status).toBe(200)
+    const after = setDetailSchema.parse(answered.body)
+    expect(after).toEqual(await read(cookie, id))
+    expect(after.revision).toBe(3)
+    expect(tracksOf(after)).toHaveLength(15)
+    for (const i of [2, 9]) expect(tracksOf(after)[i]).toMatchObject({ id: tracks[i]!.id, url: tracks[i]!.url, pinned: true })
+    // The catalog has songs enough: none of those replaced comes back.
+    const replaced = urls(set).filter((_, i) => i !== 2 && i !== 9)
+    expect(urls(after).filter((url) => replaced.includes(url))).toEqual([])
+    expect(new Set(urls(after)).size).toBe(15)
+    expect(await generations()).toBe(2)
+  })
+
+  it('discards what was removed, and stays as short', async () => {
+    const { cookie, id, set } = await made()
+    const [first] = tracksOf(set)
+    await call(`/api/sets/${id}/entries/${first!.id}`, { method: 'PATCH', cookie, json: { revision: 0, removed: true } })
+    const short = await read(cookie, id)
+
+    const after = setDetailSchema.parse((await regenerate(cookie, id, 1)).body)
+
+    expect(after).toMatchObject({ duration: 56, askedDuration: 60 })
+    expect(after.phases.map((p) => [p.minutes, p.entries.length])).toEqual(
+      short.phases.map((p) => [p.minutes, p.entries.length]),
+    )
+    expect(urls(after)).not.toContain(first!.url)
+    expect(await count('set_tracks where removed')).toBe(0)
+  })
+
+  it('counts towards the 20 of the day, but asking for alternatives does not', async () => {
+    const { cookie, id, set } = await made()
+    let revision = 0
+    for (; revision < 19; revision++) expect((await regenerate(cookie, id, revision)).status).toBe(200)
+
+    const refused = await regenerate(cookie, id, revision)
+
+    expect([refused.status, refused.body]).toEqual([429, { error: 'too_many_sets' }])
+    expect((await create(cookie)).status).toBe(429)
+    expect((await ask(cookie, id, tracksOf(await read(cookie, id))[0]!.id, revision)).status).toBe(200)
+    expect((await read(cookie, id)).revision).toBe(19)
+    expect(set.revision).toBe(0)
+  })
+
+  it('refuses when everything is pinned, without counting', async () => {
+    const { cookie, id, set } = await made()
+    let revision = 0
+    for (const track of tracksOf(set)) await pin(cookie, id, track.id, revision++)
+
+    const refused = await regenerate(cookie, id, revision)
+
+    expect([refused.status, refused.body]).toEqual([400, { error: 'nothing_to_regenerate' }])
+    expect(await generations()).toBe(1)
+  })
+
+  it("refuses a stale revision and hides another person's set", async () => {
+    const { cookie, id, set } = await made()
+    const friend = await member(cookie, 'friend')
+    const [first] = tracksOf(set)
+    const [chosen] = alternativesSchema.parse((await ask(cookie, id, first!.id, 0)).body).alternatives
+
+    expect((await ask(friend, id, first!.id, 0)).status).toBe(404)
+    expect((await use(friend, id, first!.id, 0, chosen!.trackId)).status).toBe(404)
+    expect((await regenerate(friend, id, 0)).status).toBe(404)
+    expect((await regenerate(cookie, 'nope', 0)).status).toBe(404)
+    for (const answer of [
+      await ask(cookie, id, first!.id, 4),
+      await use(cookie, id, first!.id, 4, chosen!.trackId),
+      await regenerate(cookie, id, 4),
+    ]) {
+      expect([answer.status, answer.body]).toEqual([409, { error: 'stale_revision' }])
+    }
+    expect(await read(cookie, id)).toEqual(set)
+    expect(await generations()).toBe(1)
+  })
+
+  it('takes only one of two regenerations sent at once', async () => {
+    const { cookie, id } = await made()
+
+    const answers = await Promise.all([regenerate(cookie, id, 0), regenerate(cookie, id, 0)])
+
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+    expect(await generations()).toBe(2)
+  })
+
+  it('answers 503 when the catalog gives nothing, changing and counting nothing', async () => {
+    const { cookie, id, set } = await made()
+    const [first] = tracksOf(set)
+    const [chosen] = alternativesSchema.parse((await ask(cookie, id, first!.id, 0)).body).alternatives
+    // Never loaded again: there is nothing to fall back to.
+    await pool.query('update artists set loaded_at = null')
+    down = true
+
+    for (const answer of [
+      await ask(cookie, id, first!.id, 0),
+      await use(cookie, id, first!.id, 0, chosen!.trackId),
+      await regenerate(cookie, id, 0),
+    ]) {
+      expect([answer.status, answer.body]).toEqual([503, { error: 'catalog_unavailable' }])
+    }
+    expect((await read(cookie, id)).revision).toBe(0)
+    expect(urls(await read(cookie, id))).toEqual(urls(set))
+    expect(await generations()).toBe(1)
+  })
+
+  it('uses what it had when a reload fails', async () => {
+    const { cookie, id, set } = await made()
+    await age()
+    down = true
+
+    const answered = await ask(cookie, id, tracksOf(set)[0]!.id, 0)
+
+    expect(answered.status).toBe(200)
+    expect(answered.body.alternatives).toHaveLength(3)
   })
 })
 
