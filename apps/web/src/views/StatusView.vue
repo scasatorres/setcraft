@@ -14,7 +14,7 @@ const failed = computed(() => services.value.some((service) => service.status ==
 const checking = computed(() => health.api === 'checking')
 
 const dot: Record<Status, string> = {
-  checking: 'bg-muted animate-pulse',
+  checking: 'bg-muted motion-safe:animate-pulse',
   up: 'bg-up',
   down: 'bg-down',
   unknown: 'bg-muted',

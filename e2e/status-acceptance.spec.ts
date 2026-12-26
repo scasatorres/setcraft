@@ -110,25 +110,29 @@ test('works and switches language with storage blocked', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('System status')
 })
 
-test('is dark and fits a 320 px screen, also in the error state', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 })
-  await page.route('**/api/health', (route) => route.fulfill(databaseDown))
-  await page.goto('/estado')
-  await expect(page.getByRole('alert')).toBeVisible()
+for (const scheme of ['light', 'dark'] as const) {
+  test(`follows the ${scheme} scheme and fits a 320 px screen, also in the error state`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.route('**/api/health', (route) => route.fulfill(databaseDown))
+    await page.goto('/estado')
+    await expect(page.getByRole('alert')).toBeVisible()
 
-  const { overflow, luminance } = await page.evaluate(() => {
-    const canvas = document.createElement('canvas').getContext('2d')!
-    const background = [document.documentElement, document.body]
-      .map((element) => getComputedStyle(element).backgroundColor)
-      .find((color) => color !== 'rgba(0, 0, 0, 0)')
-    canvas.fillStyle = background ?? '#fff'
-    canvas.fillRect(0, 0, 1, 1)
-    const [r = 255, g = 255, b = 255] = canvas.getImageData(0, 0, 1, 1).data
-    return {
-      overflow: document.documentElement.scrollWidth - window.innerWidth,
-      luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255,
-    }
+    const { overflow, luminance } = await page.evaluate(() => {
+      const canvas = document.createElement('canvas').getContext('2d')!
+      const background = [document.documentElement, document.body]
+        .map((element) => getComputedStyle(element).backgroundColor)
+        .find((color) => color !== 'rgba(0, 0, 0, 0)')
+      canvas.fillStyle = background ?? '#fff'
+      canvas.fillRect(0, 0, 1, 1)
+      const [r = 255, g = 255, b = 255] = canvas.getImageData(0, 0, 1, 1).data
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255,
+      }
+    })
+    expect(overflow).toBeLessThanOrEqual(0)
+    if (scheme === 'dark') expect(luminance).toBeLessThan(0.2)
+    else expect(luminance).toBeGreaterThan(0.8)
   })
-  expect(overflow).toBeLessThanOrEqual(0)
-  expect(luminance).toBeLessThan(0.2)
-})
+}

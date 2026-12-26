@@ -3,7 +3,7 @@ const props = defineProps<{ kind: 'error' | 'warning' | 'success'; title: string
 
 const styles = {
   error: { box: 'border-down', title: 'text-down', role: 'alert' },
-  warning: { box: 'border-warn', title: 'text-warn', role: 'status' },
+  warning: { box: 'border-warn', title: 'self-start rounded-full bg-warn px-2 text-on-warn', role: 'status' },
   success: { box: 'border-up', title: 'text-up', role: 'status' },
 }
 </script>
