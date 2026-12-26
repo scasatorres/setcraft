@@ -121,7 +121,7 @@ El texto que se apoya directamente en el fondo usa `--ink` (peor caso 7,4:1 en c
 - **Trazos:** 1 borde, 2 discontinuo (marca de hueco incluida) y separadores, **3 foco, filo de fase y línea de BPM**, 6 marca de la fase activa en el eje.
 - **Sombras:** `--shadow-card` (`0 10px 30px -12px var(--depth)`), `--shadow-float` (`0 18px 50px rgb(0 0 0/.35)`) para popover, diálogo, toast y desplegable.
 - **Desenfoque:** 20px tarjetas y flotantes en escritorio, 16px tira y lámina de móvil, 12px tarjetas en móvil, 8px en entradas animadas.
-- **z-index:** 1 local, 2 desplegable y globo, 10 gráfica fija, 20 lámina, 21 nombre de sesión, 30 header y popover, 70 notificación; el diálogo usa la capa superior.
+- **z-index:** 1 local, 2 desplegable y globo, 10 gráfica fija, 20 lámina, 21 nombre de sesión, 30 header y popover, 40 notificación; el diálogo usa la capa superior.
 - **Puntos de corte:** 26rem (márgenes de 8px), 48rem (diálogo centrado, nombres largos de fase), **64rem** (escritorio), alto menor de 34rem (la página vuelve a hacer scroll).
 - **Foco:** `outline: 3px solid var(--ink); outline-offset: 2px`; `-3px` dentro de contenedores que recortan.
 
