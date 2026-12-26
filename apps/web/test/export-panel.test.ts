@@ -120,7 +120,7 @@ describe('exporting a set', () => {
     await confirm.trigger('click')
     await flushPromises()
 
-    expect(page.sent).toEqual([{}])
+    expect(page.sent).toEqual([{ confirmUpdate: true }])
     expect(page.status().text()).toContain('Lista actualizada en Spotify')
   })
 
@@ -139,7 +139,7 @@ describe('exporting a set', () => {
 
     await page.click('[data-create-another]')
 
-    expect(page.sent).toEqual([{}, { createNew: true }])
+    expect(page.sent).toEqual([{ confirmUpdate: true }, { confirmUpdate: true, createNew: true }])
     expect(page.status().text()).toContain('Lista creada en Spotify')
     expect(page.view.find('[data-export]').text()).toBe('Actualizar la lista')
     expect(document.activeElement).toBe(page.status().element)
@@ -169,6 +169,51 @@ describe('exporting a set', () => {
     await page.click('[data-retry]')
 
     expect(page.sent).toEqual([{}])
+  })
+
+  it('asks before replacing a playlist the screen did not know of', async () => {
+    const page = await open(
+      [refuse(409, { error: 'confirm_update' }), ok(false)],
+      [detail(), detail({ export: { state: 'done', url: playlist } })],
+    )
+    await page.click('[data-export]')
+    await page.submit()
+    const dialog = page.view.findAll('dialog').find((d) => d.text().includes('¿Actualizar la lista?'))!
+    expect((dialog.element as HTMLDialogElement).open).toBe(true)
+    expect(page.sent).toEqual([{ name: 'Friday' }])
+
+    await dialog.find('[data-confirm]').trigger('click')
+    await flushPromises()
+
+    expect(page.sent).toEqual([{ name: 'Friday' }, { confirmUpdate: true }])
+    expect(page.status().text()).toContain('Lista actualizada en Spotify')
+  })
+
+  it.each([
+    [429, { error: 'spotify_limit', quota: false }],
+    [429, { error: 'spotify_limit', quota: true }],
+    [403, { error: 'spotify_permission' }],
+  ])('says the playlist is incomplete with a %i %j', async (status, body) => {
+    const page = await open(
+      [refuse(status, { ...body, added: 100, total: 120 }, { 'retry-after': '60' })],
+      [detail(), detail({ export: { state: 'partial', url: playlist } })],
+    )
+    await page.click('[data-export]')
+
+    await page.submit()
+
+    expect(page.status().text()).toContain('La lista está incompleta: solo hay confirmación de 100 de 120 canciones.')
+  })
+
+  it('keeps saying it is incomplete when trying again cannot even start', async () => {
+    const page = await open(
+      [refuse(429, { error: 'spotify_limit', quota: false }, { 'retry-after': '60' })],
+      [detail({ export: { state: 'partial', url: playlist } })],
+    )
+
+    await page.click('[data-retry]')
+
+    expect(page.status().text()).toContain('La lista está incompleta. No la cargues')
   })
 
   it('asks to sign in again and keeps the set on screen', async () => {

@@ -104,12 +104,22 @@ export function exportRouter({ db, requireUser, playlists }: ExportDependencies)
           if (!input.data!.createNew) return refusal(409, 'playlist_gone')
           playlistId = null
         }
+        // Completing a half export needs no agreement; replacing a whole one does.
+        if (playlistId && claimed!.state === 'done' && !input.data!.confirmUpdate) {
+          return refusal(409, 'confirm_update')
+        }
         const created = !playlistId
         if (!playlistId) {
           playlistId = await spotify.create(input.data!.name ?? set!.name)
-          writing = true
           // Before the tracks: whatever fails next, trying again uses this one.
-          await save({ playlistId, state: 'partial', exportedAt: null })
+          try {
+            await save({ playlistId, state: 'partial', exportedAt: null })
+          } catch (error) {
+            // Created and not remembered: trying again would create a second one.
+            console.error('Export failed:', describeError(error))
+            return refusal(502, 'create_unconfirmed')
+          }
+          writing = true
         } else {
           writing = true
           await save({ state: 'partial' })
@@ -125,13 +135,16 @@ export function exportRouter({ db, requireUser, playlists }: ExportDependencies)
         if (!(error instanceof MusicServiceError)) throw error
         console.error('Export failed:', describeError(error))
         const { reason, details } = error
+        /** What the playlist is missing, for whatever stopped the writing. */
+        const missing = writing ? { added: details.added ?? 0, total: trackIds.length } : undefined
         if (reason === 'revoked' || reason === 'unauthorized' || reason === 'forbidden') {
-          return refusal(403, 'spotify_permission')
+          return refusal(403, 'spotify_permission', missing)
         }
         if (reason === 'limited') {
-          return { ...refusal(429, 'spotify_limit', { quota: !!details.quota }), retryAfter: details.retryAfter }
+          const limit = refusal(429, 'spotify_limit', { quota: !!details.quota, ...missing })
+          return { ...limit, retryAfter: details.retryAfter }
         }
-        if (writing) return refusal(502, 'export_partial', { added: details.added ?? 0, total: trackIds.length })
+        if (missing) return refusal(502, 'export_partial', missing)
         // Without a playlist yet, only its creation may have left something behind.
         return refusal(502, !playlistId && details.unsure ? 'create_unconfirmed' : 'spotify_unavailable')
       }
@@ -143,8 +156,12 @@ export function exportRouter({ db, requireUser, playlists }: ExportDependencies)
     } finally {
       // Released before answering: whoever asks next must find it free. A claim
       // without a playlist leaves nothing to remember.
-      await db.delete(setExports).where(and(own, isNull(setExports.playlistId)))
-      await save({ claimedAt: null })
+      // A release that fails must not hide the answer: the claim runs out by itself.
+      await db
+        .delete(setExports)
+        .where(and(own, isNull(setExports.playlistId)))
+        .then(() => save({ claimedAt: null }))
+        .catch((error) => console.error('Export not released:', describeError(error)))
     }
     if (answer.retryAfter !== undefined) response.set('Retry-After', String(answer.retryAfter))
     response.status(answer.status).json(answer.body)

@@ -78,7 +78,7 @@ async function create() {
 
 async function update() {
   updateDialog.value?.close()
-  await run({})
+  await run({ confirmUpdate: true })
 }
 
 async function run(request: ExportRequest) {
@@ -99,11 +99,13 @@ async function run(request: ExportRequest) {
   } else if (result.reason === 'expired') return emit('expired')
   else if (result.reason === 'missing') return emit('missing')
   else {
-    outcome.value = result
+    // `confirm`: there was a whole playlist this screen did not know of. It is read, and asked about.
+    if (result.reason !== 'confirm') outcome.value = result
     emit('reread')
   }
   await nextTick()
   box.value?.focus()
+  if ('reason' in result && result.reason === 'confirm') updateDialog.value?.open()
 }
 
 function check() {
@@ -127,10 +129,21 @@ function waitText(seconds: number) {
   return t('set.export.wait.seconds', seconds)
 }
 
+/** To be said with any failure that leaves the playlist incomplete. */
+const incomplete = computed(() => {
+  const last = outcome.value
+  if (!last || ['created', 'updated', 'partial', 'gone', 'running'].includes(last.reason)) return ''
+  if ('added' in last && last.added !== undefined) {
+    return t('set.export.incomplete.counted', { added: last.added, total: last.total })
+  }
+  return props.exported?.state === 'partial' ? t('set.export.incomplete.text') : ''
+})
+const withIncomplete = (text: string) => [text, incomplete.value].filter(Boolean).join(' ')
+
 const failure = computed(() => {
   const last = outcome.value
   if (last?.reason === 'limit' || last?.reason === 'quota') {
-    return { title: t(`set.export.${last.reason}.title`), text: t(`set.export.${last.reason}.text`, { wait: waitText(last.wait) }) }
+    return { title: t(`set.export.${last.reason}.title`), text: withIncomplete(t(`set.export.${last.reason}.text`, { wait: waitText(last.wait) })) }
   }
   if (notice.value === 'partial') {
     return {
@@ -139,7 +152,7 @@ const failure = computed(() => {
     }
   }
   if (['unconfirmed', 'createUnconfirmed', 'failed', 'empty'].includes(notice.value ?? '')) {
-    return { title: t(`set.export.${notice.value}.title`), text: t(`set.export.${notice.value}.text`) }
+    return { title: t(`set.export.${notice.value}.title`), text: withIncomplete(t(`set.export.${notice.value}.text`)) }
   }
   return null
 })
@@ -166,7 +179,7 @@ const failure = computed(() => {
         <AppNotice v-else-if="notice === 'gone'" kind="warning" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')">
           <div><button type="button" class="btn btn-primary" data-create-another @click="createAnother">{{ t('set.export.gone.create') }}</button></div>
         </AppNotice>
-        <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="t('set.export.permission.text')">
+        <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="withIncomplete(t('set.export.permission.text'))">
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
           <p v-if="loginFailure" role="alert" class="text-sm text-down">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>

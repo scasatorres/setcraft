@@ -23,8 +23,10 @@ export type CreateFailure = 'limit' | 'catalog' | 'expired' | 'failed' | 'unconf
 
 /** `unconfirmed`: no answer came, so it may or may not have been done. */
 export type ExportFailure =
-  | { reason: 'expired' | 'missing' | 'permission' | 'running' | 'gone' | 'empty' | 'unconfirmed' | 'createUnconfirmed' | 'failed' }
-  | { reason: 'limit' | 'quota'; wait: number }
+  | { reason: 'expired' | 'missing' | 'running' | 'gone' | 'confirm' | 'empty' | 'unconfirmed' | 'createUnconfirmed' | 'failed' }
+  // With `added` and `total`, the playlist was being written and is left incomplete.
+  | { reason: 'permission'; added?: number; total?: number }
+  | { reason: 'limit' | 'quota'; wait: number; added?: number; total?: number }
   | { reason: 'partial'; added: number; total: number }
 
 export const useSetsStore = defineStore('sets', () => {
@@ -206,7 +208,9 @@ export const useSetsStore = defineStore('sets', () => {
         added?: unknown
         total?: unknown
       }
-      if (body.error === 'spotify_permission') return { reason: 'permission' }
+      const missing = typeof body.total === 'number' ? { added: Number(body.added), total: body.total } : {}
+      if (body.error === 'spotify_permission') return { reason: 'permission', ...missing }
+      if (body.error === 'confirm_update') return { reason: 'confirm' }
       if (body.error === 'export_running') return { reason: 'running' }
       if (body.error === 'playlist_gone') return { reason: 'gone' }
       if (body.error === 'nothing_to_export') return { reason: 'empty' }
@@ -215,7 +219,8 @@ export const useSetsStore = defineStore('sets', () => {
         return { reason: 'partial', added: Number(body.added), total: Number(body.total) }
       }
       if (body.error === 'spotify_limit') {
-        return { reason: body.quota ? 'quota' : 'limit', wait: Number(response.headers.get('retry-after')) || 60 }
+        const wait = Number(response.headers.get('retry-after')) || 60
+        return { reason: body.quota ? 'quota' : 'limit', wait, ...missing }
       }
       return { reason: 'failed' }
     } catch {

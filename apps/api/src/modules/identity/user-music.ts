@@ -71,7 +71,12 @@ function asUser(db: NodePgDatabase, auth: AuthConfig, music: MusicService) {
       if (!(error instanceof MusicServiceError) || error.reason !== 'unauthorized') throw error
       // Rejected before its time: renew it once. This also finds out if the permission ended.
       // What it rejected was not done, and what was done before is overwritten again.
-      return call(await accessToken(userId, token))
+      const renewed = await accessToken(userId, token).catch((failure) => {
+        if (!(failure instanceof MusicServiceError)) throw failure
+        // What had already reached the provider is still to be told.
+        throw new MusicServiceError(failure.reason, failure.message, { ...failure.details, added: error.details.added })
+      })
+      return call(renewed)
     }
   }
 }

@@ -46,7 +46,7 @@ test('1, 2: the playlist holds the songs as the set shows them now, and is updat
   expect(first.url).toBe(`https://open.spotify.com/playlist/${made[0]!.id}`)
 
   await edit(request, id, noBpm!, { removed: true })
-  const second = await answer(await askExport(request, id), 200)
+  const second = await answer(await askExport(request, id, { confirmUpdate: true }), 200)
 
   expect(second).toEqual({ url: first.url, total: expected.length - 1, created: false })
   made = await playlists()
@@ -63,7 +63,7 @@ test('3, 4: failures around a deleted playlist never leave a second one behind',
 
   // Half an update, and the playlist deleted before trying again.
   await spotifyMode({ itemsStatus: 500 })
-  expect(await answer(await askExport(request, id), 502)).toMatchObject({ error: 'export_partial', added: 0 })
+  expect(await answer(await askExport(request, id, { confirmUpdate: true }), 502)).toMatchObject({ error: 'export_partial', added: 0 })
   await spotifyMode()
   await deleteInSpotify(old)
   expect(await answer(await askExport(request, id), 409)).toEqual({ error: 'playlist_gone' })

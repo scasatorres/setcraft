@@ -629,6 +629,10 @@
       "empty": {
         "title": "Nothing to export",
         "text": "There is no track left to export."
+      },
+      "incomplete": {
+        "counted": "The playlist is incomplete: only {added} of {total} tracks are confirmed. Do not load it into rekordbox until it is complete.",
+        "text": "The playlist is incomplete. Do not load it into rekordbox until it is complete."
       }
     }
   },

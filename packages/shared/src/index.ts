@@ -362,10 +362,13 @@ export type SetExport = z.infer<typeof setExportSchema>
 /**
  * Body of POST /api/sets/:id/export. `name`: of the playlist; without it, that of the set.
  * `createNew`: make another one if the previous one was deleted in Spotify.
+ * `confirmUpdate`: the user agreed to replace a complete playlist. Without it that is
+ * refused, as the screen that asked may not know there is one.
  */
 export const exportRequestSchema = z.strictObject({
   name: setNameSchema.optional(),
   createNew: z.boolean().optional(),
+  confirmUpdate: z.boolean().optional(),
 })
 
 export type ExportRequest = z.infer<typeof exportRequestSchema>

@@ -193,7 +193,7 @@ describe('POST /api/sets/:id/export', () => {
     await pool.query('update set_tracks set removed = true where set_id = $1 and position = 0', [id])
     const from = await received()
 
-    const second = await exportSet(id)
+    const second = await exportSet(id, { confirmUpdate: true })
 
     expect(second.body).toEqual({ url: first.url, total: 1, created: false })
     expect(await playlistOf(first.url)).toMatchObject({ name: 'Renamed', uris: [`spotify:track:${trackId(2)}`] })
@@ -235,6 +235,50 @@ describe('POST /api/sets/:id/export', () => {
     expect((await fakeState()).playlists).toHaveLength(count)
   })
 
+  it('does not replace a whole playlist without the agreement to', async () => {
+    const id = await makeSet([1, 2])
+    const { url } = (await exportSet(id)).body
+    await pool.query('update set_tracks set removed = true where set_id = $1 and position = 0', [id])
+    const before = await stored(id)
+    const from = await received()
+
+    const response = await exportSet(id, { name: 'From a stale screen', createNew: true })
+
+    expect([response.status, response.body]).toEqual([409, { error: 'confirm_update' }])
+    expect(await since(from)).toEqual(['GET /v1/me/library/contains'])
+    expect(await stored(id)).toEqual(before)
+    expect((await playlistOf(url)).uris).toHaveLength(2)
+  })
+
+  it.each([
+    [{ status: 429, retryAfter: 60 }, 429, { error: 'spotify_limit', quota: false }],
+    [{ status: 403 }, 403, { error: 'spotify_permission' }],
+  ])('says what is missing when writing stops with %j', async (failure, status, body) => {
+    const id = await makeSet(Array.from({ length: 120 }, (_, n) => n))
+    await mode({ addStatus: failure.status })
+
+    const response = await exportSet(id)
+
+    expect([response.status, response.body]).toEqual([status, { ...body, added: 100, total: 120 }])
+    expect((await stored(id)).state).toBe('partial')
+  })
+
+  it('warns of a possible duplicate when the new playlist cannot be remembered', async () => {
+    const id = await makeSet([1])
+    await pool.query(`
+      create function refuse_playlist() returns trigger language plpgsql as $$ begin raise exception 'no'; end $$;
+      create trigger refuse_playlist before update on exports for each row
+        when (new.playlist_id is not null) execute function refuse_playlist()`)
+    try {
+      const response = await exportSet(id)
+
+      expect([response.status, response.body]).toEqual([502, { error: 'create_unconfirmed' }])
+      expect(await stored(id)).toBeUndefined()
+    } finally {
+      await pool.query('drop trigger refuse_playlist on exports; drop function refuse_playlist()')
+    }
+  })
+
   it('keeps the playlist it created when no track gets in', async () => {
     const id = await makeSet([1])
     await mode({ itemsStatus: 500 })
@@ -260,7 +304,8 @@ describe('POST /api/sets/:id/export', () => {
     expect(another.body).toMatchObject({ created: true, total: 1 })
     expect(another.body.url).not.toBe(first.url)
     // Asked again with the permission to create, the one that exists is updated.
-    expect((await exportSet(id, { createNew: true })).body).toMatchObject({ url: another.body.url, created: false })
+    const again = await exportSet(id, { createNew: true, confirmUpdate: true })
+    expect(again.body).toMatchObject({ url: another.body.url, created: false })
   })
 
   it('creates one playlist for two simultaneous requests', async () => {

@@ -629,6 +629,10 @@
       "empty": {
         "title": "No hay nada que exportar",
         "text": "No queda ninguna canción que exportar."
+      },
+      "incomplete": {
+        "counted": "La lista está incompleta: solo hay confirmación de {added} de {total} canciones. No la cargues en rekordbox hasta completarla.",
+        "text": "La lista está incompleta. No la cargues en rekordbox hasta completarla."
       }
     }
   },
