@@ -1,0 +1,228 @@
+<script setup lang="ts">
+import { setNameSchema, type ExportRequest, type SetExport } from '@setcraft/shared'
+import { computed, nextTick, onUnmounted, ref, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useSessionStore } from '../stores/session'
+import { useSetsStore, type ExportFailure } from '../stores/sets'
+import AppDialog from './AppDialog.vue'
+import AppNotice from './AppNotice.vue'
+
+const props = defineProps<{
+  setId: string
+  name: string
+  tracks: number
+  gaps: number
+  /** What the last read of the set said of its playlist. */
+  exported: SetExport
+  /** A change to the set is on its way: it is not exported yet. */
+  busy: boolean
+}>()
+
+const emit = defineEmits<{
+  done: [exported: SetExport]
+  /** It was not completed: what there is of the playlist has to be read again. */
+  reread: []
+  expired: []
+  missing: []
+}>()
+
+const { t } = useI18n()
+const store = useSetsStore()
+const session = useSessionStore()
+
+const exportDialog = useTemplateRef('exportDialog')
+const updateDialog = useTemplateRef('updateDialog')
+const nameField = useTemplateRef<HTMLInputElement>('nameField')
+const box = useTemplateRef<HTMLElement>('box')
+const playlistName = ref('')
+const invalidName = ref(false)
+const sending = ref(false)
+/** What was asked for last, to ask again. */
+let asked: ExportRequest = {}
+type Outcome = ExportFailure | { reason: 'created' | 'updated'; name: string; total: number }
+/** Of the last attempt made here. */
+const outcome = ref<Outcome | null>(null)
+const loginFailure = ref<'intentos' | 'no-disponible' | null>(null)
+
+// An answer that arrives after leaving must not move whoever is elsewhere.
+let here = true
+onUnmounted(() => (here = false))
+
+const notice = computed(
+  () =>
+    outcome.value?.reason ??
+    (props.exported && { done: 'exported', partial: 'partial', exporting: 'running' }[props.exported.state]),
+)
+const url = computed(() => props.exported?.url)
+const gapsText = computed(() => (props.gaps ? t('set.export.gaps', props.gaps) : ''))
+
+function open() {
+  if (props.busy || sending.value || !props.tracks) return
+  if (url.value) return updateDialog.value?.open()
+  playlistName.value = props.name
+  invalidName.value = false
+  exportDialog.value?.open()
+}
+
+async function create() {
+  const input = setNameSchema.safeParse(playlistName.value)
+  invalidName.value = !input.success
+  if (!input.success) {
+    // Once the message is there, to be read with the field.
+    await nextTick()
+    return nameField.value?.focus()
+  }
+  exportDialog.value?.close()
+  await run({ name: input.data })
+}
+
+async function update() {
+  updateDialog.value?.close()
+  await run({})
+}
+
+async function run(request: ExportRequest) {
+  if (props.busy || sending.value) return
+  asked = request
+  sending.value = true
+  outcome.value = null
+  loginFailure.value = null
+  // The control that was pressed goes away with its notice.
+  await nextTick()
+  box.value?.focus()
+  const result = await store.exportSet(props.setId, request)
+  if (!here) return
+  sending.value = false
+  if ('url' in result) {
+    outcome.value = { reason: result.created ? 'created' : 'updated', name: request.name ?? props.name, total: result.total }
+    emit('done', { state: 'done', url: result.url })
+  } else if (result.reason === 'expired') return emit('expired')
+  else if (result.reason === 'missing') return emit('missing')
+  else {
+    outcome.value = result
+    emit('reread')
+  }
+  await nextTick()
+  box.value?.focus()
+}
+
+function check() {
+  outcome.value = null
+  // The button goes away if nothing is running any more.
+  box.value?.focus()
+  emit('reread')
+}
+
+const retry = () => run(asked)
+const createAnother = () => run({ ...asked, createNew: true })
+
+async function signIn() {
+  loginFailure.value = await session.login()
+}
+
+/** How long to wait, in the largest unit that says it. */
+function waitText(seconds: number) {
+  if (seconds >= 3600) return t('set.export.wait.hours', Math.ceil(seconds / 3600))
+  if (seconds >= 60) return t('set.export.wait.minutes', Math.ceil(seconds / 60))
+  return t('set.export.wait.seconds', seconds)
+}
+
+const failure = computed(() => {
+  const last = outcome.value
+  if (last?.reason === 'limit' || last?.reason === 'quota') {
+    return { title: t(`set.export.${last.reason}.title`), text: t(`set.export.${last.reason}.text`, { wait: waitText(last.wait) }) }
+  }
+  if (notice.value === 'partial') {
+    return {
+      title: t('set.export.partial.title'),
+      text: last?.reason === 'partial' ? t('set.export.partial.counted', { added: last.added, total: last.total }) : t('set.export.partial.text'),
+    }
+  }
+  if (['unconfirmed', 'createUnconfirmed', 'failed', 'empty'].includes(notice.value ?? '')) {
+    return { title: t(`set.export.${notice.value}.title`), text: t(`set.export.${notice.value}.text`) }
+  }
+  return null
+})
+</script>
+
+<template>
+  <div class="flex flex-col gap-2">
+    <div ref="box" tabindex="-1" class="flex flex-col gap-2" data-export-status>
+      <div v-if="sending" role="status" class="flex flex-col gap-1">
+        <strong>{{ t('set.export.sending', tracks) }}</strong>
+        <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.export.progress')" />
+      </div>
+      <template v-else>
+        <AppNotice
+          v-if="outcome?.reason === 'created' || outcome?.reason === 'updated'"
+          kind="success"
+          :title="t(`set.export.${outcome.reason}.title`)"
+          :text="t(`set.export.${outcome.reason}.text`, { name: outcome.name, n: outcome.total }, outcome.total)"
+        />
+        <AppNotice v-else-if="notice === 'exported'" kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
+        <AppNotice v-else-if="notice === 'running'" kind="warning" :title="t('set.export.running.title')" :text="t('set.export.running.text')">
+          <div><button type="button" class="btn" @click="check">{{ t('set.export.running.check') }}</button></div>
+        </AppNotice>
+        <AppNotice v-else-if="notice === 'gone'" kind="warning" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')">
+          <div><button type="button" class="btn btn-primary" data-create-another @click="createAnother">{{ t('set.export.gone.create') }}</button></div>
+        </AppNotice>
+        <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="t('set.export.permission.text')">
+          <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
+          <p v-if="loginFailure" role="alert" class="text-sm text-down">{{ t(`access.states.${loginFailure}.text`) }}</p>
+        </AppNotice>
+        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text">
+          <div v-if="notice !== 'empty'"><button type="button" class="btn" data-retry :aria-disabled="busy" @click="retry">{{ t('set.export.retry') }}</button></div>
+        </AppNotice>
+      </template>
+    </div>
+    <a v-if="url && !sending && notice !== 'gone'" :href="url" rel="noreferrer" class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3" data-playlist>
+      {{ t('set.open') }}
+    </a>
+    <!-- There is no list to update: the notice offers to create another. -->
+    <button
+      v-if="notice !== 'gone'"
+      type="button"
+      class="btn btn-primary self-start"
+      data-export
+      aria-haspopup="dialog"
+      :aria-disabled="busy || sending || !tracks"
+      :aria-describedby="tracks ? undefined : 'nothing-to-export'"
+      @click="open"
+    >
+      {{ t(url ? 'set.export.update' : 'set.export.open') }}
+    </button>
+    <p v-if="!tracks" id="nothing-to-export" class="text-sm text-muted">{{ t('set.export.empty.text') }}</p>
+
+    <AppDialog ref="exportDialog" :title="t('set.export.open')">
+      <form class="flex flex-col gap-4" novalidate data-export-form @submit.prevent="create">
+        <p>{{ [t('set.export.creates', tracks), gapsText].filter(Boolean).join(' ') }}</p>
+        <div class="flex flex-col gap-1">
+          <label for="playlist-name" class="font-semibold">{{ t('set.export.name') }}</label>
+          <input
+            id="playlist-name"
+            ref="nameField"
+            v-model="playlistName"
+            type="text"
+            autocomplete="off"
+            class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-down"
+            :aria-invalid="invalidName"
+            :aria-describedby="invalidName ? 'playlist-name-error' : undefined"
+          />
+          <p v-if="invalidName" id="playlist-name-error" role="alert" class="text-sm text-down">{{ t('set.rename.invalid') }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary">{{ t('set.export.confirm') }}</button>
+          <button type="button" class="btn" @click="exportDialog?.close()">{{ t('set.export.cancel') }}</button>
+        </div>
+      </form>
+    </AppDialog>
+
+    <AppDialog ref="updateDialog" :title="t('set.export.updateTitle')">
+      <p class="wrap-anywhere">{{ [t('set.export.replaces', { name, n: tracks }, tracks), gapsText].filter(Boolean).join(' ') }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.update') }}</button>
+        <button type="button" class="btn" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
+      </div>
+    </AppDialog>
+  </div>
+</template>

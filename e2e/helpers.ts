@@ -31,6 +31,11 @@ export async function spotifyMode(mode: {
   revoked?: boolean
   refreshStatus?: number
   searchStatus?: number
+  scope?: string
+  createStatus?: number
+  itemsStatus?: number
+  addStatus?: number
+  limited?: { times: number; retryAfter?: number; quota?: boolean }
 } = {}) {
   const response = await fetch(`${SPOTIFY}/_mode`, { method: 'POST', body: JSON.stringify(mode) })
   expect(response.ok).toBe(true)

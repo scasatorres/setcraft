@@ -555,6 +555,81 @@
       "restore": "Volver a los datos originales",
       "saved": "Corrección guardada. Transiciones recalculadas.",
       "restored": "Datos originales recuperados. Transiciones recalculadas."
+    },
+    "export": {
+      "open": "Exportar a Spotify",
+      "update": "Actualizar la lista",
+      "updateTitle": "¿Actualizar la lista?",
+      "creates": "Se crea una lista privada con {n} canciones en este orden. | Se crea una lista privada con {n} canción. | Se crea una lista privada con {n} canciones en este orden.",
+      "gaps": "Los {n} huecos no se exportan. | El hueco no se exporta. | Los {n} huecos no se exportan.",
+      "replaces": "Se sustituye el contenido de la lista por la sesión actual, con {n} canciones, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify. | Se sustituye el contenido de la lista por la sesión actual, con {n} canción, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify. | Se sustituye el contenido de la lista por la sesión actual, con {n} canciones, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify.",
+      "name": "Nombre de la lista",
+      "confirm": "Crear lista",
+      "cancel": "Cancelar",
+      "sending": "Exportando {n} canciones… | Exportando {n} canción… | Exportando {n} canciones…",
+      "progress": "Exportación",
+      "retry": "Reintentar",
+      "created": {
+        "title": "Lista creada en Spotify",
+        "text": "«{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canción. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox."
+      },
+      "updated": {
+        "title": "Lista actualizada en Spotify",
+        "text": "«{name}» tiene ahora {n} canciones. | «{name}» tiene ahora {n} canción. | «{name}» tiene ahora {n} canciones."
+      },
+      "exported": {
+        "title": "En una lista de Spotify",
+        "text": "Esta sesión se exportó. Si la has cambiado desde entonces, actualiza la lista."
+      },
+      "running": {
+        "title": "Hay una exportación en marcha",
+        "text": "Espera un momento antes de volver a exportar.",
+        "check": "Comprobar"
+      },
+      "gone": {
+        "title": "La lista ya no está en Spotify",
+        "text": "Parece que la borraste. Puedes crear otra con la sesión actual.",
+        "create": "Crear otra lista"
+      },
+      "partial": {
+        "title": "La exportación se quedó a medias",
+        "text": "La lista existe, pero no está completa. Al reintentar se completa la misma lista, sin duplicar.",
+        "counted": "Solo hay confirmación de {added} de {total} canciones. Al reintentar se completa la misma lista, sin duplicar."
+      },
+      "permission": {
+        "title": "Entra otra vez en Spotify",
+        "text": "Falta permiso o ha caducado. Tu sesión sigue guardada: entra otra vez y vuelve a exportarla.",
+        "enter": "Entrar con Spotify"
+      },
+      "limit": {
+        "title": "Spotify pide esperar",
+        "text": "Demasiadas peticiones. Vuelve a intentarlo en {wait}. Tu sesión sigue guardada."
+      },
+      "quota": {
+        "title": "Cupo de Spotify agotado",
+        "text": "La app ha gastado su cupo. No vuelvas a intentarlo hasta dentro de {wait}. Tu sesión sigue guardada."
+      },
+      "wait": {
+        "seconds": "{n} segundos | {n} segundo | {n} segundos",
+        "minutes": "{n} minutos | {n} minuto | {n} minutos",
+        "hours": "{n} horas | {n} hora | {n} horas"
+      },
+      "unconfirmed": {
+        "title": "No sabemos si ha terminado",
+        "text": "No ha llegado la respuesta. Tu sesión no ha cambiado; vuelve a intentarlo en un momento."
+      },
+      "createUnconfirmed": {
+        "title": "No sabemos si la lista se ha creado",
+        "text": "Spotify no lo ha confirmado. Mira tus listas antes de reintentar: si ya está, podrías acabar con dos."
+      },
+      "failed": {
+        "title": "No se ha podido exportar",
+        "text": "Spotify no responde. Tu sesión sigue guardada."
+      },
+      "empty": {
+        "title": "No hay nada que exportar",
+        "text": "No queda ninguna canción que exportar."
+      }
     }
   },
   "artists": {

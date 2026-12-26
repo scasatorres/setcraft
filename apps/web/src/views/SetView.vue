@@ -16,6 +16,7 @@ import AlternativesDialog from '../components/AlternativesDialog.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import CorrectionDialog, { type Written } from '../components/CorrectionDialog.vue'
+import ExportPanel from '../components/ExportPanel.vue'
 import SetCurve from '../components/SetCurve.vue'
 import TransitionRow from '../components/TransitionRow.vue'
 import { movedTo, placeOf, step, type Place } from '../entries'
@@ -60,6 +61,21 @@ async function load() {
   }
   set.value = result
   status.value = 'ready'
+}
+
+/** After an export that was not completed. What cannot be read leaves what there was. */
+async function rereadExport() {
+  const id = set.value!.id
+  const read = await store.get(id)
+  if (!here) return
+  if (read === 'expired') return router.push('/entrar')
+  if (typeof read === 'object' && set.value?.id === id) set.value.export = read.export
+}
+
+async function gone() {
+  status.value = 'missing'
+  await nextTick()
+  region.value?.focus()
 }
 
 async function reload() {
@@ -588,6 +604,19 @@ onMounted(async () => {
           <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
           <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
         </p>
+        <ExportPanel
+          :key="set.id"
+          :set-id="set.id"
+          :name="set.name"
+          :tracks="tracks.length"
+          :gaps="gaps"
+          :exported="set.export"
+          :busy="editing || grabbed"
+          @done="set.export = $event"
+          @reread="rereadExport"
+          @expired="router.push('/entrar')"
+          @missing="gone"
+        />
         <div class="flex flex-col gap-2">
           <button
             type="button"

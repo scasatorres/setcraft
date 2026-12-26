@@ -1,6 +1,7 @@
 import {
   alternativesSchema,
   createdSetSchema,
+  exportedSchema,
   setDetailSchema,
   setListSchema,
   type Alternatives,
@@ -8,6 +9,8 @@ import {
   type CorrectEntry,
   type CreateSet,
   type EditEntry,
+  type Exported,
+  type ExportRequest,
   type SetDetail,
   type SetSummary,
 } from '@setcraft/shared'
@@ -17,6 +20,12 @@ import { useSessionStore } from './session'
 
 /** `unconfirmed`: no answer came, so the set may or may not have been made. */
 export type CreateFailure = 'limit' | 'catalog' | 'expired' | 'failed' | 'unconfirmed'
+
+/** `unconfirmed`: no answer came, so it may or may not have been done. */
+export type ExportFailure =
+  | { reason: 'expired' | 'missing' | 'permission' | 'running' | 'gone' | 'empty' | 'unconfirmed' | 'createUnconfirmed' | 'failed' }
+  | { reason: 'limit' | 'quota'; wait: number }
+  | { reason: 'partial'; added: number; total: number }
 
 export const useSetsStore = defineStore('sets', () => {
   const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -180,5 +189,39 @@ export const useSetsStore = defineStore('sets', () => {
     return result === 'expired' || result === 'stale' || result === 'catalog' ? result : 'failed'
   }
 
-  return { status, list, removed, load, get, create, rename, remove, edit, ban, correct, regenerate, alternatives }
+  async function exportSet(id: string, asked: ExportRequest): Promise<Exported | ExportFailure> {
+    try {
+      // Longer than the server may live.
+      const response = await send(
+        `/${encodeURIComponent(id)}/export`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(asked) },
+        70_000,
+      )
+      if (response.ok) return exportedSchema.parse(await response.json())
+      if (response.status === 401) return { reason: 'expired' }
+      if (response.status === 404) return { reason: 'missing' }
+      const body = ((await response.json().catch(() => null)) ?? {}) as {
+        error?: unknown
+        quota?: unknown
+        added?: unknown
+        total?: unknown
+      }
+      if (body.error === 'spotify_permission') return { reason: 'permission' }
+      if (body.error === 'export_running') return { reason: 'running' }
+      if (body.error === 'playlist_gone') return { reason: 'gone' }
+      if (body.error === 'nothing_to_export') return { reason: 'empty' }
+      if (body.error === 'create_unconfirmed') return { reason: 'createUnconfirmed' }
+      if (body.error === 'export_partial') {
+        return { reason: 'partial', added: Number(body.added), total: Number(body.total) }
+      }
+      if (body.error === 'spotify_limit') {
+        return { reason: body.quota ? 'quota' : 'limit', wait: Number(response.headers.get('retry-after')) || 60 }
+      }
+      return { reason: 'failed' }
+    } catch {
+      return { reason: 'unconfirmed' }
+    }
+  }
+
+  return { exportSet, status, list, removed, load, get, create, rename, remove, edit, ban, correct, regenerate, alternatives }
 })

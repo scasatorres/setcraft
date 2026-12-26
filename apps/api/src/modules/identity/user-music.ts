@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { spotifyTokens } from '../../db/schema'
 import { createVault } from './crypto'
-import { MusicServiceError, type FoundArtist, type MusicService } from './music-service'
+import { MusicServiceError, type FoundArtist, type MusicPlaylists, type MusicService } from './music-service'
 import type { AuthConfig } from './router'
-import { spotifyMusicService } from './spotify'
+import { SCOPE, spotifyMusicService } from './spotify'
 
 /** A token this close to its end is renewed before using it. */
 const MARGIN = 60_000
@@ -12,10 +12,10 @@ const MARGIN = 60_000
 const PATIENCE = 12_000
 
 /**
- * Searches the provider as a user. The tokens never leave this module: an expired
- * one is renewed here.
+ * Calls the provider as a user. The tokens never leave this module: an expired one
+ * is renewed here.
  */
-export function artistSearch(db: NodePgDatabase, auth: AuthConfig, music: MusicService = spotifyMusicService(auth)) {
+function asUser(db: NodePgDatabase, auth: AuthConfig, music: MusicService) {
   const vault = createVault(auth.appSecret)
   const ended = () => new MusicServiceError('revoked', 'No usable permission is stored')
 
@@ -52,6 +52,7 @@ export function artistSearch(db: NodePgDatabase, auth: AuthConfig, music: MusicS
             accessToken: vault.seal('token', tokens.accessToken, userId),
             accessExpiresAt: tokens.accessExpiresAt,
             ...(tokens.refreshToken && { refreshToken: vault.seal('token', tokens.refreshToken, userId) }),
+            ...(tokens.scope !== undefined && { scope: tokens.scope }),
           })
           .where(own)
         return tokens.accessToken
@@ -62,14 +63,46 @@ export function artistSearch(db: NodePgDatabase, auth: AuthConfig, music: MusicS
     throw new MusicServiceError('unavailable', 'The renewal of the token is taking too long')
   }
 
-  return async function search(userId: string, query: string): Promise<FoundArtist[]> {
+  return async function run<T>(userId: string, call: (accessToken: string) => Promise<T>): Promise<T> {
     const token = await accessToken(userId)
     try {
-      return await music.searchArtists(token, query)
+      return await call(token)
     } catch (error) {
       if (!(error instanceof MusicServiceError) || error.reason !== 'unauthorized') throw error
       // Rejected before its time: renew it once. This also finds out if the permission ended.
-      return music.searchArtists(await accessToken(userId, token), query)
+      // What it rejected was not done, and what was done before is overwritten again.
+      return call(await accessToken(userId, token))
+    }
+  }
+}
+
+export function artistSearch(db: NodePgDatabase, auth: AuthConfig, music: MusicService = spotifyMusicService(auth)) {
+  const run = asUser(db, auth, music)
+  return (userId: string, query: string): Promise<FoundArtist[]> =>
+    run(userId, (token) => music.searchArtists(token, query))
+}
+
+/**
+ * The playlists of a user. Refused as `revoked`, before any call, if the permission
+ * they gave does not cover all this needs.
+ */
+export function userPlaylists(db: NodePgDatabase, auth: AuthConfig) {
+  const music: MusicService & MusicPlaylists = spotifyMusicService(auth)
+  const run = asUser(db, auth, music)
+  return async (userId: string) => {
+    const [row] = await db
+      .select({ scope: spotifyTokens.scope })
+      .from(spotifyTokens)
+      .where(eq(spotifyTokens.userId, userId))
+    const granted = row?.scope?.split(' ') ?? []
+    if (!SCOPE.split(' ').every((scope) => granted.includes(scope))) {
+      throw new MusicServiceError('revoked', 'The permission given does not cover playlists')
+    }
+    return {
+      exists: (id: string) => run(userId, (token) => music.hasPlaylist(token, id)),
+      create: (name: string) => run(userId, (token) => music.createPlaylist(token, name)),
+      rename: (id: string, name: string) => run(userId, (token) => music.renamePlaylist(token, id, name)),
+      replace: (id: string, trackIds: string[]) => run(userId, (token) => music.replacePlaylist(token, id, trackIds)),
     }
   }
 }

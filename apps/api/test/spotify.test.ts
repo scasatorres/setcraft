@@ -38,7 +38,7 @@ const exchange = () =>
   music.exchangeCode({ code: 'the-code', codeVerifier: 'the-verifier', redirectUri: 'https://a/cb' })
 
 describe('Spotify adapter', () => {
-  it('asks for authorization with PKCE and only the private playlist permission', () => {
+  it('asks for authorization with PKCE and only the private playlist permissions', () => {
     const url = new URL(
       music.authorizationUrl({ state: 's', codeChallenge: 'c', redirectUri: 'https://a/cb' }),
     )
@@ -47,7 +47,7 @@ describe('Spotify adapter', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code',
       client_id: 'the-client',
-      scope: 'playlist-modify-private',
+      scope: 'playlist-modify-private playlist-read-private',
       redirect_uri: 'https://a/cb',
       state: 's',
       code_challenge_method: 'S256',

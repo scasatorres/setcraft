@@ -30,6 +30,7 @@ import {
   tracks,
 } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
+import { exportOf } from '../export'
 import type { UsageLimit } from '../identity'
 import {
   banned,
@@ -399,6 +400,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       trackMinutes: trackMinutes(set),
       settings: set.settings ?? {},
       missingArtists: named(set.missingArtistIds, set.profile, names).map((artist) => artist.name),
+      export: await exportOf(db, set.id),
       phases: phases.map(({ position, key, bpmFrom, bpmTo }, i) => ({
         key,
         minutes: minutes[i]!,
