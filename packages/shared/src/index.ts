@@ -133,6 +133,13 @@ export const SET_LIMITS = {
   popularity: { min: 0, max: 100, default: 50 },
 } as const
 
+/** What a BPM written by hand may be: half and double speed are read as such. */
+export const TRACK_BPM = { min: 40, max: 250 } as const
+
+export const CAMELOT_KEYS = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat()
+
+const soundShape = { bpm: z.number().nullable(), camelot: z.string().nullable() }
+
 /** Splits `total` in proportion to the weights: whole parts first, then the largest remainders. */
 export function split(total: number, weights: number[]) {
   const sum = weights.reduce((a, b) => a + b, 0)
@@ -319,6 +326,11 @@ export const setEntrySchema = z.discriminatedUnion('type', [
     /** From 0 to 1. */
     energy: z.number().nullable(),
     url: z.url(),
+    /**
+     * What this user wrote over the data of the track, null where nothing, and what
+     * there was before. `bpm` and `camelot` of the entry already have it applied.
+     */
+    correction: z.object({ ...soundShape, original: z.object(soundShape) }).nullable().default(null),
     /** Null for the first track and after a gap. */
     transition: transitionSchema.nullable(),
   }),
@@ -385,6 +397,8 @@ export const alternativesSchema = z.object({
       bpm: z.number(),
       camelot: z.string().nullable(),
       url: z.url(),
+      /** This user wrote its BPM or its key. */
+      corrected: z.boolean().default(false),
       /** Of the transitions from the previous track and to the next one. */
       warnings: transitionSchema.shape.warnings,
     }),
@@ -398,6 +412,18 @@ export const alternativesSchema = z.object({
 export type Alternatives = z.infer<typeof alternativesSchema>
 
 export type Alternative = Alternatives['alternatives'][number]
+
+/**
+ * Body of PUT /api/sets/:id/entries/:entryId/correction, which answers with the set. It
+ * replaces what the user had written for the track: both null go back to the original.
+ */
+export const correctEntrySchema = z.strictObject({
+  revision,
+  bpm: z.number().min(TRACK_BPM.min).max(TRACK_BPM.max).nullable(),
+  camelot: z.enum(CAMELOT_KEYS as [string, ...string[]]).nullable(),
+})
+
+export type CorrectEntry = z.infer<typeof correctEntrySchema>
 
 /** Body of POST /api/sets/:id/regenerate, which answers with the set. */
 export const regenerateSchema = z.strictObject({ revision })

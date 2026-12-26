@@ -3,6 +3,7 @@ import {
   ALTERNATIVES_PER_PAGE,
   askAlternativesSchema,
   banEntrySchema,
+  correctEntrySchema,
   createSetSchema,
   editEntrySchema,
   regenerateSchema,
@@ -18,16 +19,29 @@ import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
-import { artists, bans, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
+import {
+  artists,
+  bans,
+  setPhases,
+  sets,
+  setTracks,
+  trackArtists,
+  trackOverrides,
+  tracks,
+} from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
 import type { UsageLimit } from '../identity'
 import {
   banned,
+  corrected,
+  correctTracks,
   generateSet,
   moveEntry,
   rankAlternatives,
   remainingMinutes,
   transition,
+  uncorrected,
+  type Correction,
   type FixedTrack,
   type ProposedPhase,
   type SongRef,
@@ -90,6 +104,25 @@ async function bannedBy(tx: Transaction, userId: string) {
     .from(bans)
     .where(and(eq(bans.userId, userId), eq(bans.kind, 'artist')))
   return banned({ songs: grouped(songs), artistIds: artistIds.map((row) => row.id) })
+}
+
+/** What this user wrote over the data of tracks, by track. */
+async function correctionsOf(db: Transaction | NodePgDatabase, userId: string) {
+  const rows = await db.select().from(trackOverrides).where(eq(trackOverrides.userId, userId))
+  return new Map<string, Correction>(rows.map(({ trackId, bpm, camelot }) => [trackId, { bpm, camelot }]))
+}
+
+/** The proposed entries as they are kept: with the data of the catalog, not the corrected ones. */
+function asCatalogued(phases: ProposedPhase[], catalogued: CatalogTrack[], corrections: Map<string, Correction>) {
+  const byId = new Map(catalogued.map((track) => [track.id, track]))
+  return phases.map((phase) => ({
+    ...phase,
+    entries: phase.entries.map((entry) =>
+      'gap' in entry || !corrections.has(entry.trackId)
+        ? entry
+        : { trackId: entry.trackId, ...uncorrected(byId.get(entry.trackId)!, entry.bpm) },
+    ),
+  }))
 }
 
 /** The entries of a set in order, and the songs they name, removed ones too. */
@@ -199,8 +232,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const seed = randomInt(2 ** 31)
       const used = allowRepeated ? [] : await usedSongs(tx, userId)
       const isBanned = await bannedBy(tx, userId)
-      const candidates = loaded.tracks.filter((track) => !isBanned(track))
-      const phases = generateSet({ ...settings, profile, duration, bpm, seed, candidates, used })
+      const corrections = await correctionsOf(tx, userId)
+      const candidates = correctTracks(loaded.tracks.filter((track) => !isBanned(track)), corrections)
+      const proposed = generateSet({ ...settings, profile, duration, bpm, seed, candidates, used })
+      const phases = asCatalogued(proposed, loaded.tracks, corrections)
       const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
       const made = { userId, profile, duration, bpm, seed, settings }
       const set = { ...made, artistIds, missingArtistIds: loaded.missing }
@@ -323,6 +358,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       )
       .orderBy(trackArtists.position)
 
+    const corrections = await correctionsOf(db, set.userId)
     let previous: { bpm: number | null; camelot: string | null } | null = null
     const toEntry = ({ set_tracks: row, tracks: track }: (typeof entries)[number]): SetEntry => {
       const at = { id: row.id, position: row.position }
@@ -330,8 +366,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         previous = null
         return { ...at, type: 'gap', reason: row.gapReason!, bpmFrom: row.gapBpmFrom!, bpmTo: row.gapBpmTo! }
       }
+      const written = corrections.get(track.spotifyId)
+      const sounds = corrected(row, written, set.bpm)
       const from = previous
-      previous = row
+      previous = sounds
       const credited = credits.filter((c) => c.trackId === track.spotifyId)
       return {
         ...at,
@@ -340,11 +378,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         title: track.title,
         artists: credited.map((c) => c.name),
         artistIds: credited.map((c) => c.artistId),
-        bpm: row.bpm,
-        camelot: row.camelot,
+        ...sounds,
+        correction: written ? { ...written, original: { bpm: row.bpm, camelot: row.camelot } } : null,
         energy: track.energy,
         url: `https://open.spotify.com/track/${track.spotifyId}`,
-        transition: from && transition(from, row),
+        transition: from && transition(from, sounds),
       }
     }
     // In order: each transition looks at the entry before it.
@@ -424,11 +462,14 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     const phase = phases[entry.phasePosition]!
     const asked = resolvePhases(set.profile, set.bpm, set.settings ?? {}).find((p) => p.key === phase.key)!
     const inPhase = inSight.filter((row) => row.phasePosition === entry.phasePosition)
+    const corrections = await correctionsOf(tx, set.userId)
     const neighbour = (row: (typeof rows)[number] | undefined) =>
-      row?.trackId ? { ...songs.get(row.trackId)!, bpm: row.bpm, camelot: row.camelot } : null
+      row?.trackId
+        ? { ...songs.get(row.trackId)!, ...corrected(row, corrections.get(row.trackId), set.bpm) }
+        : null
     const others = set.settings?.allowRepeated ? [] : await usedSongs(tx, set.userId, set.id)
     const isBanned = await bannedBy(tx, set.userId)
-    return rankAlternatives({
+    const ranked = rankAlternatives({
       profile: set.profile,
       phase: { ...phase, popularity: asked.popularity },
       index: inPhase.indexOf(entry),
@@ -436,10 +477,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       previous: neighbour(inSight[at - 1]),
       next: neighbour(inSight[at + 1]),
       others: inSight.flatMap((row) => (row !== entry && row.trackId ? [songs.get(row.trackId)!] : [])),
-      candidates: candidates.filter((track) => !isBanned(track)),
+      candidates: correctTracks(candidates.filter((track) => !isBanned(track)), corrections),
       // What was removed too: it can still be brought back, unless a ban took it out.
       used: [...others, ...rows.flatMap((row) => (row.trackId && !row.banned ? [songs.get(row.trackId)!] : []))],
     })
+    return ranked.map((found) => ({ ...found, corrected: corrections.has(found.trackId) }))
   }
 
   /** The catalog of the artists of a set, or a refusal if it gives none. */
@@ -482,14 +524,12 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const byId = new Map(loaded.tracks.map((track) => [track.id, track]))
       const names = await catalog.loadedNames(loaded.missing)
       const body: Alternatives = {
-        alternatives: ranked.slice(from, from + ALTERNATIVES_PER_PAGE).map(({ trackId, bpm, camelot, warnings }) => ({
+        alternatives: ranked.slice(from, from + ALTERNATIVES_PER_PAGE).map(({ trackId, ...found }) => ({
+          ...found,
           trackId,
           title: byId.get(trackId)!.title,
           artists: byId.get(trackId)!.artistNames,
-          bpm,
-          camelot,
           url: `https://open.spotify.com/track/${trackId}`,
-          warnings,
         })),
         more: ranked.length > from + ALTERNATIVES_PER_PAGE,
         missingArtists: named(loaded.missing, set.profile, names).map((artist) => artist.name),
@@ -538,21 +578,25 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         const seed = randomInt(2 ** 31)
         // A pinned track stays even if banned from another set: keeping is not proposing.
         const isBanned = await bannedBy(tx, userId)
-        const proposed = generateSet({
+        const corrections = await correctionsOf(tx, userId)
+        const made = generateSet({
           ...settings,
           profile: set.profile,
           duration: set.duration,
           bpm: set.bpm,
           seed,
-          candidates: loaded.tracks.filter((track) => !isBanned(track)),
+          candidates: correctTracks(loaded.tracks.filter((track) => !isBanned(track)), corrections),
           used: [...others, ...songsOf(rows.filter((row) => row.removed && !row.banned))],
           avoid: songsOf(inSight.filter((row) => !row.pinned)),
           slots: slots.map((list) =>
             list.map((row): FixedTrack | null =>
-              row.pinned ? { ...songs.get(row.trackId!)!, bpm: row.bpm, camelot: row.camelot } : null,
+              row.pinned
+                ? { ...songs.get(row.trackId!)!, ...corrected(row, corrections.get(row.trackId!), set.bpm) }
+                : null,
             ),
           ),
         })
+        const proposed = asCatalogued(made, loaded.tracks, corrections)
         const entries = slots.flatMap((list, phasePosition) =>
           list.map((row, i) =>
             row.pinned
@@ -636,6 +680,46 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     }
   })
 
+  // What a user writes about a track is theirs, and counts in all their sets.
+  router.put('/:id/entries/:entryId/correction', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = correctEntrySchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const where = own(request.params.id, response.locals.userId)
+    if (!where) {
+      notFound(response)
+      return
+    }
+    const { revision, camelot } = input.data
+    const bpm = input.data.bpm === null ? null : Math.round(input.data.bpm * 10) / 10
+    const userId: string = response.locals.userId
+    try {
+      await db.transaction(async (tx) => {
+        // Over the revision read: the entry may hold another track by now.
+        const set = await claim(tx, where, revision)
+        const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, set.id))
+        const entry = rows.find((row) => row.id === request.params.entryId && !row.removed)
+        if (!entry) throw new Refused(404, 'not_found')
+        if (!entry.trackId) throw new Refused(400, 'bad_request')
+        if (bpm === null && camelot === null) {
+          await tx
+            .delete(trackOverrides)
+            .where(and(eq(trackOverrides.userId, userId), eq(trackOverrides.trackId, entry.trackId)))
+          return
+        }
+        await tx
+          .insert(trackOverrides)
+          .values({ userId, trackId: entry.trackId, bpm, camelot })
+          .onConflictDoUpdate({ target: [trackOverrides.userId, trackOverrides.trackId], set: { bpm, camelot } })
+      })
+      await answer(response, where)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
   router.patch('/:id/entries/:entryId', express.json({ limit: '2kb' }), async (request, response) => {
     const input = editEntrySchema.safeParse(request.body)
     if (!input.success) {
@@ -661,7 +745,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           const ranked = await alternativesOf(tx, set, request.params.entryId, loaded!.tracks)
           const chosen = ranked.find((c) => c.trackId === change.trackId)
           if (!chosen) throw new Refused(409, 'track_unavailable')
-          const { trackId, bpm, camelot } = chosen
+          const { trackId } = chosen
+          const written = await correctionsOf(tx, userId)
+          const { bpm, camelot } = written.has(trackId)
+            ? uncorrected(loaded!.tracks.find((track) => track.id === trackId)!, chosen.bpm)
+            : chosen
           await tx
             .update(setTracks)
             .set({ trackId, bpm, camelot, pinned: false, gapReason: null, gapBpmFrom: null, gapBpmTo: null })

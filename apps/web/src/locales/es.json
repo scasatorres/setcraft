@@ -516,6 +516,27 @@
       "doneArtist": "Todo lo de {name} vetado",
       "doneText": "Han salido {n} canciones de esta sesión. | Ha salido {n} canción de esta sesión. | Han salido {n} canciones de esta sesión.",
       "toAccount": "Ver vetos"
+    },
+    "correct": {
+      "open": "Corregir BPM y tonalidad",
+      "mark": "Corregido por ti",
+      "write": "Escribirlos",
+      "writeOf": "Escribir los datos de {title}",
+      "text": "«{title}», de {artists}. El cambio solo te afecta a ti y vale en todas tus sesiones.",
+      "original": "Datos originales: {data}.",
+      "noData": "sin datos",
+      "bpm": "BPM",
+      "bpmHint": "Por ejemplo, 124. Vacío, se usa el original.",
+      "camelot": "Tonalidad Camelot",
+      "noKey": "Sin datos",
+      "originalKey": "La original ({camelot})",
+      "invalid": "Escribe un número entre {min} y {max}.",
+      "nothing": "Escribe un BPM o elige una tonalidad.",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "restore": "Volver a los datos originales",
+      "saved": "Corrección guardada. Transiciones recalculadas.",
+      "restored": "Datos originales recuperados. Transiciones recalculadas."
     }
   },
   "artists": {

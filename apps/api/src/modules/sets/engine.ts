@@ -69,6 +69,53 @@ function clash(a: string, b: string) {
 
 type Played = { bpm: number | null; camelot: string | null }
 
+/** What a user wrote over the data of a track; null where nothing. */
+export type Correction = Played
+
+/** The tracks as this user reads them, to propose them with. */
+export function correctTracks<T extends Pick<Candidate, 'id' | 'bpm' | 'key' | 'mode'>>(
+  tracks: T[],
+  corrections: Map<string, Correction>,
+) {
+  return tracks.map((track) => {
+    const written = corrections.get(track.id)
+    if (!written) return track
+    const code = written.camelot
+    return {
+      ...track,
+      bpm: written.bpm ?? track.bpm,
+      // The other way round of `camelot`.
+      ...(code && keyOf(code)),
+    }
+  })
+}
+
+function keyOf(code: string) {
+  const mode = code.endsWith('B') ? 1 : 0
+  const key = Array.from({ length: 12 }, (_, key) => key).find((key) => camelot(key, mode) === code)!
+  return { key, mode }
+}
+
+/**
+ * How an entry of a set sounds for this user. A BPM written at half or double speed is
+ * read next to `centre`, as those of the catalog.
+ */
+export function corrected(entry: Played, written: Correction | undefined, centre: number): Played {
+  return {
+    bpm: written?.bpm == null ? entry.bpm : nearest(written.bpm, centre),
+    camelot: written?.camelot ?? entry.camelot,
+  }
+}
+
+/**
+ * The data of a track without corrections, to keep in a set: going back to them must
+ * not depend on what was written when it was proposed.
+ */
+export function uncorrected(track: Pick<Candidate, 'bpm' | 'key' | 'mode'>, proposedBpm: number | null): Played {
+  const { bpm, key, mode } = track
+  return { bpm: bpm === null ? null : nearest(bpm, proposedBpm ?? bpm), camelot: camelot(key, mode) }
+}
+
 export function transition(previous: Played, next: Played): Transition {
   const percent =
     previous.bpm === null || next.bpm === null ? null : ((next.bpm - previous.bpm) / previous.bpm) * 100

@@ -71,6 +71,13 @@
       "when": 1798281596742,
       "tag": "0009_talented_vulcan",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798284905449,
+      "tag": "0010_lush_tarot",
+      "breakpoints": true
     }
   ]
 }

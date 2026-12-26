@@ -13,6 +13,7 @@ const track = (position: number, bpm: number | null, energy: number | null, warn
   camelot: null,
   energy,
   url: 'https://open.spotify.com/track/t',
+  correction: null,
   transition: warned ? { percent: 4, from: null, to: null, warnings: ['bpm'] } : null,
 })
 const gap = (position: number): SetEntry => ({ type: 'gap', id: `g${position}`, position, reason: 'bpm', bpmFrom: 120, bpmTo: 128 })

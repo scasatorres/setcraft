@@ -1058,3 +1058,78 @@ describe('the bans of the account', () => {
     expect(view.text()).toContain('No tienes nada vetado.')
   })
 })
+
+describe('correcting a track', () => {
+  const noData = track(1, { title: 'Second', bpm: null, camelot: null })
+  const made = { ...detail, phases: [{ ...detail.phases[0]!, entries: [track(0, { title: 'First' }), noData] }] }
+  const fixed = track(1, {
+    title: 'Second',
+    bpm: 124.5,
+    camelot: '9A',
+    correction: { bpm: 124.5, camelot: '9A', original: { bpm: null, camelot: null } },
+  })
+  const after = { ...made, revision: 1, phases: [{ ...made.phases[0]!, entries: [made.phases[0]!.entries[0]!, fixed] }] }
+
+  async function writing(answer: (body: Record<string, unknown>) => Response) {
+    const sent: [string, string, unknown][] = []
+    const { view } = await open(`/sesiones/${id}`, (path, method, body) => {
+      if (method === 'GET') return Response.json(made)
+      sent.push([method, path, JSON.parse(body!)])
+      return answer(JSON.parse(body!))
+    })
+    await view.get('button[aria-label="Escribir los datos de Second"]').trigger('click')
+    const form = () => view.get('input[name="bpm"]').element.closest('form')!
+    const save = async (bpm: string, camelot = '') => {
+      await view.get('input[name="bpm"]').setValue(bpm)
+      await view.get('select[name="camelot"]').setValue(camelot)
+      form().dispatchEvent(new Event('submit'))
+      await flushPromises()
+    }
+    return { view, sent, save }
+  }
+
+  it.each(['abc', '39', '251', '12,3,4', ''])('explains next to the field why "%s" is not sent', async (text) => {
+    const { view, sent, save } = await writing(() => Response.json(after))
+
+    await save(text)
+
+    const field = view.get('input[name="bpm"]')
+    expect(sent).toEqual([])
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(view.get('[role="alert"]').text()).toBe(
+      text ? 'Escribe un número entre 40 y 250.' : 'Escribe un BPM o elige una tonalidad.',
+    )
+    expect(document.activeElement).toBe(field.element)
+  })
+
+  it('saves what was written, marks it and goes back to the original', async () => {
+    const restored = { ...made, revision: 2 }
+    const { view, sent, save } = await writing((body) => Response.json(body.bpm === null ? restored : after))
+
+    await save(' 124,5 BPM ', '9A')
+
+    const path = `/api/sets/${id}/entries/${entryId(1)}/correction`
+    expect(sent).toEqual([['PUT', path, { revision: 0, bpm: 124.5, camelot: '9A' }]])
+    expect(view.text()).toContain('Corregido por ti')
+    expect(view.get('[data-announcement]').text()).toContain('Corrección guardada')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Más acciones para Second')
+
+    await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
+    await view.get('button[data-correct]').trigger('click')
+    expect((view.get('input[name="bpm"]').element as HTMLInputElement).value).toBe('124,5')
+    await view.get('button[data-restore]').trigger('click')
+    await flushPromises()
+
+    expect(sent[1]).toEqual(['PUT', path, { revision: 1, bpm: null, camelot: null }])
+    expect(view.text()).not.toContain('Corregido por ti')
+  })
+
+  it('says that a correction was not confirmed, keeping the set', async () => {
+    const { view, save } = await writing(() => new Response(null, { status: 500 }))
+
+    await save('124')
+
+    expect(view.text()).toContain('No se ha confirmado el cambio')
+    expect(view.findAll('li[data-entry]')).toHaveLength(2)
+  })
+})

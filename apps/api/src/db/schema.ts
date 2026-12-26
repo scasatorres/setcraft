@@ -1,6 +1,7 @@
 import type { SetSettings } from '@setcraft/shared'
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -178,6 +179,24 @@ export const bans = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique('bans_user_id_kind_spotify_id_unique').on(table.userId, table.kind, table.spotifyId)],
+)
+
+/**
+ * BPM and key a user wrote over those of a track, to read it with in their sets. A null
+ * one keeps the original. No foreign key to the catalog, as for bans.
+ */
+export const trackOverrides = pgTable(
+  'track_overrides',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Spotify ID. */
+    trackId: text('track_id').notNull(),
+    bpm: doublePrecision('bpm'),
+    camelot: text('camelot'),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.trackId] })],
 )
 
 export const setPhases = pgTable(

@@ -1070,4 +1070,146 @@ describe('bans', () => {
   })
 })
 
+describe('corrections', () => {
+  async function made(cookie?: string, over: object = {}) {
+    const own = cookie ?? (await signIn())
+    const { id } = (await create(own, over)).body
+    return { cookie: own, id: id as string, set: await read(own, id) }
+  }
+  const correct = (cookie: string, id: string, entry: string, json: object) =>
+    call(`/api/sets/${id}/entries/${entry}/correction`, { method: 'PUT', cookie, json })
+  const sent = (revision: number, bpm: number | null, camelot: string | null = null) => ({ revision, bpm, camelot })
+  const trackId = (url: string) => url.split('/').at(-1)!
+  const byUrl = (set: SetDetail, url: string) => tracksOf(set).find((track) => track.url === url)!
+
+  it('recalculates the transitions, only for who wrote it, and goes back to the original', async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const mine = await made(owner)
+    const [, second] = tracksOf(mine.set)
+
+    const answer = await correct(owner, mine.id, second!.id, sent(0, 150, '2B'))
+
+    expect(answer.status).toBe(200)
+    const after = setDetailSchema.parse(answer.body)
+    expect(after).toEqual(await read(owner, mine.id))
+    expect(tracksOf(after)[1]).toMatchObject({
+      bpm: 150,
+      camelot: '2B',
+      correction: { bpm: 150, camelot: '2B', original: { bpm: second!.bpm, camelot: '8A' } },
+      transition: { to: '2B', warnings: ['bpm', 'key'] },
+    })
+    expect(tracksOf(after)[2]!.transition).toMatchObject({ from: '2B', warnings: ['bpm', 'key'] })
+    const theirs = await made(friend)
+    expect(tracksOf(theirs.set).every((track) => track.correction === null && track.camelot === '8A')).toBe(true)
+    expect((await correct(friend, mine.id, second!.id, sent(1, 100))).status).toBe(404)
+    expect((await correct('', mine.id, second!.id, sent(1, 100))).status).toBe(401)
+
+    const back = setDetailSchema.parse((await correct(owner, mine.id, second!.id, sent(1, null))).body)
+
+    expect(tracksOf(back)).toEqual(tracksOf(mine.set))
+    expect(await count('track_overrides')).toBe(0)
+  })
+
+  it('counts in every set of the user, each field on its own, halves read as doubles', async () => {
+    const first = await made()
+    // Only the tracks of the first have a BPM, so the next one repeats them.
+    await pool.query('update tracks set bpm = null where not (spotify_id = any($1))', [
+      tracksOf(first.set).map((track) => trackId(track.url)),
+    ])
+    const second = await made(first.cookie, { allowRepeated: true })
+    const shared = tracksOf(first.set).find((track) => byUrl(second.set, track.url))!
+
+    await correct(first.cookie, first.id, shared.id, sent(0, 62))
+
+    expect(byUrl(await read(first.cookie, second.id), shared.url)).toMatchObject({ bpm: 124, camelot: '8A' })
+    await correct(first.cookie, first.id, shared.id, sent(1, null, '3A'))
+    expect(byUrl(await read(first.cookie, second.id), shared.url)).toMatchObject({ bpm: shared.bpm, camelot: '3A' })
+  })
+
+  it('proposes with the corrected data, keeping the original ones underneath', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+    const before = tracksOf(set).map((track) => trackId(track.url))
+    // The only track left with a BPM to propose is one that had none.
+    await pool.query('update tracks set bpm = null where not (spotify_id = any($1))', [before])
+    // Not by the artist of the next one, which would rule it out.
+    const [spare] = (
+      await pool.query(
+        `select spotify_id from tracks where bpm is null and spotify_id not in
+           (select track_id from track_artists where artist_id = $1) limit 1`,
+        [second!.artistIds[0]],
+      )
+    ).rows
+    await pool.query(
+      `insert into track_overrides (user_id, track_id, bpm, camelot)
+       select user_id, $1, 121.5, '5B' from sets`,
+      [spare.spotify_id],
+    )
+
+    const page = alternativesSchema.parse(
+      (await call(`/api/sets/${id}/entries/${first!.id}/alternatives`, { method: 'POST', cookie, json: { revision: 0, page: 0 } })).body,
+    )
+    const offered = page.alternatives.find((a) => a.trackId === spare.spotify_id)
+
+    expect(offered).toMatchObject({ bpm: 121.5, camelot: '5B', corrected: true })
+    const used = setDetailSchema.parse(
+      (await call(`/api/sets/${id}/entries/${first!.id}`, { method: 'PATCH', cookie, json: { revision: 0, trackId: spare.spotify_id } })).body,
+    )
+    expect(tracksOf(used)[0]).toMatchObject({
+      bpm: 121.5,
+      camelot: '5B',
+      correction: { original: { bpm: null, camelot: '8A' } },
+    })
+  })
+
+  it('keeps the original data of a corrected track when making and remaking a set', async () => {
+    const { cookie, id, set } = await made()
+    // Whatever is proposed, it is corrected: every track of the catalog is.
+    await pool.query(
+      `insert into track_overrides (user_id, track_id, camelot)
+       select (select id from users), spotify_id, '5B' from tracks`,
+    )
+    const remade = setDetailSchema.parse(
+      (await call(`/api/sets/${id}/regenerate`, { method: 'POST', cookie, json: { revision: set.revision } })).body,
+    )
+    const next = await made(cookie, { allowRepeated: true })
+
+    for (const tracks of [tracksOf(remade), tracksOf(next.set)]) {
+      expect(tracks.length).toBeGreaterThan(0)
+      expect(tracks.every((track) => track.camelot === '5B' && track.correction!.original.camelot === '8A')).toBe(true)
+    }
+    const stored = await pool.query('select distinct camelot from set_tracks where track_id is not null')
+    expect(stored.rows).toEqual([{ camelot: '8A' }])
+  })
+
+  it('refuses values that are not valid, an older revision, a gap or a removed track', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+
+    for (const json of [sent(0, 39), sent(0, 251), sent(0, 120, '13A'), { revision: 0, bpm: '124', camelot: null }, { revision: 0, bpm: 124 }]) {
+      expect((await correct(cookie, id, first!.id, json)).status).toBe(400)
+    }
+    const stale = await correct(cookie, id, first!.id, sent(1, 124))
+    expect([stale.status, stale.body]).toEqual([409, { error: 'stale_revision' }])
+    await call(`/api/sets/${id}/entries/${first!.id}`, { method: 'PATCH', cookie, json: { revision: 0, removed: true } })
+    expect((await correct(cookie, id, first!.id, sent(1, 124))).status).toBe(404)
+    await pool.query(
+      `update set_tracks set track_id = null, gap_reason = 'bpm', gap_bpm_from = 120, gap_bpm_to = 124 where id = $1`,
+      [second!.id],
+    )
+    expect((await correct(cookie, id, second!.id, sent(1, 124))).status).toBe(400)
+    expect(await count('track_overrides')).toBe(0)
+  })
+
+  it('goes away with the data of the person', async () => {
+    const { cookie, id, set } = await made()
+    await correct(cookie, id, tracksOf(set)[0]!.id, sent(0, 124))
+
+    await call('/api/me', { method: 'DELETE', cookie })
+
+    expect(await count('track_overrides')).toBe(0)
+  })
+})
+
 const listedOne = <T>(list: T[]) => list[0]
