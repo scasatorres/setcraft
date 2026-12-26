@@ -1,5 +1,5 @@
 import type { SetSettings } from '@setcraft/shared'
-import { index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /** Rate limit counters: serverless functions do not share memory. */
 export const usageCounters = pgTable(
@@ -121,6 +121,8 @@ export const sets = pgTable(
     /** Spotify IDs of the artists asked for, and of those the catalog did not give. */
     artistIds: text('artist_ids').array().notNull(),
     missingArtistIds: text('missing_artist_ids').array().notNull(),
+    /** Grows with each edit of its entries: an edit made over an older one is refused. */
+    revision: integer('revision').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('sets_user_id_index').on(table.userId)],
@@ -166,8 +168,15 @@ export const setTracks = pgTable(
     setId: uuid('set_id')
       .notNull()
       .references(() => sets.id, { onDelete: 'cascade' }),
+    /** Keeps naming the entry when it moves; the position does not. */
+    id: uuid('id').notNull().defaultRandom().unique(),
     position: integer('position').notNull(),
     phasePosition: integer('phase_position').notNull(),
+    /** The phase it was made in, once it has been moved to another. */
+    homePhase: integer('home_phase'),
+    pinned: boolean('pinned').notNull().default(false),
+    /** Kept in its place, to be able to bring it back. */
+    removed: boolean('removed').notNull().default(false),
     trackId: text('track_id').references(() => tracks.spotifyId),
     /** As proposed: a later reload of the catalog does not change the set. */
     bpm: real('bpm'),

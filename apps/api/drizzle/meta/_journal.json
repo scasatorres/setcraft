@@ -57,6 +57,13 @@
       "when": 1798243160911,
       "tag": "0007_good_felicia_hardy",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798247588556,
+      "tag": "0008_solid_rhino",
+      "breakpoints": true
     }
   ]
 }

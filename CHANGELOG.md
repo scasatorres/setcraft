@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Editar una sesión: fijar y soltar canciones, quitarlas (la sesión se acorta, con «Deshacer»), quitar huecos y mover canciones con «Subir» y «Bajar», arrastrando o con el teclado (Intro, flechas, Intro o Escape). Al cruzar de fase, la canción pasa a la fase de destino. Las transiciones, los avisos, los minutos y la curva se recalculan. Si la sesión cambió en otra pestaña o dispositivo, no se guarda el cambio: se vuelve a cargar y se avisa. Las canciones quitadas pueden salir en tus siguientes sesiones.
 - Ajustes al crear una sesión: popularidad, minutos por canción (2 a 10), quitar y recuperar fases (su tiempo se reparte entre las demás; queda al menos una), parte, BPM y popularidad de cada fase, y «Permitir canciones repetidas» para que puedan volver las de tus otras sesiones. Lo que no cambias lo decide el perfil. «Cambiar ajustes» desde un hueco conserva los de esa sesión.
 - Curva de la sesión: barras de energía con el color de cada fase y línea de BPM, cortada donde hay un hueco o falta el dato, con marcas de aviso y de hueco y una descripción en texto. Sustituye a la tira de fases en la pantalla de la sesión.
 - Las sesiones se pueden cambiar de nombre (1 a 60 caracteres) y borrar, con confirmación. Al borrar una, sus canciones pueden salir en las siguientes; no devuelve el cupo de 20 sesiones en 24 horas.

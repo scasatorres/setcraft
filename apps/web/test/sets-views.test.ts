@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import Sortable, { type SortableEvent } from 'sortablejs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../src/App.vue'
@@ -44,8 +45,11 @@ async function open(path: string, answer: Answer) {
 
 const id = '00000000-0000-4000-8000-000000000001'
 const summary = { id, name: 'House, 25 dic', profile: 'house', duration: 60, bpm: 126, createdAt: '2026-12-25T10:00:00.000Z' }
+const entryId = (position: number) => `10000000-0000-4000-8000-${String(position).padStart(12, '0')}`
 const track = (position: number, over: object = {}) => ({
   type: 'track',
+  id: entryId(position),
+  pinned: false,
   position,
   title: 'Same title',
   artists: ['One', 'Two'],
@@ -58,6 +62,8 @@ const track = (position: number, over: object = {}) => ({
 })
 const detail = {
   ...summary,
+  revision: 0,
+  askedDuration: 60,
   missingArtists: ['FISHER'],
   phases: [
     {
@@ -77,7 +83,7 @@ const detail = {
       bpmTo: 126,
       entries: [
         track(2, { bpm: null, camelot: null, transition: { percent: null, from: '10A', to: null, warnings: [] } }),
-        { type: 'gap', position: 3, reason: 'used', bpmFrom: 124, bpmTo: 128 },
+        { type: 'gap', id: entryId(3), position: 3, reason: 'used', bpmFrom: 124, bpmTo: 128 },
       ],
     },
   ],
@@ -306,7 +312,7 @@ describe('a set', () => {
 
   it('takes the settings of the set to change them from a gap', async () => {
     const { view, router } = await open(`/sesiones/${id}`, () =>
-      Response.json({ ...detail, profile: 'techno', duration: 90, bpm: 138 }),
+      Response.json({ ...detail, profile: 'techno', duration: 86, askedDuration: 90, bpm: 138 }),
     )
 
     await view.findAll('a').find((a) => a.text() === 'Cambiar ajustes')!.trigger('click')
@@ -535,5 +541,273 @@ describe('the list of sets', () => {
 
     expect(view.text()).toContain('Todavía no tienes sesiones')
     expect(document.activeElement?.tagName).toBe('H1')
+  })
+})
+
+describe('editing a set', () => {
+  type View = Awaited<ReturnType<typeof open>>['view']
+  type Detail = typeof detail
+  const titled = (position: number, title: string) => track(position, { title })
+  const [warm, rise] = detail.phases
+  /** Two tracks, then a track and a gap. */
+  const made = {
+    ...detail,
+    phases: [
+      { ...warm!, entries: [titled(0, 'First'), titled(1, 'Second')] },
+      { ...rise!, entries: [titled(2, 'Third'), rise!.entries[1]!] },
+    ],
+  } as Detail
+  /** As the server would answer: the given positions in each phase, one revision later. */
+  const answered = (revision: number, ...phases: number[][]) => {
+    const all = made.phases.flatMap((phase) => phase.entries)
+    return Response.json({
+      ...made,
+      revision,
+      phases: made.phases.map((phase, i) => ({ ...phase, entries: phases[i]!.map((position) => all[position]) })),
+    })
+  }
+
+  async function edit(answer: (body: Record<string, unknown>, path: string) => Response | Promise<Response>, read = () => Response.json(made)) {
+    const sent: [string, Record<string, unknown>][] = []
+    const opened = await open(`/sesiones/${id}`, (path, method, body) => {
+      if (method === 'GET') return read()
+      sent.push([path, JSON.parse(body!)])
+      return answer(JSON.parse(body!), path)
+    })
+    return { ...opened, sent }
+  }
+  const titles = (view: View) => view.findAll('ol').map((list) => list.findAll('li[data-entry] .font-semibold.wrap-anywhere').map((t) => t.text()))
+  const control = (view: View, label: string) => view.get(`button[aria-label="${label}"]`)
+  const press = async (view: View, label: string, key: string) => {
+    await control(view, label).trigger('keydown', { key })
+    await flushPromises()
+  }
+  const said = (view: View) => view.get('[data-announcement]').text()
+  const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim()
+  const click = async (element: ReturnType<View['get']>) => {
+    await element.trigger('click')
+    await flushPromises()
+  }
+  const path = (position: number) => `/api/sets/${id}/entries/${entryId(position)}`
+
+  it('pins and unpins, sending the revision it saw', async () => {
+    const pinned = (revision: number, value: boolean) =>
+      Response.json({
+        ...made,
+        revision,
+        phases: [{ ...made.phases[0]!, entries: [titled(0, 'First'), track(1, { title: 'Second', pinned: value })] }, made.phases[1]],
+      })
+    const { view, sent } = await edit((body) => pinned((body.revision as number) + 1, body.pinned as boolean))
+
+    await click(control(view, 'Fijar Second'))
+
+    expect(control(view, 'Fijar Second').attributes('aria-pressed')).toBe('true')
+    expect(view.text()).toContain('Fijada')
+
+    await click(control(view, 'Fijar Second'))
+
+    expect(sent).toEqual([
+      [path(1), { revision: 0, pinned: true }],
+      [path(1), { revision: 1, pinned: false }],
+    ])
+    expect(control(view, 'Fijar Second').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('removes a track, offers to undo it and keeps the focus on something', async () => {
+    const { view, sent } = await edit((body) => (body.removed ? answered(1, [1], [2, 3]) : answered(2, [0, 1], [2, 3])))
+
+    await click(control(view, 'Quitar First'))
+
+    expect(titles(view)).toEqual([['Second'], ['Third']])
+    expect(view.text()).toContain('«First» quitada')
+    expect(focused()).toBe('Deshacer')
+
+    await click(button(view, 'Deshacer'))
+
+    expect(sent).toEqual([
+      [path(0), { revision: 0, removed: true }],
+      [path(0), { revision: 1, removed: false }],
+    ])
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(view.text()).not.toContain('quitada')
+    expect(focused()).toBe('Fijar First')
+  })
+
+  it('removes a gap', async () => {
+    const { view, sent } = await edit(() => answered(1, [0, 1], [2]))
+
+    await click(button(view, 'Quitar hueco'))
+
+    expect(sent).toEqual([[path(3), { revision: 0, removed: true }]])
+    expect(view.text()).toContain('Hueco quitado')
+    expect(view.text()).not.toContain('Hueco de unos')
+  })
+
+  it('moves from the menu into the next phase', async () => {
+    const { view, sent } = await edit(() => answered(1, [0], [2, 1, 3]))
+
+    await click(control(view, 'Más acciones para Second'))
+    await click(button(view, 'Bajar una posición'))
+
+    expect(sent).toEqual([[path(1), { revision: 0, move: { phase: 1, index: 1 } }]])
+    expect(titles(view)).toEqual([['First'], ['Third', 'Second']])
+    expect(said(view)).toBe('Second movida: posición 2 de 3 en Subida. Transiciones recalculadas.')
+    expect(focused()).toBe('Más acciones para Second')
+  })
+
+  it('does not offer to move past the start of the set', async () => {
+    const { view, sent } = await edit(() => answered(1, [0, 1], [2, 3]))
+
+    await click(control(view, 'Más acciones para First'))
+
+    expect(button(view, 'Subir una posición').attributes('aria-disabled')).toBe('true')
+    await click(button(view, 'Subir una posición'))
+    expect(sent).toEqual([])
+  })
+
+  it('moves with the keyboard, sending only where it is dropped', async () => {
+    const { view, sent } = await edit(() => answered(1, [0, 2, 1], [3]))
+
+    await press(view, 'Mover Third', 'Enter')
+    expect(said(view)).toContain('Third cogida')
+    await press(view, 'Mover Third', 'ArrowUp')
+
+    expect(titles(view)).toEqual([['First', 'Third', 'Second'], []])
+    expect(said(view)).toBe('Third: posición 2 de 3 en Calentamiento.')
+    expect(focused()).toBe('Mover Third')
+    expect(sent).toEqual([])
+
+    await press(view, 'Mover Third', 'Enter')
+
+    expect(sent).toEqual([[path(2), { revision: 0, move: { phase: 0, index: 1 } }]])
+    expect(focused()).toBe('Mover Third')
+    expect(said(view)).toContain('Third movida')
+  })
+
+  it('cancels a keyboard move with Escape, and when the focus leaves', async () => {
+    const { view, sent } = await edit(vi.fn())
+
+    await press(view, 'Mover First', ' ')
+    await press(view, 'Mover First', 'ArrowDown')
+    await press(view, 'Mover First', 'Escape')
+
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(said(view)).toBe('Movimiento cancelado.')
+    expect(focused()).toBe('Mover First')
+
+    await press(view, 'Mover First', 'Enter')
+    await press(view, 'Mover First', 'ArrowDown')
+    await control(view, 'Mover First').trigger('blur')
+
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(sent).toEqual([])
+  })
+
+  it('moves what is dragged, and leaves the page as the data says', async () => {
+    const { view, sent } = await edit(() => answered(1, [1], [2, 0, 3]))
+    const [from, to] = view.findAll('ol').map((list) => list.element as HTMLElement)
+    const sortable = Sortable.get(from!)!
+    const item = from!.querySelector<HTMLElement>(`[data-entry="${entryId(0)}"]`)!
+
+    // What the library does on a drop, which happy-dom cannot drag.
+    sortable.option('onStart')!({ item } as unknown as SortableEvent)
+    to!.insertBefore(item, to!.children[1]!)
+    sortable.option('onEnd')!({ item, from, to, newDraggableIndex: 1 } as unknown as SortableEvent)
+    await flushPromises()
+
+    expect(sent).toEqual([[path(0), { revision: 0, move: { phase: 1, index: 1 } }]])
+    expect(titles(view)).toEqual([['Second'], ['Third', 'First']])
+  })
+
+  it('reads the set again and says so when it had changed', async () => {
+    let reads = 0
+    const { view } = await edit(
+      () => Response.json({ error: 'stale_revision' }, { status: 409 }),
+      () => (reads++ ? answered(5, [1], [2, 3]) : Response.json(made)),
+    )
+
+    await click(control(view, 'Fijar Second'))
+
+    expect(reads).toBe(2)
+    expect(titles(view)).toEqual([['Second'], ['Third']])
+    expect(view.text()).toContain('La sesión había cambiado')
+    expect(document.activeElement?.textContent).toContain('La sesión había cambiado')
+  })
+
+  it.each([
+    [409, 'ni se ha podido volver a cargar'],
+    [500, 'No se ha confirmado el cambio'],
+  ])('keeps what it had when a %i cannot be followed by a read', async (status, message) => {
+    let reads = 0
+    const { view } = await edit(
+      () => new Response(null, { status }),
+      () => (reads++ ? new Response(null, { status: 500 }) : Response.json(made)),
+    )
+
+    await click(control(view, 'Quitar First'))
+
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(view.text()).toContain(message)
+    expect(view.text()).not.toContain('quitada')
+  })
+
+  it.each([409, 500])('still offers to undo after a change that answers %i', async (status) => {
+    let fails = false
+    let gone = false
+    const { view, sent } = await edit(
+      (body) => {
+        if (fails) return new Response(null, { status })
+        gone = !!body.removed
+        return gone ? answered(1, [1], [2, 3]) : answered(2, [0, 1], [2, 3])
+      },
+      () => (gone ? answered(1, [1], [2, 3]) : Response.json(made)),
+    )
+    await click(control(view, 'Quitar First'))
+    fails = true
+
+    await click(control(view, 'Fijar Second'))
+    await click(button(view, 'Deshacer'))
+
+    expect(button(view, 'Deshacer')).toBeDefined()
+    fails = false
+    await click(button(view, 'Deshacer'))
+    expect(sent.at(-1)).toEqual([path(0), { revision: 1, removed: false }])
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(button(view, 'Deshacer')).toBeUndefined()
+  })
+
+  it('takes the offer to undo away when the set read again has it back', async () => {
+    let gone = false
+    const { view } = await edit(
+      (body) => {
+        if (!body.removed) return Response.json({ error: 'stale_revision' }, { status: 409 })
+        gone = true
+        return answered(1, [1], [2, 3])
+      },
+      () => (gone ? answered(3, [0, 1], [2, 3]) : Response.json(made)),
+    )
+    await click(control(view, 'Quitar First'))
+
+    await click(button(view, 'Deshacer'))
+
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+    expect(button(view, 'Deshacer')).toBeUndefined()
+    expect(view.text()).not.toContain('quitada')
+  })
+
+  it('sends nothing else while an edit waits', async () => {
+    let respond!: (response: Response) => void
+    const { view, sent } = await edit(() => new Promise<Response>((resolve) => (respond = resolve)))
+
+    await click(control(view, 'Fijar First'))
+    await click(control(view, 'Fijar Second'))
+    await click(control(view, 'Quitar First'))
+    await press(view, 'Mover First', 'Enter')
+
+    expect(sent).toHaveLength(1)
+    respond(answered(1, [0, 1], [2, 3]))
+    await flushPromises()
+    await click(control(view, 'Fijar Second'))
+    expect(sent[1]![1]).toEqual({ revision: 1, pinned: true })
   })
 })

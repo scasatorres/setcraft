@@ -3,6 +3,7 @@ import {
   setDetailSchema,
   setListSchema,
   type CreateSet,
+  type EditEntry,
   type SetDetail,
   type SetSummary,
 } from '@setcraft/shared'
@@ -106,5 +107,26 @@ export const useSetsStore = defineStore('sets', () => {
     return 'done'
   }
 
-  return { status, list, removed, load, get, create, rename, remove }
+  /** A lost or unreadable answer is `failed`: the change may or may not have been made. */
+  async function edit(
+    id: string,
+    entryId: string,
+    change: EditEntry,
+  ): Promise<SetDetail | 'stale' | 'expired' | 'failed'> {
+    try {
+      const response = await send(`/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(change),
+      })
+      if (response.status === 401) return 'expired'
+      if (response.status === 409) return 'stale'
+      if (!response.ok) return 'failed'
+      return setDetailSchema.parse(await response.json())
+    } catch {
+      return 'failed'
+    }
+  }
+
+  return { status, list, removed, load, get, create, rename, remove, edit }
 })

@@ -65,7 +65,8 @@ export function curve(phases: SetDetail['phases'], centre: number) {
     range,
     bpm: span(bpms.map(Math.round)),
     energy: energy && { min: level(energy.min), max: level(energy.max) },
-    phases: phases.map((phase) => {
+    // A phase left with nothing has no average to tell.
+    phases: phases.filter((phase) => phase.entries.length).map((phase) => {
       const known = energies(phase.entries.flatMap((entry) => (entry.type === 'track' ? [entry] : [])))
       return { key: phase.key, energy: known.length ? level(known.reduce((a, b) => a + b, 0) / known.length) : null }
     }),

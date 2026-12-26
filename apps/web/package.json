@@ -11,12 +11,14 @@
   "dependencies": {
     "@setcraft/shared": "workspace:*",
     "pinia": "^4.1.1",
+    "sortablejs": "^1.15.7",
     "vue": "^3.5.48",
     "vue-i18n": "^11.5.3",
     "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/sortablejs": "^1.15.9",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",
     "tailwindcss": "^4.3.5",

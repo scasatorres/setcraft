@@ -272,3 +272,47 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
   while (proposal.unknown > proposal.total * UNKNOWN_SHARE) proposal = attempt(--limit)
   return proposal.phases
 }
+
+/** What of an entry says where it is. Removed ones keep their place. */
+export interface Placed {
+  id: string
+  phasePosition: number
+  homePhase: number | null
+  removed: boolean
+}
+
+/**
+ * The entries with one moved to `index` of a phase, counted among those in sight
+ * without it. Null if there is no such entry or place.
+ */
+export function moveEntry<T extends Placed>(entries: T[], id: string, phase: number, index: number): T[] | null {
+  const moved = entries.find((entry) => entry.id === id && !entry.removed)
+  if (!moved) return null
+  const others = entries.filter((entry) => entry !== moved)
+  const there = others.filter((entry) => entry.phasePosition === phase && !entry.removed)
+  if (index > there.length) return null
+  // At the end of the phase, also after what was removed from it.
+  const after = others.findIndex((entry) => entry.phasePosition > phase)
+  const at = index < there.length ? others.indexOf(there[index]!) : after < 0 ? others.length : after
+  const homePhase = moved.homePhase ?? moved.phasePosition
+  return others.toSpliced(at, 0, { ...moved, phasePosition: phase, homePhase })
+}
+
+/**
+ * Minutes of each phase after the edits: removing takes the time of the entry away,
+ * and moving it takes it along. They always add up to what is left of the set.
+ */
+export function remainingMinutes(planned: number[], entries: Placed[], trackMinutes: number) {
+  const inSight = entries.filter((entry) => !entry.removed)
+  const removed = entries.length - inSight.length
+  const total = planned.reduce((a, b) => a + b, 0)
+  const left = inSight.length ? Math.max(1, Math.round(total - removed * trackMinutes)) : 0
+  const weights = planned.map((minutes, phase) => {
+    const now = inSight.filter((entry) => entry.phasePosition === phase).length
+    const made = entries.filter((entry) => (entry.homePhase ?? entry.phasePosition) === phase).length
+    return now ? Math.max(1, minutes + (now - made) * trackMinutes) : 0
+  })
+  // Only among the phases with something: an empty one lasts nothing.
+  const parts = split(left, weights.filter(Boolean))
+  return weights.map((weight) => (weight ? parts.shift()! : 0))
+}

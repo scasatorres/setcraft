@@ -43,7 +43,7 @@ Múltiplos de 4 px; 16 px de margen en móvil. Radios: 2 px en tiras, 8 px en co
 - Aviso: error, atención y correcto; título, explicación y siguiente paso.
 - Tira de fases: segmentos proporcionales a los minutos.
 - Curva: barras de energía con color de fase y línea de BPM; discontinua si faltan datos o hay hueco. SVG con atributos.
-- Canción: título, artista, BPM, Camelot, marcas (Fijada, Semilla, Corregido por ti) y acciones. En móvil, fijar y «más»; en escritorio, además mover, alternativas y quitar.
+- Canción: título, artista, BPM, Camelot, marcas (Fijada, Semilla, Corregido por ti) y acciones. En móvil, mover (asa para arrastrar), fijar y «más»; en escritorio, además alternativas y quitar.
 - Transición: fila entre canciones con escala de pitch (±6 %); destacada solo si hay aviso.
 - Hueco: recuadro discontinuo con motivo y salidas.
 - Diálogo: hoja inferior en móvil, centrado desde 48rem.

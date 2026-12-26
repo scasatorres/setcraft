@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import {
   createSetSchema,
+  editEntrySchema,
   renameSetSchema,
   SET_LIMITS,
   type SetDetail,
@@ -14,7 +15,14 @@ import { z } from 'zod'
 import { artists, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
 import type { UsageLimit } from '../identity'
-import { generateSet, transition, type ProposedPhase, type SongRef } from './engine'
+import {
+  generateSet,
+  moveEntry,
+  remainingMinutes,
+  transition,
+  type ProposedPhase,
+  type SongRef,
+} from './engine'
 import { currentArtists, initialIds, keepArtists, named } from './reference'
 
 export interface SetsDependencies {
@@ -40,7 +48,7 @@ async function usedSongs(tx: Transaction, userId: string): Promise<SongRef[]> {
     .innerJoin(setTracks, eq(setTracks.setId, sets.id))
     .innerJoin(tracks, eq(tracks.spotifyId, setTracks.trackId))
     .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
-    .where(eq(sets.userId, userId))
+    .where(and(eq(sets.userId, userId), eq(setTracks.removed, false)))
   const songs = new Map<string, SongRef>()
   for (const { artistId, ...row } of rows) {
     const song = songs.get(row.id) ?? { ...row, artistIds: [] }
@@ -78,6 +86,16 @@ async function save(tx: Transaction, set: typeof sets.$inferInsert, phases: Prop
     })),
   )
   return setId
+}
+
+/** Why an edit was not made: what it had already done is undone. */
+class Refused extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409,
+    readonly code: string,
+  ) {
+    super(code)
+  }
 }
 
 export function setsRouter({ db, catalog, requireUser, generations }: SetsDependencies) {
@@ -159,6 +177,15 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     createdAt: set.createdAt.toISOString(),
   })
 
+  const trackMinutes = (set: typeof sets.$inferSelect) =>
+    set.settings?.trackMinutes ?? SET_LIMITS.trackMinutes.default
+
+  const remaining = (
+    set: typeof sets.$inferSelect,
+    phases: (typeof setPhases.$inferSelect)[],
+    entries: (typeof setTracks.$inferSelect)[],
+  ) => remainingMinutes(phases.map((phase) => phase.minutes), entries, trackMinutes(set))
+
   router.get('/', async (_request, response) => {
     const list = await db
       .select()
@@ -172,11 +199,22 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           .where(inArray(setPhases.setId, list.map((set) => set.id)))
           .orderBy(asc(setPhases.position))
       : []
+    const entries = list.length
+      ? await db
+          .select()
+          .from(setTracks)
+          .where(inArray(setTracks.setId, list.map((set) => set.id)))
+      : []
     const body: z.infer<typeof setListSchema> = {
-      sets: list.map((set) => ({
-        ...summary(set),
-        phases: phases.filter((phase) => phase.setId === set.id).map(({ key, minutes }) => ({ key, minutes })),
-      })),
+      sets: list.map((set) => {
+        const own = phases.filter((phase) => phase.setId === set.id)
+        const minutes = remaining(set, own, entries.filter((entry) => entry.setId === set.id))
+        return {
+          ...summary(set),
+          duration: minutes.reduce((a, b) => a + b, 0),
+          phases: own.map(({ key }, i) => ({ key, minutes: minutes[i]! })),
+        }
+      }),
     }
     response.json(body)
   })
@@ -214,13 +252,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     response.status(204).end()
   })
 
-  router.get('/:id', async (request, response) => {
-    const where = own(request.params.id, response.locals.userId)
-    const [set] = where ? await db.select().from(sets).where(where) : []
-    if (!set) {
-      notFound(response)
-      return
-    }
+  /** The set as it is shown: what was removed is not there. */
+  async function detail(set: typeof sets.$inferSelect): Promise<SetDetail> {
     const phases = await db.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
     const entries = await db
       .select()
@@ -228,6 +261,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       .leftJoin(tracks, eq(tracks.spotifyId, setTracks.trackId))
       .where(eq(setTracks.setId, set.id))
       .orderBy(setTracks.position)
+    const minutes = remaining(set, phases, entries.map((row) => row.set_tracks))
     const credits = await db
       .select({ trackId: trackArtists.trackId, name: artists.name })
       .from(trackArtists)
@@ -238,7 +272,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
 
     let previous: { bpm: number | null; camelot: string | null } | null = null
     const toEntry = ({ set_tracks: row, tracks: track }: (typeof entries)[number]): SetEntry => {
-      const at = { position: row.position }
+      const at = { id: row.id, position: row.position }
       if (!track) {
         previous = null
         return { ...at, type: 'gap', reason: row.gapReason!, bpmFrom: row.gapBpmFrom!, bpmTo: row.gapBpmTo! }
@@ -248,6 +282,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       return {
         ...at,
         type: 'track',
+        pinned: row.pinned,
         title: track.title,
         artists: credits.filter((c) => c.trackId === track.spotifyId).map((c) => c.name),
         bpm: row.bpm,
@@ -258,23 +293,93 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       }
     }
     // In order: each transition looks at the entry before it.
-    const shown = entries.map((row) => ({ phase: row.set_tracks.phasePosition, entry: toEntry(row) }))
+    const shown = entries
+      .filter((row) => !row.set_tracks.removed)
+      .map((row) => ({ phase: row.set_tracks.phasePosition, entry: toEntry(row) }))
 
     const names = await catalog.loadedNames(set.missingArtistIds)
-    const body: SetDetail = {
+    return {
       ...summary(set),
-      trackMinutes: set.settings?.trackMinutes ?? SET_LIMITS.trackMinutes.default,
+      duration: minutes.reduce((a, b) => a + b, 0),
+      askedDuration: set.duration,
+      revision: set.revision,
+      trackMinutes: trackMinutes(set),
       settings: set.settings ?? {},
       missingArtists: named(set.missingArtistIds, set.profile, names).map((artist) => artist.name),
-      phases: phases.map(({ position, key, minutes, bpmFrom, bpmTo }) => ({
+      phases: phases.map(({ position, key, bpmFrom, bpmTo }, i) => ({
         key,
-        minutes,
+        minutes: minutes[i]!,
         bpmFrom,
         bpmTo,
         entries: shown.filter((item) => item.phase === position).map((item) => item.entry),
       })),
     }
-    response.json(body)
+  }
+
+  router.get('/:id', async (request, response) => {
+    const where = own(request.params.id, response.locals.userId)
+    const [set] = where ? await db.select().from(sets).where(where) : []
+    if (!set) {
+      notFound(response)
+      return
+    }
+    response.json(await detail(set))
+  })
+
+  router.patch('/:id/entries/:entryId', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = editEntrySchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const where = own(request.params.id, response.locals.userId)
+    if (!where) {
+      notFound(response)
+      return
+    }
+    const { revision, ...change } = input.data
+    try {
+      await db.transaction(async (tx) => {
+        // Takes the row of the set first: edits of one set wait for each other.
+        const [set] = await tx
+          .update(sets)
+          .set({ revision: sql`${sets.revision} + 1` })
+          .where(and(where, eq(sets.revision, revision)))
+          .returning({ id: sets.id })
+        if (!set) {
+          const [there] = await tx.select({ id: sets.id }).from(sets).where(where)
+          throw there ? new Refused(409, 'stale_revision') : new Refused(404, 'not_found')
+        }
+        const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, set.id)).orderBy(setTracks.position)
+        const entry = rows.find((row) => row.id === request.params.entryId)
+        if (!entry) throw new Refused(404, 'not_found')
+        const one = and(eq(setTracks.setId, set.id), eq(setTracks.id, entry.id))
+        if ('removed' in change) {
+          await tx.update(setTracks).set({ removed: change.removed }).where(one)
+        } else if ('pinned' in change) {
+          // A gap has nothing to keep.
+          if (!entry.trackId || entry.removed) throw new Refused(400, 'bad_request')
+          await tx.update(setTracks).set({ pinned: change.pinned }).where(one)
+        } else {
+          const moved = entry.trackId ? moveEntry(rows, entry.id, change.move.phase, change.move.index) : null
+          const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id))
+          if (!moved || change.move.phase >= phases.length) throw new Refused(400, 'bad_request')
+          // Written again as a whole: positions cannot be swapped one by one, as they are the key.
+          await tx.delete(setTracks).where(eq(setTracks.setId, set.id))
+          await tx.insert(setTracks).values(moved.map((row, position) => ({ ...row, position })))
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      response.status(error.status).json({ error: error.code })
+      return
+    }
+    const [set] = await db.select().from(sets).where(where)
+    if (!set) {
+      notFound(response)
+      return
+    }
+    response.json(await detail(set))
   })
 
   return router

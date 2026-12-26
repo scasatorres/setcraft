@@ -369,6 +369,39 @@
       "warningMark": "! aviso",
       "gapMark": "? hueco"
     },
+    "edit": {
+      "pin": "Fijar {title}",
+      "pinned": "Fijada",
+      "move": "Mover {title}",
+      "moveHint": "Intro para coger, flechas para mover, Intro para soltar o Escape para cancelar.",
+      "remove": "Quitar {title}",
+      "more": "Más acciones para {title}",
+      "up": "Subir una posición",
+      "down": "Bajar una posición",
+      "removeHere": "Quitar de esta sesión",
+      "removeGap": "Quitar hueco",
+      "removed": "«{title}» quitada",
+      "gapRemoved": "Hueco quitado",
+      "recalculated": "Se han recalculado las transiciones.",
+      "undo": "Deshacer",
+      "emptyPhase": "Sin canciones en esta fase.",
+      "grabbed": "{title} cogida. Muévela con las flechas, suéltala con Intro o cancela con Escape.",
+      "position": "{title}: posición {n} de {total} en {phase}.",
+      "moved": "{title} movida: posición {n} de {total} en {phase}. Transiciones recalculadas.",
+      "cancelled": "Movimiento cancelado.",
+      "stale": {
+        "title": "La sesión había cambiado",
+        "text": "La hemos vuelto a cargar. Repite el cambio si aún lo quieres."
+      },
+      "staleUnread": {
+        "title": "La sesión había cambiado",
+        "text": "No se ha guardado el cambio ni se ha podido volver a cargar. Comprueba tu conexión y recarga la página."
+      },
+      "failed": {
+        "title": "No se ha confirmado el cambio",
+        "text": "Comprueba tu conexión. Mira cómo ha quedado la sesión antes de repetirlo."
+      }
+    },
     "rename": {
       "open": "Cambiar nombre",
       "label": "Nombre",
