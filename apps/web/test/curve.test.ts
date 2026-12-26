@@ -4,6 +4,8 @@ import { curve } from '../src/curve'
 
 const track = (position: number, bpm: number | null, energy: number | null, warned = false): SetEntry => ({
   type: 'track',
+  id: `t${position}`,
+  pinned: false,
   position,
   title: 'Same title',
   artists: ['One'],
@@ -13,7 +15,7 @@ const track = (position: number, bpm: number | null, energy: number | null, warn
   url: 'https://open.spotify.com/track/t',
   transition: warned ? { percent: 4, from: null, to: null, warnings: ['bpm'] } : null,
 })
-const gap = (position: number): SetEntry => ({ type: 'gap', position, reason: 'bpm', bpmFrom: 120, bpmTo: 128 })
+const gap = (position: number): SetEntry => ({ type: 'gap', id: `g${position}`, position, reason: 'bpm', bpmFrom: 120, bpmTo: 128 })
 const phase = (key: 'warm' | 'peak', entries: SetEntry[]) => ({ key, minutes: 12, bpmFrom: 120, bpmTo: 128, entries })
 
 describe('the curve of a set', () => {

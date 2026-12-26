@@ -527,3 +527,171 @@ describe('renaming and deleting a set', () => {
     expect((await create(cookie)).status).toBe(429)
   })
 })
+
+describe('editing the entries of a set', () => {
+  async function made() {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+    return { cookie, id: id as string, set: await read(cookie, id) }
+  }
+  const patch = (cookie: string, id: string, entry: string, json: object) =>
+    call(`/api/sets/${id}/entries/${entry}`, { method: 'PATCH', cookie, json })
+  const ids = (set: SetDetail) => set.phases.map((phase) => phase.entries.map((entry) => entry.id))
+  const minutes = (set: SetDetail) => set.phases.map((phase) => phase.minutes)
+
+  it('keeps a pin after reading again, and lets it go', async () => {
+    const { cookie, id, set } = await made()
+    const [first] = tracksOf(set)
+
+    const pinned = await patch(cookie, id, first!.id, { revision: set.revision, pinned: true })
+
+    expect(pinned.status).toBe(200)
+    expect(pinned.body.revision).toBe(set.revision + 1)
+    expect(tracksOf(await read(cookie, id)).map((track) => track.pinned)).toEqual([true, ...Array(14).fill(false)])
+    await patch(cookie, id, first!.id, { revision: set.revision + 1, pinned: false })
+    expect(tracksOf(await read(cookie, id))[0]!.pinned).toBe(false)
+  })
+
+  it('removes a track, recalculating, and brings it back to its place', async () => {
+    const { cookie, id, set } = await made()
+    // A far one and a near one around the removed track: the jump is read over the gap it leaves.
+    await pool.query(
+      `update set_tracks set bpm = case position when 0 then 100 when 1 then 120 else 130 end
+       where set_id = $1 and position < 3`,
+      [id],
+    )
+    const [first, second, third] = tracksOf(set)
+
+    const removed = setDetailSchema.parse((await patch(cookie, id, second!.id, { revision: 0, removed: true })).body)
+
+    expect(removed).toEqual(await read(cookie, id))
+    expect(tracksOf(removed).map((track) => track.id)).not.toContain(second!.id)
+    expect(tracksOf(removed)).toHaveLength(14)
+    expect(tracksOf(removed)[1]).toMatchObject({ id: third!.id, transition: { percent: 30, warnings: ['bpm'] } })
+    expect(removed).toMatchObject({ duration: 56, askedDuration: 60 })
+    expect(minutes(removed)).toEqual([8, 12, 12, 18, 6])
+    expect(listedOne(await listed(cookie))).toMatchObject({ duration: 56, phases: [{ minutes: 8 }, {}, {}, {}, {}] })
+
+    const back = setDetailSchema.parse((await patch(cookie, id, second!.id, { revision: 1, removed: false })).body)
+
+    expect(ids(back)).toEqual(ids(set))
+    expect(tracksOf(back)[0]!.id).toBe(first!.id)
+    expect(back.duration).toBe(60)
+    expect(minutes(back)).toEqual([12, 12, 12, 18, 6])
+  })
+
+  it('moves a track to another phase, recalculating', async () => {
+    const { cookie, id, set } = await made()
+    const [warm, rise] = ids(set)
+
+    const moved = await patch(cookie, id, warm![0]!, { revision: 0, move: { phase: 1, index: 1 } })
+
+    expect(moved.status).toBe(200)
+    const after = await read(cookie, id)
+    expect(ids(after).slice(0, 2)).toEqual([warm!.slice(1), [rise![0], warm![0], ...rise!.slice(1)]])
+    expect(tracksOf(after)[0]!.transition).toBeNull()
+    expect(minutes(after)).toEqual([8, 16, 12, 18, 6])
+    expect(after.duration).toBe(60)
+    const positions = await pool.query('select position from set_tracks where set_id = $1 order by position', [id])
+    expect(positions.rows.map((row) => row.position)).toEqual([...Array(15).keys()])
+  })
+
+  it('refuses an edit over an older revision, changing nothing', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+    await patch(cookie, id, first!.id, { revision: 0, pinned: true })
+    const before = await read(cookie, id)
+
+    for (const change of [{ pinned: true }, { removed: true }, { move: { phase: 1, index: 0 } }]) {
+      const refused = await patch(cookie, id, second!.id, { revision: 0, ...change })
+      expect([refused.status, refused.body]).toEqual([409, { error: 'stale_revision' }])
+    }
+
+    expect(await read(cookie, id)).toEqual(before)
+  })
+
+  it('takes only one of two edits sent at once over the same revision', async () => {
+    const { cookie, id, set } = await made()
+    const [first, second] = tracksOf(set)
+
+    const answers = await Promise.all(
+      [first!, second!].map((track) => patch(cookie, id, track.id, { revision: 0, removed: true })),
+    )
+
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+    expect(tracksOf(await read(cookie, id))).toHaveLength(14)
+  })
+
+  it("answers 404 for another person's set and for what is not in it", async () => {
+    const { cookie, id, set } = await made()
+    const friend = await member(cookie, 'friend')
+    const entry = tracksOf(set)[0]!.id
+    const other = (await create(cookie)).body.id
+    const change = { revision: 0, pinned: true }
+
+    expect((await patch(friend, id, entry, change)).status).toBe(404)
+    expect((await patch(friend, id, entry, { ...change, revision: 7 })).status).toBe(404)
+    expect((await patch(cookie, missing, entry, change)).status).toBe(404)
+    expect((await patch(cookie, 'nope', entry, change)).status).toBe(404)
+    expect((await patch(cookie, other, entry, change)).status).toBe(404)
+    expect((await patch(cookie, id, 'nope', change)).status).toBe(404)
+    expect((await patch('', id, entry, change)).status).toBe(401)
+    expect(await read(cookie, id)).toEqual(set)
+  })
+
+  it.each([
+    {},
+    { revision: 0 },
+    { pinned: true },
+    { revision: 0, pinned: true, removed: true },
+    { revision: 0, move: { phase: 5, index: 0 } },
+    { revision: 0, move: { phase: 0, index: 9 } },
+    { revision: 0, move: { phase: 0, index: -1 } },
+  ])('refuses %j, keeping the revision', async (json) => {
+    const { cookie, id, set } = await made()
+
+    expect((await patch(cookie, id, tracksOf(set)[0]!.id, json)).status).toBe(400)
+    expect((await read(cookie, id)).revision).toBe(0)
+  })
+
+  it('removes a gap, which cannot be pinned nor moved', async () => {
+    const { cookie, id, set } = await made()
+    const entry = tracksOf(set)[0]!.id
+    await pool.query(
+      `update set_tracks set track_id = null, gap_reason = 'bpm', gap_bpm_from = 120, gap_bpm_to = 124 where id = $1`,
+      [entry],
+    )
+
+    expect((await patch(cookie, id, entry, { revision: 0, pinned: true })).status).toBe(400)
+    expect((await patch(cookie, id, entry, { revision: 0, move: { phase: 1, index: 0 } })).status).toBe(400)
+    const removed = await patch(cookie, id, entry, { revision: 0, removed: true })
+
+    expect(removed.status).toBe(200)
+    expect(removed.body.phases[0].entries).toHaveLength(2)
+  })
+
+  it('lets another set use a song that was removed, and only that one', async () => {
+    const { cookie, id, set } = await made()
+    // The catalog is left with the songs of the first set: whatever the seed, another can only take what it lets go.
+    await pool.query(
+      'delete from tracks where spotify_id not in (select track_id from set_tracks where track_id is not null)',
+    )
+    const gone = tracksOf(set)[0]!
+    await patch(cookie, id, gone.id, { revision: 0, removed: true })
+
+    const next = await read(cookie, (await create(cookie)).body.id)
+
+    expect(tracksOf(next).map((track) => track.url)).toEqual([gone.url])
+    expect(await read(cookie, id)).toMatchObject({ duration: 56, askedDuration: 60 })
+  })
+
+  it('lasts nothing once everything is removed', async () => {
+    const { cookie, id, set } = await made()
+    let revision = 0
+    for (const track of tracksOf(set)) await patch(cookie, id, track.id, { revision: revision++, removed: true })
+
+    expect(await read(cookie, id)).toMatchObject({ duration: 0, askedDuration: 60 })
+  })
+})
+
+const listedOne = <T>(list: T[]) => list[0]

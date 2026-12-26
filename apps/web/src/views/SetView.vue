@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { renameSetSchema, type SetDetail } from '@setcraft/shared'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watchEffect } from 'vue'
+import { renameSetSchema, type EditEntry, type SetDetail, type SetEntry } from '@setcraft/shared'
+import Sortable, { type SortableEvent } from 'sortablejs'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watchEffect, type ObjectDirective } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import SetCurve from '../components/SetCurve.vue'
 import TransitionRow from '../components/TransitionRow.vue'
+import { movedTo, placeOf, step, type Place } from '../entries'
 import { phaseColor } from '../phases'
 import { useSetsStore } from '../stores/sets'
 
@@ -29,7 +31,7 @@ const noData = computed(() => tracks.value.filter((track) => track.bpm === null)
 /** To start another set from the settings of this one. */
 const sameSettings = computed(() => ({
   profile: set.value!.profile,
-  duration: set.value!.duration,
+  duration: set.value!.askedDuration,
   bpm: set.value!.bpm,
   ...(Object.keys(set.value!.settings).length && { settings: JSON.stringify(set.value!.settings) }),
 }))
@@ -72,7 +74,249 @@ const deleteFailed = ref(false)
 let here = true
 onUnmounted(() => (here = false))
 
+// Editing the entries: one change at a time, over the last revision read.
+
+/** An edit that was asked for and not answered yet. */
+const editing = ref(false)
+/** The entry being moved and where it is shown meanwhile. */
+const moving = ref<(Place & { id: string }) | null>(null)
+/** Taken with the keyboard and not dropped yet. */
+const grabbed = ref(false)
+/** The last one removed, to bring it back. Without title, a gap. */
+const lastRemoved = ref<{ id: string; title: string | null } | null>(null)
+const problem = ref<'stale' | 'staleUnread' | 'failed' | null>(null)
+const announcement = ref('')
+const problemBox = useTemplateRef<HTMLElement>('problemBox')
+const undoButton = useTemplateRef<HTMLButtonElement>('undoButton')
+const menuDialog = useTemplateRef('menuDialog')
+const menuId = ref<string | null>(null)
+
+const shown = computed(() => {
+  const phases = set.value?.phases ?? []
+  return moving.value ? movedTo(phases, moving.value.id, moving.value) : phases
+})
+const menuEntry = computed(() => tracks.value.find((track) => track.id === menuId.value))
+
+/** What comes before each entry: a transition read for another order says nothing. */
+const before = (phases: SetDetail['phases']) => {
+  const ids = phases.flatMap((phase) => phase.entries.map((entry) => entry.id))
+  return new Map(ids.map((id, i) => [id, ids[i - 1]]))
+}
+const readBefore = computed(() => before(set.value?.phases ?? []))
+const shownBefore = computed(() => before(shown.value))
+const transitionOf = (entry: SetEntry | undefined) =>
+  entry?.type === 'track' && readBefore.value.get(entry.id) === shownBefore.value.get(entry.id) ? entry.transition : null
+
+/** The control of an entry, after the list is drawn again. */
+async function focusOn(id: string, action: 'move' | 'pin' | 'more' | 'remove') {
+  await nextTick()
+  const control = region.value?.querySelector<HTMLElement>(`[data-entry="${id}"] [data-action="${action}"]`)
+  control?.focus()
+  // Focusing what already has the focus does not scroll, and the row may have moved under the notices.
+  control?.scrollIntoView?.({ block: 'nearest' })
+}
+
+/** How much of the top of the window the notices take while they stick to it. */
+const noticesHeight = ref(0)
+const observers = new WeakMap<Element, ResizeObserver>()
+const vHeight: ObjectDirective<HTMLElement> = {
+  mounted(element) {
+    const observer = new ResizeObserver(() => (noticesHeight.value = element.offsetHeight))
+    observer.observe(element)
+    observers.set(element, observer)
+  },
+  beforeUnmount(element) {
+    observers.get(element)?.disconnect()
+    noticesHeight.value = 0
+  },
+}
+
+/** True once the change is made and shown. Otherwise the set is read again. */
+async function edit(entryId: string, change: { pinned: boolean } | { removed: boolean } | { move: Place }) {
+  const asked = set.value!
+  editing.value = true
+  problem.value = null
+  announcement.value = ''
+  const result = await store.edit(asked.id, entryId, { revision: asked.revision, ...change } as EditEntry)
+  let read: typeof result | 'missing' = result
+  if (result === 'stale' || result === 'failed') read = await store.get(asked.id)
+  if (!here) return false
+  editing.value = false
+  if (read === 'expired') {
+    await router.push('/entrar')
+    return false
+  }
+  if (read === 'missing') {
+    moving.value = null
+    status.value = 'missing'
+    await nextTick()
+    region.value?.focus()
+    return false
+  }
+  // What could not be read leaves what there was.
+  if (typeof read === 'object') set.value = read
+  moving.value = null
+  if (typeof result === 'object') return true
+  // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
+  if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
+  problem.value = result === 'failed' ? 'failed' : typeof read === 'object' ? 'stale' : 'staleUnread'
+  await nextTick()
+  problemBox.value?.focus()
+  return false
+}
+
+const busy = () => editing.value || grabbed.value
+
+async function pin(id: string, pinned: boolean) {
+  if (busy()) return
+  if (await edit(id, { pinned })) await focusOn(id, 'pin')
+}
+
+async function removeEntry(entry: SetEntry) {
+  if (busy()) return
+  if (!(await edit(entry.id, { removed: true }))) return
+  lastRemoved.value = { id: entry.id, title: entry.type === 'track' ? entry.title : null }
+  // The control that was pressed is gone.
+  await nextTick()
+  undoButton.value?.focus()
+}
+
+async function undo() {
+  if (busy()) return
+  const { id, title } = lastRemoved.value!
+  if (!(await edit(id, { removed: false }))) return
+  lastRemoved.value = null
+  await focusOn(id, title === null ? 'remove' : 'pin')
+}
+
+/** Where a track is, to be said. */
+function whereabouts(key: 'position' | 'moved', id: string) {
+  const { phase, index } = placeOf(shown.value, id)
+  const { entries, key: name } = shown.value[phase]!
+  const title = tracks.value.find((track) => track.id === id)!.title
+  return t(`set.edit.${key}`, { title, n: index + 1, total: entries.length, phase: t(`phases.${name}`) })
+}
+
+async function move(id: string, place: Place, focus: 'move' | 'more') {
+  moving.value = { id, ...place }
+  if (!(await edit(id, { move: place }))) return
+  announcement.value = whereabouts('moved', id)
+  await focusOn(id, focus)
+}
+
+const staysPut = (id: string, place: Place) => {
+  const from = placeOf(set.value!.phases, id)
+  return from.phase === place.phase && from.index === place.index
+}
+
+function openMenu(id: string) {
+  if (busy()) return
+  menuId.value = id
+  menuDialog.value?.open()
+}
+
+async function fromMenu(direction: -1 | 1) {
+  const id = menuId.value!
+  const place = step(set.value!.phases, id, direction)
+  if (!place || busy()) return
+  menuDialog.value?.close()
+  await move(id, place, 'more')
+}
+
+async function removeFromMenu() {
+  const entry = menuEntry.value!
+  menuDialog.value?.close()
+  await removeEntry(entry)
+}
+
+/** Moving the focused row in the page takes the focus from it for a moment. */
+let shifting = false
+
+function cancelMove() {
+  if (!grabbed.value) return
+  grabbed.value = false
+  moving.value = null
+  announcement.value = t('set.edit.cancelled')
+}
+
+async function onHandleKey(event: KeyboardEvent, id: string) {
+  const drop = event.key === 'Enter' || event.key === ' '
+  if (!grabbed.value) {
+    if (!drop) return
+    event.preventDefault()
+    if (editing.value || event.repeat) return
+    grabbed.value = true
+    moving.value = { id, ...placeOf(set.value!.phases, id) }
+    announcement.value = t('set.edit.grabbed', { title: tracks.value.find((track) => track.id === id)!.title })
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    const place = step(shown.value, id, event.key === 'ArrowUp' ? -1 : 1)
+    if (!place) return
+    shifting = true
+    moving.value = { id, ...place }
+    await focusOn(id, 'move')
+    shifting = false
+    announcement.value = whereabouts('position', id)
+  } else if (drop) {
+    event.preventDefault()
+    if (event.repeat) return
+    const { phase, index } = moving.value!
+    if (staysPut(id, { phase, index })) return cancelMove()
+    grabbed.value = false
+    await move(id, { phase, index }, 'move')
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    shifting = true
+    cancelMove()
+    await focusOn(id, 'move')
+    shifting = false
+  } else if (event.key === 'Tab') cancelMove()
+}
+
+function onHandleBlur() {
+  if (!shifting) cancelMove()
+}
+
+/** Where the dragged row was, to put it back: the page is drawn from the data. */
+let origin: Node | null = null
+
+async function onDragEnd({ item, from, to, newDraggableIndex }: SortableEvent) {
+  from.insertBefore(item, origin)
+  const id = item.dataset.entry!
+  const place = { phase: Number(to.dataset.phase), index: newDraggableIndex! }
+  if (editing.value || staysPut(id, place)) return
+  await move(id, place, 'move')
+}
+
+const vSortable: ObjectDirective<HTMLElement, boolean> = {
+  mounted(element, { value }) {
+    Sortable.create(element, {
+      group: 'entries',
+      draggable: '[data-entry]',
+      handle: '[data-handle]',
+      ghostClass: 'opacity-40',
+      disabled: value,
+      onStart: ({ item }) => (origin = item.nextSibling),
+      onEnd: onDragEnd,
+    })
+  },
+  updated(element, { value }) {
+    Sortable.get(element)?.option('disabled', value)
+  },
+  beforeUnmount(element) {
+    Sortable.get(element)?.destroy()
+  },
+}
+
+const icons = {
+  move: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  pin: 'M9 3h6l-1 7 3 3v2H7v-2l3-3zM12 15v6',
+  remove: 'M6 6l12 12M18 6L6 18',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+}
+
 function askName() {
+  if (editing.value) return
   name.value = set.value!.name
   invalidName.value = renameFailed.value = false
   renameDialog.value?.open()
@@ -96,7 +340,8 @@ async function rename() {
     renameFailed.value = true
     return
   }
-  if (result === 'done') asked.name = input.data.name
+  // The set may have been read again meanwhile.
+  if (result === 'done') set.value!.name = input.data.name
   if (!here) return
   renameDialog.value?.close()
   if (result === 'expired') return router.push('/entrar')
@@ -162,7 +407,7 @@ onMounted(async () => {
             <h1 ref="title" tabindex="-1" class="min-w-0 text-[1.75rem] leading-tight font-bold wrap-anywhere">
               {{ set.name }}
             </h1>
-            <button type="button" class="btn text-sm" @click="askName">{{ t('set.rename.open') }}</button>
+            <button type="button" class="btn text-sm" :aria-disabled="editing" @click="askName">{{ t('set.rename.open') }}</button>
           </div>
           <p class="text-sm text-muted tabular-nums">
             {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
@@ -183,55 +428,155 @@ onMounted(async () => {
         <p class="text-[0.8125rem] text-muted">{{ t('set.attribution') }}</p>
       </section>
 
-      <section class="flex min-w-0 flex-col" :aria-label="t('set.list')">
+      <!-- The controls of the rows are brought into view below the notices, not under them. -->
+      <section
+        class="flex min-w-0 flex-col [&_li_:is(a,button)]:scroll-mt-(--below-notices)"
+        :style="{ '--below-notices': noticesHeight ? `${noticesHeight + 24}px` : '0px' }"
+        :aria-label="t('set.list')"
+      >
         <h2 class="sr-only">{{ t('set.list') }}</h2>
-        <template v-for="phase in set.phases" :key="phase.key">
-          <TransitionRow
-            v-if="phase.entries[0]?.type === 'track' && phase.entries[0].transition"
-            :transition="phase.entries[0].transition"
-          />
+        <div v-if="problem || lastRemoved" v-height data-notices class="sticky top-2 z-10 flex flex-col gap-2">
+          <div v-if="problem" ref="problemBox" tabindex="-1">
+            <AppNotice
+              :kind="problem === 'stale' ? 'warning' : 'error'"
+              :title="t(`set.edit.${problem}.title`)"
+              :text="t(`set.edit.${problem}.text`)"
+            />
+          </div>
+          <AppNotice
+            v-if="lastRemoved"
+            kind="success"
+            :title="lastRemoved.title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title: lastRemoved.title })"
+            :text="t('set.edit.recalculated')"
+          >
+            <div>
+              <button ref="undoButton" type="button" class="btn" :aria-disabled="editing" @click="undo">
+                {{ t('set.edit.undo') }}
+              </button>
+            </div>
+          </AppNotice>
+        </div>
+        <p id="move-hint" class="sr-only">{{ t('set.edit.moveHint') }}</p>
+        <template v-for="(phase, phaseIndex) in shown" :key="phase.key">
+          <TransitionRow v-if="transitionOf(phase.entries[0])" :transition="transitionOf(phase.entries[0])!" />
           <div class="flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 pt-5 pb-2" :class="phaseColor[phase.key].border">
             <h3 class="font-semibold">{{ t(`phases.${phase.key}`) }}</h3>
             <span class="text-sm text-muted tabular-nums">
               {{ t('set.phase', { minutes: phase.minutes, from: phase.bpmFrom, to: phase.bpmTo }) }}
             </span>
           </div>
-          <ol class="flex flex-col">
-            <li v-for="(entry, index) in phase.entries" :key="entry.position">
+          <ol v-sortable="editing || grabbed" class="flex flex-col" :data-phase="phaseIndex">
+            <li v-if="!phase.entries.length" class="py-3 text-sm text-muted">{{ t('set.edit.emptyPhase') }}</li>
+            <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id">
               <!-- The one before the first track goes above the name of the phase. -->
-              <TransitionRow v-if="index && entry.type === 'track' && entry.transition" :transition="entry.transition" />
-              <div v-if="entry.type === 'track'" class="flex flex-col gap-1 border-l-4 py-2.5 pl-3" :class="phaseColor[phase.key].border">
-                <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
-                <span class="text-sm text-muted wrap-anywhere">{{ entry.artists.join(', ') }}</span>
-                <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">
-                    {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium text-muted">BPM</span>
+              <TransitionRow v-if="index && transitionOf(entry)" :transition="transitionOf(entry)!" />
+              <div
+                v-if="entry.type === 'track'"
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-l-4 py-2.5 pl-3"
+                :class="[
+                  phaseColor[phase.key].border,
+                  moving?.id === entry.id ? 'bg-raise outline-2 outline-neon outline-dashed' : entry.pinned && 'bg-linear-to-r from-neon/10 to-transparent',
+                ]"
+              >
+                <div class="flex min-w-0 flex-col gap-1">
+                  <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
+                  <span class="text-sm text-muted wrap-anywhere">{{ entry.artists.join(', ') }}</span>
+                  <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">
+                      {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium text-muted">BPM</span>
+                    </span>
+                    <span v-if="entry.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
+                      <span class="sr-only">{{ t('set.key') }} </span>{{ entry.camelot }}
+                    </span>
+                    <span v-if="entry.bpm === null" class="text-[0.8125rem] font-semibold text-warn">
+                      <span aria-hidden="true">! </span>{{ t(entry.camelot ? 'set.noBpm' : 'set.noData') }}
+                    </span>
+                    <span v-if="entry.pinned" class="text-[0.8125rem] font-semibold text-neon">{{ t('set.edit.pinned') }}</span>
                   </span>
-                  <span v-if="entry.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
-                    <span class="sr-only">{{ t('set.key') }} </span>{{ entry.camelot }}
-                  </span>
-                  <span v-if="entry.bpm === null" class="text-[0.8125rem] font-semibold text-warn">
-                    <span aria-hidden="true">! </span>{{ t(entry.camelot ? 'set.noBpm' : 'set.noData') }}
-                  </span>
-                </span>
-                <a
-                  :href="entry.url"
-                  rel="noreferrer"
-                  class="inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
-                  :aria-label="t('set.openOf', { title: entry.title })"
-                >
-                  {{ t('set.open') }}
-                </a>
+                  <a
+                    :href="entry.url"
+                    rel="noreferrer"
+                    class="inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
+                    :aria-label="t('set.openOf', { title: entry.title })"
+                  >
+                    {{ t('set.open') }}
+                  </a>
+                </div>
+                <div class="flex gap-1">
+                  <button
+                    type="button"
+                    data-handle
+                    data-action="move"
+                    class="btn cursor-grab touch-none border-transparent px-0 text-muted"
+                    :aria-label="t('set.edit.move', { title: entry.title })"
+                    aria-describedby="move-hint"
+                    :aria-pressed="grabbed && moving?.id === entry.id"
+                    :aria-disabled="editing"
+                    @keydown="onHandleKey($event, entry.id)"
+                    @blur="onHandleBlur"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+                      <path :d="icons.move" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="pin"
+                    class="btn border-transparent px-0 text-muted aria-pressed:text-neon"
+                    :aria-label="t('set.edit.pin', { title: entry.title })"
+                    :aria-pressed="entry.pinned"
+                    :aria-disabled="editing"
+                    @click="pin(entry.id, !entry.pinned)"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" :fill="entry.pinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path :d="icons.pin" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="remove"
+                    class="btn hidden border-transparent px-0 text-muted lg:inline-flex"
+                    :aria-label="t('set.edit.remove', { title: entry.title })"
+                    :aria-disabled="editing"
+                    @click="removeEntry(entry)"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <path :d="icons.remove" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="more"
+                    class="btn border-transparent px-0 text-muted"
+                    :aria-label="t('set.edit.more', { title: entry.title })"
+                    aria-haspopup="dialog"
+                    :aria-disabled="editing"
+                    @click="openMenu(entry.id)"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                      <path :d="icons.more" />
+                    </svg>
+                  </button>
+                </div>
               </div>
               <div v-else class="my-1 flex flex-col gap-2 rounded-lg border-2 border-dashed border-line p-3.5">
                 <strong>{{ t('set.gap.title', { n: set.trackMinutes.toLocaleString(locale) }) }}</strong>
                 <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason === 'used' && set.settings.allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
-                <div>
+                <div class="flex flex-wrap gap-2">
                   <RouterLink
                     :to="{ path: '/crear', query: sameSettings }"
                     class="btn"
                   >{{ t('set.gap.change') }}
                   </RouterLink>
+                  <button
+                    type="button"
+                    data-action="remove"
+                    class="btn border-transparent text-muted"
+                    :aria-disabled="editing"
+                    @click="removeEntry(entry)"
+                  >
+                    {{ t('set.edit.removeGap') }}
+                  </button>
                 </div>
               </div>
             </li>
@@ -244,7 +589,34 @@ onMounted(async () => {
       </div>
     </div>
 
+    <p class="sr-only" aria-live="assertive" data-announcement>{{ announcement }}</p>
+
     <template v-if="set">
+      <AppDialog ref="menuDialog" :title="menuEntry?.title ?? ''">
+        <template v-if="menuEntry">
+          <p class="text-sm text-muted wrap-anywhere">
+            {{ [menuEntry.artists.join(', '), menuEntry.bpm !== null && `${Math.round(menuEntry.bpm)} BPM`, menuEntry.camelot].filter(Boolean).join(', ') }}
+          </p>
+          <ul class="flex flex-col divide-y divide-edge">
+            <li>
+              <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, -1)" @click="fromMenu(-1)">
+                {{ t('set.edit.up') }}
+              </button>
+            </li>
+            <li>
+              <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, 1)" @click="fromMenu(1)">
+                {{ t('set.edit.down') }}
+              </button>
+            </li>
+            <li>
+              <button type="button" class="btn w-full justify-start border-transparent" @click="removeFromMenu">
+                {{ t('set.edit.removeHere') }}
+              </button>
+            </li>
+          </ul>
+        </template>
+      </AppDialog>
+
       <AppDialog ref="renameDialog" :title="t('set.rename.open')" :busy="pending">
         <form class="flex flex-col gap-4" novalidate @submit.prevent="rename">
           <div class="flex flex-col gap-1">

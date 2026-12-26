@@ -307,7 +307,9 @@ export type Transition = z.infer<typeof transitionSchema>
 export const setEntrySchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('track'),
+    id: z.uuid(),
     position: z.number(),
+    pinned: z.boolean(),
     title: z.string(),
     artists: z.array(z.string()),
     bpm: z.number().nullable(),
@@ -320,6 +322,7 @@ export const setEntrySchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('gap'),
+    id: z.uuid(),
     position: z.number(),
     reason: gapReasonSchema,
     /** BPM that were looked for. */
@@ -333,6 +336,10 @@ export type SetEntry = z.infer<typeof setEntrySchema>
 /** Body of GET /api/sets/:id. */
 export const setDetailSchema = z.object({
   ...setSummaryShape,
+  /** To send with an edit: it is refused if the set changed since. */
+  revision: z.number().int(),
+  /** The length it was made with. `duration` is what is left after removing. */
+  askedDuration: z.number(),
   /** Minutes each track, and each gap, is counted for. */
   trackMinutes: z.number().default(SET_LIMITS.trackMinutes.default),
   /** What was tuned when it was made, to start another one from it. */
@@ -345,3 +352,16 @@ export const setDetailSchema = z.object({
 })
 
 export type SetDetail = z.infer<typeof setDetailSchema>
+
+const revision = z.number().int().nonnegative()
+const place = z.number().int().nonnegative()
+
+/** Body of PATCH /api/sets/:id/entries/:entryId, which answers with the set. One change each time. */
+export const editEntrySchema = z.union([
+  z.strictObject({ revision, pinned: z.boolean() }),
+  z.strictObject({ revision, removed: z.boolean() }),
+  /** `index` among the entries of that phase once this one is out of its place. */
+  z.strictObject({ revision, move: z.strictObject({ phase: place, index: place }) }),
+])
+
+export type EditEntry = z.infer<typeof editEntrySchema>

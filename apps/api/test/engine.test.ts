@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { titleKey } from '../src/modules/catalog'
-import { camelot, generateSet, transition, type Candidate, type EngineInput } from '../src/modules/sets'
+import {
+  camelot,
+  generateSet,
+  moveEntry,
+  remainingMinutes,
+  transition,
+  type Candidate,
+  type EngineInput,
+} from '../src/modules/sets'
 
 /** A candidate at 126 BPM in 8A by its own artist, unless told otherwise. */
 const song = (id: string, over: Partial<Candidate> = {}): Candidate => ({
@@ -346,5 +354,55 @@ describe('titleKey', () => {
   it('keeps something of a title that is all brackets', () => {
     expect(titleKey('(Intro)')).toBe('intro')
     expect(titleKey('???')).toBe('???')
+  })
+})
+
+const placed = (id: string, phasePosition: number, removed = false) => ({ id, phasePosition, homePhase: null, removed })
+const where = (entries: ReturnType<typeof placed>[] | null) =>
+  entries?.map((entry) => `${entry.id}${entry.phasePosition}${entry.removed ? 'x' : ''}`)
+
+describe('moving an entry', () => {
+  const entries = [placed('a', 0), placed('r', 0, true), placed('b', 0), placed('c', 1)]
+
+  it('puts it at that place of the phase, leaving what was removed where it was', () => {
+    expect(where(moveEntry(entries, 'c', 0, 1))).toEqual(['a0', 'r0x', 'c0', 'b0'])
+    expect(where(moveEntry(entries, 'a', 1, 1))).toEqual(['r0x', 'b0', 'c1', 'a1'])
+    expect(where(moveEntry(entries, 'c', 0, 2))).toEqual(['a0', 'r0x', 'b0', 'c0'])
+    expect(where(moveEntry(entries, 'a', 2, 0))).toEqual(['r0x', 'b0', 'c1', 'a2'])
+  })
+
+  it('remembers the phase it was made in', () => {
+    const once = moveEntry(entries, 'c', 0, 0)!
+
+    expect(moveEntry(once, 'c', 2, 0)!.at(-1)).toMatchObject({ phasePosition: 2, homePhase: 1 })
+  })
+
+  it('refuses what is not there, removed, or a place past the end', () => {
+    expect(moveEntry(entries, 'z', 0, 0)).toBeNull()
+    expect(moveEntry(entries, 'r', 0, 0)).toBeNull()
+    expect(moveEntry(entries, 'c', 0, 3)).toBeNull()
+  })
+})
+
+describe('the minutes left after editing', () => {
+  const four = (phase: number, ids: string[]) => ids.map((id) => placed(id, phase))
+
+  it('are the planned ones while nothing is edited', () => {
+    expect(remainingMinutes([12, 6], [...four(0, ['a', 'b', 'c']), ...four(1, ['d'])], 4)).toEqual([12, 6])
+  })
+
+  it('lose those of what is removed, down to nothing for an empty phase', () => {
+    const entries = [placed('a', 0, true), ...four(0, ['b', 'c']), placed('d', 1, true)]
+
+    expect(remainingMinutes([12, 6], entries, 4)).toEqual([10, 0])
+    expect(remainingMinutes([12, 6], entries.map((entry) => ({ ...entry, removed: true })), 4)).toEqual([0, 0])
+  })
+
+  it('go with a track to another phase, and the total stays', () => {
+    const entries = moveEntry([...four(0, ['a', 'b', 'c']), ...four(1, ['d', 'e', 'f'])], 'a', 1, 0)!
+
+    expect(remainingMinutes([12, 12], entries, 4)).toEqual([8, 16])
+    const emptied = moveEntry([placed('a', 0), ...four(1, ['d'])], 'a', 1, 0)!
+    expect(remainingMinutes([12, 6], emptied, 4)).toEqual([0, 18])
   })
 })

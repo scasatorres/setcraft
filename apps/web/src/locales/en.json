@@ -369,6 +369,39 @@
       "warningMark": "! warning",
       "gapMark": "? gap"
     },
+    "edit": {
+      "pin": "Pin {title}",
+      "pinned": "Pinned",
+      "move": "Move {title}",
+      "moveHint": "Enter to grab, arrows to move, Enter to drop or Escape to cancel.",
+      "remove": "Remove {title}",
+      "more": "More actions for {title}",
+      "up": "Move up one place",
+      "down": "Move down one place",
+      "removeHere": "Remove from this set",
+      "removeGap": "Remove gap",
+      "removed": "“{title}” removed",
+      "gapRemoved": "Gap removed",
+      "recalculated": "Transitions have been recalculated.",
+      "undo": "Undo",
+      "emptyPhase": "No tracks in this phase.",
+      "grabbed": "{title} grabbed. Move it with the arrows, drop it with Enter or cancel with Escape.",
+      "position": "{title}: place {n} of {total} in {phase}.",
+      "moved": "{title} moved: place {n} of {total} in {phase}. Transitions recalculated.",
+      "cancelled": "Move cancelled.",
+      "stale": {
+        "title": "The set had changed",
+        "text": "We have loaded it again. Repeat the change if you still want it."
+      },
+      "staleUnread": {
+        "title": "The set had changed",
+        "text": "The change was not saved and the set could not be loaded again. Check your connection and reload the page."
+      },
+      "failed": {
+        "title": "The change was not confirmed",
+        "text": "Check your connection. See how the set is before repeating it."
+      }
+    },
     "rename": {
       "open": "Rename",
       "label": "Name",
