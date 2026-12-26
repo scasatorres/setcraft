@@ -273,7 +273,37 @@
         "title": "No sabemos si se ha creado",
         "text": "Se ha cortado la conexión. Mira en tus sesiones antes de repetir."
       }
-    }
+    },
+    "popularity": "Popularidad",
+    "littleKnown": "Poco conocidas",
+    "veryKnown": "Muy conocidas",
+    "popularityWords": {
+      "little": "poco conocidas",
+      "some": "algo conocidas",
+      "mix": "mezcla",
+      "very": "muy conocidas"
+    },
+    "perTrack": "Minutos por canción",
+    "perTrackError": "Entre {min} y {max} minutos.",
+    "perTrackTooLong": "No da para una canción en cada una de las {n} fases. Baja los minutos, quita fases o alarga la sesión. | No da para una canción. Baja los minutos o alarga la sesión. | No da para una canción en cada una de las {n} fases. Baja los minutos, quita fases o alarga la sesión.",
+    "remove": "Quitar",
+    "removeOf": "Quitar la fase {phase}",
+    "removed": "Has quitado {phase}. Su tiempo se reparte entre las demás.",
+    "restore": "Recuperar {phase}",
+    "restored": "Has recuperado {phase}.",
+    "lastPhase": "La última fase no se puede quitar.",
+    "phaseSummary": "{share} % de la sesión, {bpm} BPM, {popularity}.",
+    "adjust": "Ajustar",
+    "check": "Revisa los valores",
+    "share": "Parte de la sesión (%)",
+    "shareError": "Un número entero entre {min} y {max}.",
+    "totalError": "Las partes suman {total} %. Deben sumar 100 %.",
+    "phaseBpm": "BPM de la fase",
+    "range": "{from} a {to}",
+    "phaseBpmError": "Escríbelo como «121 a 123», entre {min} y {max}.",
+    "phasePopularity": "Popularidad de la fase",
+    "allowRepeated": "Permitir canciones repetidas",
+    "allowRepeatedHint": "Canciones que ya están en otras sesiones tuyas."
   },
   "set": {
     "tab": "Sesión",
@@ -299,7 +329,7 @@
     },
     "unchecked": "Transición sin comprobar: faltan datos",
     "gap": {
-      "title": "Hueco de unos 4 minutos",
+      "title": "Hueco de unos {n} minutos",
       "bpm": "No hay canciones entre {from} y {to} BPM en los artistas de la sesión.",
       "used": "Las canciones entre {from} y {to} BPM ya están en esta sesión o en otras tuyas.",
       "artist": "Las canciones que quedan entre {from} y {to} BPM repetirían artista seguido.",

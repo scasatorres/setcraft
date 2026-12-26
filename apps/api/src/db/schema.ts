@@ -1,4 +1,5 @@
-import { index, integer, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import type { SetSettings } from '@setcraft/shared'
+import { index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /** Rate limit counters: serverless functions do not share memory. */
 export const usageCounters = pgTable(
@@ -115,6 +116,8 @@ export const sets = pgTable(
     duration: integer('duration').notNull(),
     bpm: integer('bpm').notNull(),
     seed: integer('seed').notNull(),
+    /** What was tuned. Null in sets made before it could be. */
+    settings: jsonb('settings').$type<SetSettings>(),
     /** Spotify IDs of the artists asked for, and of those the catalog did not give. */
     artistIds: text('artist_ids').array().notNull(),
     missingArtistIds: text('missing_artist_ids').array().notNull(),

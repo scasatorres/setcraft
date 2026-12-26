@@ -83,12 +83,12 @@ const detail = {
   ],
 }
 
-describe('creating a set', () => {
-  const submit = async (view: Awaited<ReturnType<typeof open>>['view']) => {
-    await view.find('form').trigger('submit')
-    await flushPromises()
-  }
+const submit = async (view: Awaited<ReturnType<typeof open>>['view']) => {
+  await view.find('form').trigger('submit')
+  await flushPromises()
+}
 
+describe('creating a set', () => {
   it('sends the settings, names it after today and opens it', async () => {
     let sent: unknown
     const { view, router } = await open('/crear', (path, method, body) => {
@@ -152,6 +152,129 @@ describe('creating a set', () => {
     await submit(view)
 
     expect(view.text()).toContain('No sabemos si se ha creado')
+  })
+})
+
+describe('tuning a set', () => {
+  type View = Awaited<ReturnType<typeof open>>['view']
+  const sent: unknown[] = []
+  async function form(path = '/crear') {
+    sent.length = 0
+    return open(path, (url, method, body) => {
+      if (method !== 'POST') return Response.json({ error: 'not_found' }, { status: 404 })
+      sent.push(JSON.parse(body!))
+      return Response.json({ error: 'catalog_unavailable' }, { status: 503 })
+    })
+  }
+  const phase = (view: View, key: string) => view.get(`[data-phase="${key}"]`)
+  const click = async (view: View, label: string) => {
+    await view.findAll('button').find((b) => (b.attributes('aria-label') ?? b.text()) === label)!.trigger('click')
+    await flushPromises()
+  }
+  const summaries = (view: View) => view.findAll('summary').map((s) => s.text().replace(/\s+/g, ' '))
+  const value = (view: View, selector: string) => (view.get(selector).element as HTMLInputElement).value
+
+  it('spreads the time of a removed phase, and brings it back, moving the focus', async () => {
+    const { view } = await form()
+
+    await click(view, 'Quitar la fase Reconocibles')
+
+    expect(summaries(view).map((s) => s.split(' de la')[0])).toEqual(['25 %', '25 %', '38 %', '12 %'])
+    expect(view.text()).toContain('Has quitado Reconocibles. Su tiempo se reparte entre las demás.')
+    expect(document.activeElement?.textContent?.trim()).toBe('Recuperar Reconocibles')
+
+    await click(view, 'Recuperar Reconocibles')
+
+    expect(summaries(view)).toHaveLength(5)
+    expect(document.activeElement).toBe(phase(view, 'known').get('summary').element)
+  })
+
+  it('does not remove the last phase', async () => {
+    const { view } = await form('/crear?profile=techno')
+    for (const name of ['Calentamiento', 'Subida', 'Cierre']) await click(view, `Quitar la fase ${name}`)
+
+    await click(view, 'Quitar la fase Pico')
+
+    expect(view.findAll('[data-phase]')).toHaveLength(1)
+    expect(view.text()).toContain('La última fase no se puede quitar.')
+  })
+
+  it('sends every setting and keeps it when it fails', async () => {
+    const { view } = await form()
+    await view.get('#per-track').setValue('3,5 min')
+    await view.get('#popularity').setValue('70')
+    await click(view, 'Quitar la fase Reconocibles')
+    await view.get('#bpm-warm').setValue('120-122 BPM')
+    await view.get('#popularity-peak').setValue('30')
+    await view.get('input[type="checkbox"]').setValue(true)
+
+    await submit(view)
+
+    expect(sent[0]).toMatchObject({
+      trackMinutes: 3.5,
+      popularity: 70,
+      allowRepeated: true,
+      phases: [
+        { key: 'warm', bpm: { from: 120, to: 122 } },
+        { key: 'rise' },
+        { key: 'peak', popularity: 30 },
+        { key: 'close' },
+      ],
+    })
+    expect(value(view, '#per-track')).toBe('3,5 min')
+    expect(value(view, '#bpm-warm')).toBe('120-122 BPM')
+  })
+
+  it('explains a wrong value next to it, opens it and takes the focus there', async () => {
+    const { view } = await form()
+    await view.get('#bpm-rise').setValue('fast')
+
+    await submit(view)
+
+    expect(sent).toEqual([])
+    expect(view.get('#bpm-rise-error').text()).toBe('Escríbelo como «121 a 123», entre 70 y 190.')
+    expect((phase(view, 'rise').get('details').element as HTMLDetailsElement).open).toBe(true)
+    expect(document.activeElement).toBe(view.get('#bpm-rise').element)
+  })
+
+  it('asks for shares that add up to 100, and sends them all', async () => {
+    const { view } = await form()
+    await view.get('#share-peak').setValue('40 %')
+
+    await submit(view)
+
+    expect(sent).toEqual([])
+    expect(view.get('#shares-error').text()).toBe('Las partes suman 110 %. Deben sumar 100 %.')
+    expect(document.activeElement).toBe(view.get('#share-warm').element)
+
+    await view.get('#share-warm').setValue('10')
+    await submit(view)
+
+    expect((sent[0] as { phases: { share: number }[] }).phases.map((p) => p.share)).toEqual([10, 20, 20, 40, 10])
+  })
+
+  it('refuses minutes per song that leave a phase without one', async () => {
+    const { view } = await form()
+    await view.get('#duration').setValue('20')
+    await view.get('#per-track').setValue('10')
+
+    await submit(view)
+
+    expect(sent).toEqual([])
+    expect(view.get('#per-track-error').text()).toContain('cada una de las 5 fases')
+    expect(document.activeElement).toBe(view.get('#per-track').element)
+  })
+
+  it('starts from the settings handed over, ignoring what cannot be read', async () => {
+    const settings = { trackMinutes: 5, popularity: 80, phases: [{ key: 'peak', popularity: 10 }], allowRepeated: true }
+    const { view } = await form(`/crear?settings=${encodeURIComponent(JSON.stringify(settings))}`)
+
+    await submit(view)
+
+    expect(sent[0]).toMatchObject(settings)
+    view.unmount()
+    const broken = await form('/crear?settings=%7Bnope')
+    expect(broken.view.findAll('[data-phase]')).toHaveLength(5)
   })
 })
 

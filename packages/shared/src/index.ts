@@ -86,25 +86,36 @@ export const phaseKeySchema = z.enum(['warm', 'rise', 'known', 'peak', 'close'])
 
 export type PhaseKey = z.infer<typeof phaseKeySchema>
 
-/** How each profile splits a set, in percent, and the BPM it starts from. */
-export const PROFILES: Record<ProfileId, { bpm: number; phases: { key: PhaseKey; share: number }[] }> = {
+export interface ProfilePhase {
+  key: PhaseKey
+  /** Percent of the set. */
+  share: number
+  /** BPM at its start and at its end, around the chosen one. */
+  from: number
+  to: number
+  /** From 0, little known, to 100, very well known. */
+  popularity: number
+}
+
+/** How each profile splits a set, and the BPM it starts from. */
+export const PROFILES: Record<ProfileId, { bpm: number; phases: ProfilePhase[] }> = {
   house: {
     bpm: 126,
     phases: [
-      { key: 'warm', share: 20 },
-      { key: 'rise', share: 20 },
-      { key: 'known', share: 20 },
-      { key: 'peak', share: 30 },
-      { key: 'close', share: 10 },
+      { key: 'warm', share: 20, from: -5, to: -3, popularity: 20 },
+      { key: 'rise', share: 20, from: -3, to: 0, popularity: 45 },
+      { key: 'known', share: 20, from: -1, to: 1, popularity: 90 },
+      { key: 'peak', share: 30, from: 0, to: 3, popularity: 60 },
+      { key: 'close', share: 10, from: 2, to: -4, popularity: 90 },
     ],
   },
   techno: {
     bpm: 132,
     phases: [
-      { key: 'warm', share: 15 },
-      { key: 'rise', share: 25 },
-      { key: 'peak', share: 50 },
-      { key: 'close', share: 10 },
+      { key: 'warm', share: 15, from: -6, to: -3, popularity: 20 },
+      { key: 'rise', share: 25, from: -3, to: 0, popularity: 45 },
+      { key: 'peak', share: 50, from: 0, to: 3, popularity: 60 },
+      { key: 'close', share: 10, from: 2, to: -4, popularity: 90 },
     ],
   },
 }
@@ -112,9 +123,92 @@ export const PROFILES: Record<ProfileId, { bpm: number; phases: { key: PhaseKey;
 export const SET_LIMITS = {
   duration: { min: 20, max: 240 },
   bpm: { min: 80, max: 180 },
+  /** Wider than the central one: a profile starts below it and ends above. */
+  phaseBpm: { min: 70, max: 190 },
   /** Minutes each track is counted for. */
-  trackMinutes: 4,
+  trackMinutes: { min: 2, max: 10, default: 4 },
+  /** Percent of the set a phase takes. */
+  share: { min: 1, max: 100 },
+  /** The default one leaves each phase with the popularity of its profile. */
+  popularity: { min: 0, max: 100, default: 50 },
 } as const
+
+/** Splits `total` in proportion to the weights: whole parts first, then the largest remainders. */
+export function split(total: number, weights: number[]) {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const exact = weights.map((weight) => (total * weight) / sum)
+  const parts = exact.map(Math.floor)
+  const byRemainder = exact.map((_, i) => i).sort((a, b) => exact[b]! - parts[b]! - (exact[a]! - parts[a]!) || a - b)
+  for (let i = 0, left = total - parts.reduce((a, b) => a + b, 0); i < left; i++) parts[byRemainder[i]!]!++
+  // No part is left empty, while there is enough for all.
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] || total < parts.length) continue
+    parts[parts.indexOf(Math.max(...parts))]!--
+    parts[i] = 1
+  }
+  return parts
+}
+
+const within = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max)
+
+/** A phase that stays in the set. What it does not say is taken from the profile. */
+export const phaseSettingSchema = z.object({
+  key: phaseKeySchema,
+  share: within(SET_LIMITS.share).optional(),
+  bpm: z.object({ from: within(SET_LIMITS.phaseBpm), to: within(SET_LIMITS.phaseBpm) }).optional(),
+  popularity: within(SET_LIMITS.popularity).optional(),
+})
+
+export type PhaseSetting = z.infer<typeof phaseSettingSchema>
+
+/** What can be tuned of a set. All optional: without it, the profile decides. */
+export const setSettingsSchema = z.object({
+  popularity: within(SET_LIMITS.popularity).optional(),
+  trackMinutes: z.number().min(SET_LIMITS.trackMinutes.min).max(SET_LIMITS.trackMinutes.max).optional(),
+  /** The phases that stay; the others are removed. */
+  phases: z
+    .array(phaseSettingSchema)
+    .min(1)
+    .refine((phases) => new Set(phases.map((phase) => phase.key)).size === phases.length)
+    /** Either every share or none, and then they add up to the whole set. */
+    .refine((phases) => {
+      const shares = phases.flatMap((phase) => phase.share ?? [])
+      return !shares.length || (shares.length === phases.length && shares.reduce((a, b) => a + b, 0) === 100)
+    })
+    .optional(),
+  /** Songs of the other sets of the user may come again. */
+  allowRepeated: z.boolean().optional(),
+})
+
+export type SetSettings = z.infer<typeof setSettingsSchema>
+
+/** The phases of a set as they are asked for, in the order of the profile. */
+export function resolvePhases(
+  profile: ProfileId,
+  bpm: number,
+  { popularity = SET_LIMITS.popularity.default, phases }: SetSettings = {},
+) {
+  const kept = PROFILES[profile].phases.flatMap((base) => {
+    const asked = phases?.find((phase) => phase.key === base.key)
+    return !phases || asked ? [{ base, asked }] : []
+  })
+  // The time of a removed phase spreads among the others.
+  const shares = split(100, kept.map(({ base }) => base.share))
+  const shift = popularity - SET_LIMITS.popularity.default
+  return kept.map(({ base, asked }, i) => ({
+    key: base.key,
+    share: asked?.share ?? shares[i]!,
+    bpmFrom: asked?.bpm?.from ?? bpm + base.from,
+    bpmTo: asked?.bpm?.to ?? bpm + base.to,
+    popularity:
+      asked?.popularity ??
+      Math.min(SET_LIMITS.popularity.max, Math.max(SET_LIMITS.popularity.min, base.popularity + shift)),
+  }))
+}
+
+/** Positions, tracks or gaps, of a set. */
+export const trackCount = (duration: number, trackMinutes: number = SET_LIMITS.trackMinutes.default) =>
+  Math.round(duration / trackMinutes)
 
 // No control characters: PostgreSQL does not even take a NUL.
 export const setNameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u)
@@ -147,22 +241,31 @@ export const referenceArtistsSchema = z.object({ artists: z.array(artistSchema),
 
 export type ReferenceArtists = z.infer<typeof referenceArtistsSchema>
 
-const within = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max)
-
 /** Body of POST /api/sets. The name is suggested by the web, in its language and time zone. */
-export const createSetSchema = z.object({
-  profile: profileIdSchema,
-  duration: within(SET_LIMITS.duration),
-  bpm: within(SET_LIMITS.bpm),
-  name: setNameSchema,
-  /** Without it, the set is made with the list the user already had. */
-  artistIds: z
-    .array(spotifyIdSchema)
-    .min(ARTIST_LIMITS.min)
-    .max(ARTIST_LIMITS.max)
-    .refine((ids) => new Set(ids).size === ids.length)
-    .optional(),
-})
+export const createSetSchema = z
+  .object({
+    ...setSettingsSchema.shape,
+    profile: profileIdSchema,
+    duration: within(SET_LIMITS.duration),
+    bpm: within(SET_LIMITS.bpm),
+    name: setNameSchema,
+    /** Without it, the set is made with the list the user already had. */
+    artistIds: z
+      .array(spotifyIdSchema)
+      .min(ARTIST_LIMITS.min)
+      .max(ARTIST_LIMITS.max)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
+  })
+  .refine(({ profile, phases }) => !phases?.some((p) => !PROFILES[profile].phases.some((own) => own.key === p.key)), {
+    path: ['phases'],
+  })
+  // Each phase takes at least one track.
+  .refine(
+    ({ profile, duration, trackMinutes, phases }) =>
+      trackCount(duration, trackMinutes) >= (phases ?? PROFILES[profile].phases).length,
+    { path: ['trackMinutes'] },
+  )
 
 export type CreateSet = z.infer<typeof createSetSchema>
 
@@ -230,6 +333,10 @@ export type SetEntry = z.infer<typeof setEntrySchema>
 /** Body of GET /api/sets/:id. */
 export const setDetailSchema = z.object({
   ...setSummaryShape,
+  /** Minutes each track, and each gap, is counted for. */
+  trackMinutes: z.number().default(SET_LIMITS.trackMinutes.default),
+  /** What was tuned when it was made, to start another one from it. */
+  settings: setSettingsSchema.default({}),
   /** Names of the artists the catalog did not answer for when the set was made. */
   missingArtists: z.array(z.string()),
   phases: z.array(

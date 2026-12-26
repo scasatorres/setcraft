@@ -10,7 +10,7 @@ import TransitionRow from '../components/TransitionRow.vue'
 import { phaseColor } from '../phases'
 import { useSetsStore } from '../stores/sets'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
@@ -25,6 +25,14 @@ const tracks = computed(() => entries.value.flatMap((entry) => (entry.type === '
 const gaps = computed(() => entries.value.length - tracks.value.length)
 const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
 const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
+
+/** To start another set from the settings of this one. */
+const sameSettings = computed(() => ({
+  profile: set.value!.profile,
+  duration: set.value!.duration,
+  bpm: set.value!.bpm,
+  ...(Object.keys(set.value!.settings).length && { settings: JSON.stringify(set.value!.settings) }),
+}))
 
 watchEffect(() => {
   if (set.value) document.title = `${set.value.name} | setcraft`
@@ -216,11 +224,11 @@ onMounted(async () => {
                 </a>
               </div>
               <div v-else class="my-1 flex flex-col gap-2 rounded-lg border-2 border-dashed border-line p-3.5">
-                <strong>{{ t('set.gap.title') }}</strong>
+                <strong>{{ t('set.gap.title', { n: set.trackMinutes.toLocaleString(locale) }) }}</strong>
                 <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
                 <div>
                   <RouterLink
-                    :to="{ path: '/crear', query: { profile: set.profile, duration: set.duration, bpm: set.bpm } }"
+                    :to="{ path: '/crear', query: sameSettings }"
                     class="btn"
                   >{{ t('set.gap.change') }}
                   </RouterLink>
