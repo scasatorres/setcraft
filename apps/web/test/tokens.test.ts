@@ -59,6 +59,17 @@ describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
     for (const ground of grounds) expect(contrast(color(name), mix(color(name), color(ground), 0.1))).toBeGreaterThanOrEqual(4.5)
   })
 
+  // The energy bars of the curve are drawn see-through.
+  it('tells the energy bars apart from the ground', () => {
+    const curve = readFileSync(new URL('../src/components/SetCurve.vue', import.meta.url), 'utf8')
+    const alpha = Number(curve.match(/opacity="(\.\d+)"/)![1])
+    for (const phase of ['warm', 'rise', 'known', 'peak', 'close']) {
+      for (const ground of grounds) {
+        expect(contrast(mix(color(phase), color(ground), alpha), color(ground))).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
   it.each(['line', 'ink', 'warm', 'rise', 'known', 'peak', 'close'])('tells %s apart from the ground', (name) => {
     for (const ground of grounds) expect(contrast(color(name), color(ground))).toBeGreaterThanOrEqual(3)
   })
