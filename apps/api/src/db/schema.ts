@@ -43,6 +43,8 @@ export const spotifyTokens = pgTable('spotify_tokens', {
   accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
   /** Spotify ends the permission six months after this date. */
   authorizedAt: timestamp('authorized_at', { withTimezone: true }).notNull(),
+  /** Permissions granted. Null in those stored before it was kept: they have to sign in again to export. */
+  scope: text('scope'),
 })
 
 /** The status is derived from the dates and the user, not stored. */
@@ -242,3 +244,17 @@ export const setTracks = pgTable(
   },
   (table) => [primaryKey({ columns: [table.setId, table.position] })],
 )
+
+/** The Spotify playlist of a set. Of Spotify, only its identifier. */
+export const setExports = pgTable('exports', {
+  setId: uuid('set_id')
+    .primaryKey()
+    .references(() => sets.id, { onDelete: 'cascade' }),
+  /** Null while the first one is being created. */
+  playlistId: text('playlist_id'),
+  /** `partial` from before writing until all is written. */
+  state: text('state', { enum: ['partial', 'done'] }).notNull().default('partial'),
+  /** Set while an export is in course, so that there is only one at a time. */
+  claimedAt: timestamp('claimed_at', { withTimezone: true }),
+  exportedAt: timestamp('exported_at', { withTimezone: true }),
+})

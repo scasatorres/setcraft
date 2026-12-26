@@ -223,6 +223,7 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
         refreshToken: vault.seal('token', tokens.refreshToken, userId),
         accessExpiresAt: tokens.accessExpiresAt,
         authorizedAt: new Date(),
+        scope: tokens.scope ?? null,
       }
       await tx
         .insert(spotifyTokens)

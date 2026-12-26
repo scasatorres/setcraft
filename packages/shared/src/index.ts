@@ -347,6 +347,37 @@ export const setEntrySchema = z.discriminatedUnion('type', [
 
 export type SetEntry = z.infer<typeof setEntrySchema>
 
+/** What is known of the Spotify playlist of a set. Null if it has none. */
+export const setExportSchema = z
+  .object({
+    /** `partial`: it did not get all the tracks. `exporting`: being written now. */
+    state: z.enum(['exporting', 'partial', 'done']),
+    /** Null while it is being created. */
+    url: z.url().nullable(),
+  })
+  .nullable()
+
+export type SetExport = z.infer<typeof setExportSchema>
+
+/**
+ * Body of POST /api/sets/:id/export. `name`: of the playlist; without it, that of the set.
+ * `createNew`: make another one if the previous one was deleted in Spotify.
+ * `confirmUpdate`: the user agreed to replace a complete playlist. Without it that is
+ * refused, as the screen that asked may not know there is one.
+ */
+export const exportRequestSchema = z.strictObject({
+  name: setNameSchema.optional(),
+  createNew: z.boolean().optional(),
+  confirmUpdate: z.boolean().optional(),
+})
+
+export type ExportRequest = z.infer<typeof exportRequestSchema>
+
+/** Answer to it. */
+export const exportedSchema = z.object({ url: z.url(), total: z.number(), created: z.boolean() })
+
+export type Exported = z.infer<typeof exportedSchema>
+
 /** Body of GET /api/sets/:id. */
 export const setDetailSchema = z.object({
   ...setSummaryShape,
@@ -360,6 +391,7 @@ export const setDetailSchema = z.object({
   settings: setSettingsSchema.default({}),
   /** Names of the artists the catalog did not answer for when the set was made. */
   missingArtists: z.array(z.string()),
+  export: setExportSchema.default(null),
   phases: z.array(
     z.object({ ...phaseShape, bpmFrom: z.number(), bpmTo: z.number(), entries: z.array(setEntrySchema) }),
   ),

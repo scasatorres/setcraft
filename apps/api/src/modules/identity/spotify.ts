@@ -1,26 +1,36 @@
 import { z } from 'zod'
-import { MusicServiceError, type MusicService } from './music-service'
+import { MusicServiceError, type MusicPlaylists, type MusicService } from './music-service'
 
 export const SPOTIFY_ACCOUNTS_URL = 'https://accounts.spotify.com'
 export const SPOTIFY_API_URL = 'https://api.spotify.com'
 
-const SCOPE = 'playlist-modify-private'
+/** To write private playlists, and to know whether the user still has one. */
+export const SCOPE = 'playlist-modify-private playlist-read-private'
 
 const tokenSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
   expires_in: z.number().positive(),
+  scope: z.string().optional().catch(undefined),
 })
 // A refresh may keep the same refresh token, and then none comes back.
 const refreshSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).optional().catch(undefined),
   expires_in: z.number().positive(),
+  scope: z.string().optional().catch(undefined),
 })
 const searchSchema = z.object({ artists: z.object({ items: z.array(z.unknown()) }) })
 const artistSchema = z.object({ id: z.string().regex(/^[0-9A-Za-z]{22}$/), name: z.string().trim().min(1) })
 /** Spotify admits no more per request. */
 const SEARCH_LIMIT = '10'
+const playlistSchema = z.object({ id: z.string().regex(/^[0-9A-Za-z]+$/) })
+const containsSchema = z.tuple([z.boolean()])
+/** Spotify takes no more tracks per request. */
+const BATCH = 100
+/** A rate limit that asks for a short wait is waited out, a few times; a longer one is told to the user. */
+const MAX_WAIT_SECONDS = 5
+const ATTEMPTS = 3
 // Only the identifier is read from the profile; the rest is dropped.
 const profileSchema = z.object({ id: z.string().min(1) })
 
@@ -56,12 +66,51 @@ async function call<T>(step: string, schema: z.ZodType<T>, url: string, init: Re
   return result.data
 }
 
+/**
+ * A request about playlists. A 429 means it was not done, so it may be sent again,
+ * unless the quota is used up. Nothing else is repeated here.
+ */
+async function playlistCall(step: string, accessToken: string, url: string, method: string, body?: object) {
+  for (let attempt = 1; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method,
+        headers: { Authorization: `Bearer ${accessToken}`, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      })
+    } catch {
+      throw new MusicServiceError('unavailable', `Spotify ${step} failed without a valid answer`, { unsure: true })
+    }
+    // A body that cannot be read leaves it undefined, for whoever needs it to refuse.
+    if (response.ok) return response.json().catch(() => undefined) as Promise<unknown>
+    const message = `Spotify ${step} answered ${response.status}`
+    if (response.status === 429) {
+      const answer = (await response.json().catch(() => null)) as { error?: { reason?: unknown } } | null
+      const quota = answer?.error?.reason === 'QUOTA_EXCEEDED'
+      const header = response.headers.get('retry-after')
+      const wait = header && Number.isFinite(Number(header)) ? Number(header) : null
+      if (!quota && wait !== null && wait <= MAX_WAIT_SECONDS && attempt < ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, wait * 1000))
+        continue
+      }
+      throw new MusicServiceError('limited', message, { retryAfter: wait || 60, quota })
+    }
+    await response.body?.cancel()
+    const reason = response.status === 401 ? 'unauthorized' : response.status === 403 ? 'forbidden' : 'unavailable'
+    throw new MusicServiceError(reason, message, { unsure: response.status >= 500 })
+  }
+}
+
 export function spotifyMusicService(options: {
   clientId: string
   accountsUrl: string
   apiUrl: string
-}): MusicService {
+}): MusicService & MusicPlaylists {
   const { clientId, accountsUrl, apiUrl } = options
+  const playlist = (id: string) => `${apiUrl}/v1/playlists/${encodeURIComponent(id)}`
   return {
     authorizationUrl({ state, codeChallenge, redirectUri }) {
       const url = new URL('/authorize', accountsUrl)
@@ -94,6 +143,8 @@ export function spotifyMusicService(options: {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         accessExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
+        // Left out, it is what was asked for.
+        scope: tokens.scope ?? SCOPE,
       }
     },
 
@@ -113,7 +164,54 @@ export function spotifyMusicService(options: {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         accessExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
+        scope: tokens.scope,
       }
+    },
+
+    async createPlaylist(accessToken, name) {
+      const answer = await playlistCall('playlist creation', accessToken, `${apiUrl}/v1/me/playlists`, 'POST', {
+        name,
+        public: false,
+      })
+      const created = playlistSchema.safeParse(answer)
+      if (!created.success) {
+        throw new MusicServiceError('unavailable', 'Spotify playlist creation answer is incomplete', { unsure: true })
+      }
+      return created.data.id
+    },
+
+    async renamePlaylist(accessToken, playlistId, name) {
+      await playlistCall('playlist rename', accessToken, playlist(playlistId), 'PUT', { name })
+    },
+
+    async replacePlaylist(accessToken, playlistId, trackIds) {
+      const uris = trackIds.map((id) => `spotify:track:${id}`)
+      let added = 0
+      try {
+        // The first batch overwrites what there was; the rest are appended, one after another.
+        do {
+          await playlistCall(
+            'playlist tracks',
+            accessToken,
+            `${playlist(playlistId)}/items`,
+            added ? 'POST' : 'PUT',
+            { uris: uris.slice(added, added + BATCH) },
+          )
+          added = Math.min(added + BATCH, uris.length)
+        } while (added < uris.length)
+      } catch (error) {
+        if (!(error instanceof MusicServiceError)) throw error
+        throw new MusicServiceError(error.reason, error.message, { ...error.details, added })
+      }
+    },
+
+    async hasPlaylist(accessToken, playlistId) {
+      const query = new URLSearchParams({ uris: `spotify:playlist:${playlistId}` })
+      const answer = await playlistCall('library check', accessToken, `${apiUrl}/v1/me/library/contains?${query}`, 'GET')
+      const found = containsSchema.safeParse(answer)
+      // Only a clear answer says it is gone.
+      if (!found.success) throw new MusicServiceError('unavailable', 'Spotify library check answer is incomplete')
+      return found.data[0]
     },
 
     async searchArtists(accessToken, query) {

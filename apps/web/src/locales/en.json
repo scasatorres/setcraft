@@ -555,6 +555,85 @@
       "restore": "Go back to the original data",
       "saved": "Correction saved. Transitions recalculated.",
       "restored": "Original data restored. Transitions recalculated."
+    },
+    "export": {
+      "open": "Export to Spotify",
+      "update": "Update the playlist",
+      "updateTitle": "Update the playlist?",
+      "creates": "A private playlist is created with {n} tracks in this order. | A private playlist is created with {n} track. | A private playlist is created with {n} tracks in this order.",
+      "gaps": "The {n} gaps are not exported. | The gap is not exported. | The {n} gaps are not exported.",
+      "replaces": "The playlist content is replaced with the current set, {n} tracks, and it is renamed to “{name}”. Changes you made in Spotify are lost. | The playlist content is replaced with the current set, {n} track, and it is renamed to “{name}”. Changes you made in Spotify are lost. | The playlist content is replaced with the current set, {n} tracks, and it is renamed to “{name}”. Changes you made in Spotify are lost.",
+      "name": "Playlist name",
+      "confirm": "Create playlist",
+      "cancel": "Cancel",
+      "sending": "Exporting {n} tracks… | Exporting {n} track… | Exporting {n} tracks…",
+      "progress": "Export",
+      "retry": "Try again",
+      "created": {
+        "title": "Playlist created in Spotify",
+        "text": "“{name}”, private, with {n} tracks. You can load it in rekordbox now. | “{name}”, private, with {n} track. You can load it in rekordbox now. | “{name}”, private, with {n} tracks. You can load it in rekordbox now."
+      },
+      "updated": {
+        "title": "Playlist updated in Spotify",
+        "text": "“{name}” now has {n} tracks. | “{name}” now has {n} track. | “{name}” now has {n} tracks."
+      },
+      "exported": {
+        "title": "In a Spotify playlist",
+        "text": "This set was exported. If you have changed it since, update the playlist."
+      },
+      "running": {
+        "title": "An export is in progress",
+        "text": "Wait a moment before exporting again.",
+        "check": "Check"
+      },
+      "gone": {
+        "title": "The playlist is no longer in Spotify",
+        "text": "It looks like you deleted it. You can create another one with the current set.",
+        "create": "Create another playlist"
+      },
+      "partial": {
+        "title": "The export stopped halfway",
+        "text": "The playlist exists but is not complete. Trying again completes the same playlist, without duplicates.",
+        "counted": "Only {added} of {total} tracks are confirmed. Trying again completes the same playlist, without duplicates."
+      },
+      "permission": {
+        "title": "Sign in to Spotify again",
+        "text": "A permission is missing or has expired. Your set is still saved: sign in again and export it.",
+        "enter": "Sign in with Spotify"
+      },
+      "limit": {
+        "title": "Spotify asks to wait",
+        "text": "Too many requests. Try again in {wait}. Your set is still saved."
+      },
+      "quota": {
+        "title": "Spotify quota used up",
+        "text": "The app has used its quota. Do not try again for {wait}. Your set is still saved."
+      },
+      "wait": {
+        "seconds": "{n} seconds | {n} second | {n} seconds",
+        "minutes": "{n} minutes | {n} minute | {n} minutes",
+        "hours": "{n} hours | {n} hour | {n} hours"
+      },
+      "unconfirmed": {
+        "title": "We don't know if it finished",
+        "text": "No answer came. Your set has not changed; try again in a moment."
+      },
+      "createUnconfirmed": {
+        "title": "We don't know if the playlist was created",
+        "text": "Spotify did not confirm it. Check your playlists before trying again: if it is there, you could end up with two."
+      },
+      "failed": {
+        "title": "It could not be exported",
+        "text": "Spotify is not answering. Your set is still saved."
+      },
+      "empty": {
+        "title": "Nothing to export",
+        "text": "There is no track left to export."
+      },
+      "incomplete": {
+        "counted": "The playlist is incomplete: only {added} of {total} tracks are confirmed. Do not load it into rekordbox until it is complete.",
+        "text": "The playlist is incomplete. Do not load it into rekordbox until it is complete."
+      }
     }
   },
   "artists": {

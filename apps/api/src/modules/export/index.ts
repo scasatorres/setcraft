@@ -1,2 +1,2 @@
 // Public interface of the export module. Other modules import only from here.
-export {}
+export { exportOf, exportRouter, type ExportDependencies } from './router'

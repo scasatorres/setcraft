@@ -5,12 +5,14 @@ import helmet from 'helmet'
 import type { Pool } from 'pg'
 import { errorHandler, notFound } from './errors'
 import { createCatalog, reccoBeats, RECCOBEATS_URL } from './modules/catalog'
+import { exportRouter } from './modules/export'
 import {
   artistSearch,
   generationLimit,
   identityRouter,
   requireUser,
   userLimit,
+  userPlaylists,
   type IdentityOptions,
 } from './modules/identity'
 import { artistsRouter, bansRouter, correctionsRouter, setsRouter } from './modules/sets'
@@ -58,6 +60,8 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     // One for both: it paces the calls to ReccoBeats.
     const catalog = createCatalog(db, reccoBeats(options.reccoBeatsUrl ?? RECCOBEATS_URL))
     const signedIn = requireUser(db, auth)
+    const playlists = userPlaylists(db, auth)
+    app.use('/api/sets/:id/export', exportRouter({ db, requireUser: signedIn, playlists }))
     app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
     app.use('/api/bans', bansRouter({ db, requireUser: signedIn }))
     app.use('/api/corrections', correctionsRouter({ db, requireUser: signedIn }))
