@@ -5,6 +5,7 @@ import {
   setListSchema,
   type Alternatives,
   type BanEntry,
+  type CorrectEntry,
   type CreateSet,
   type EditEntry,
   type SetDetail,
@@ -111,7 +112,7 @@ export const useSetsStore = defineStore('sets', () => {
   }
 
   /** An answer that could not be had, or what the API says when it refuses. */
-  async function post(path: string, method: 'POST' | 'PATCH', body: object, timeout?: number) {
+  async function post(path: string, method: 'POST' | 'PATCH' | 'PUT', body: object, timeout?: number) {
     try {
       const response = await send(
         path,
@@ -165,6 +166,11 @@ export const useSetsStore = defineStore('sets', () => {
     return parsed<SetDetail>(post(`${entryPath(id, entryId)}/ban`, 'POST', asked), setDetailSchema)
   }
 
+  /** As `edit`. */
+  function correct(id: string, entryId: string, asked: CorrectEntry) {
+    return parsed<SetDetail>(post(`${entryPath(id, entryId)}/correction`, 'PUT', asked), setDetailSchema)
+  }
+
   /** Changes nothing, so whatever means the set is not as read is `stale`. */
   async function alternatives(id: string, entryId: string, asked: { revision: number; page: number }) {
     const path = `${entryPath(id, entryId)}/alternatives`
@@ -174,5 +180,5 @@ export const useSetsStore = defineStore('sets', () => {
     return result === 'expired' || result === 'stale' || result === 'catalog' ? result : 'failed'
   }
 
-  return { status, list, removed, load, get, create, rename, remove, edit, ban, regenerate, alternatives }
+  return { status, list, removed, load, get, create, rename, remove, edit, ban, correct, regenerate, alternatives }
 })

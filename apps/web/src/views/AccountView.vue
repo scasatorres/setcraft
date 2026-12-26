@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import BanList from '../components/BanList.vue'
+import CorrectionList from '../components/CorrectionList.vue'
 import { locales, type Locale } from '../locale'
 import { useSessionStore } from '../stores/session'
 import { useLanguage } from '../useLanguage'
@@ -83,6 +84,8 @@ async function deleteData() {
     </fieldset>
 
     <BanList />
+
+    <CorrectionList />
 
     <section class="flex flex-col gap-2">
       <h2 class="text-xl font-semibold">{{ t('account.device.title') }}</h2>

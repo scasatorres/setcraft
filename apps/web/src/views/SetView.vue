@@ -15,6 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AlternativesDialog from '../components/AlternativesDialog.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
+import CorrectionDialog, { type Written } from '../components/CorrectionDialog.vue'
 import SetCurve from '../components/SetCurve.vue'
 import TransitionRow from '../components/TransitionRow.vue'
 import { movedTo, placeOf, step, type Place } from '../entries'
@@ -261,6 +262,31 @@ async function ban() {
   // The control that was pressed is gone.
   await nextTick()
   banNotice.value?.focus()
+}
+
+// Correcting the BPM and key of a track.
+
+const correctionDialog = useTemplateRef('correctionDialog')
+
+function askCorrection(entry: Extract<SetEntry, { type: 'track' }>) {
+  if (busy()) return
+  correctionDialog.value?.open(entry)
+}
+
+function correctFromMenu() {
+  const entry = menuEntry.value!
+  menuDialog.value?.close()
+  askCorrection(entry)
+}
+
+async function correct(entryId: string, written: Written) {
+  if (busy()) return
+  const done = await change((from) => store.correct(from.id, entryId, { revision: from.revision, ...written }))
+  if (!done) return
+  const restored = written.bpm === null && written.camelot === null
+  announcement.value = t(restored ? 'set.correct.restored' : 'set.correct.saved')
+  // The button that opened the dialog may be gone.
+  await focusOn(entryId, 'more')
 }
 
 // Alternatives and making the set again.
@@ -661,6 +687,19 @@ onMounted(async () => {
                     <span v-if="entry.bpm === null" class="text-[0.8125rem] font-semibold text-warn">
                       <span aria-hidden="true">! </span>{{ t(entry.camelot ? 'set.noBpm' : 'set.noData') }}
                     </span>
+                    <button
+                      v-if="entry.bpm === null"
+                      type="button"
+                      data-action="write"
+                      class="btn text-sm"
+                      aria-haspopup="dialog"
+                      :aria-label="t('set.correct.writeOf', { title: entry.title })"
+                      :aria-disabled="editing"
+                      @click="askCorrection(entry)"
+                    >
+                      {{ t('set.correct.write') }}
+                    </button>
+                    <span v-if="entry.correction" class="text-[0.8125rem] font-semibold text-muted">{{ t('set.correct.mark') }}</span>
                     <span v-if="entry.pinned" class="text-[0.8125rem] font-semibold text-neon">{{ t('set.edit.pinned') }}</span>
                   </span>
                   <a
@@ -797,6 +836,11 @@ onMounted(async () => {
               </button>
             </li>
             <li>
+              <button type="button" class="btn w-full justify-start border-transparent" data-correct @click="correctFromMenu">
+                {{ t('set.correct.open') }}
+              </button>
+            </li>
+            <li>
               <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, -1)" @click="fromMenu(-1)">
                 {{ t('set.edit.up') }}
               </button>
@@ -846,6 +890,8 @@ onMounted(async () => {
           </div>
         </template>
       </AppDialog>
+
+      <CorrectionDialog ref="correctionDialog" @save="correct" />
 
       <AlternativesDialog
         ref="alternativesDialog"

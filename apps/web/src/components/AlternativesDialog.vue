@@ -143,6 +143,9 @@ function use(alternative: Alternative) {
                   <span v-if="alternative.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
                     <span class="sr-only">{{ t('set.key') }} </span>{{ alternative.camelot }}
                   </span>
+                  <span v-if="alternative.corrected" class="text-[0.8125rem] font-semibold text-muted">
+                    {{ t('set.correct.mark') }}
+                  </span>
                 </span>
                 <span v-if="!alternative.warnings.length" class="text-sm">{{ t('set.alternatives.fits') }}</span>
                 <span v-for="warning in alternative.warnings" :key="warning" class="text-sm font-semibold text-warn">

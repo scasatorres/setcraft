@@ -10,7 +10,7 @@ import {
   transition,
   type Candidate,
   type EngineInput,
-} from '../src/modules/sets'
+  corrected, correctTracks, uncorrected } from '../src/modules/sets'
 
 /** A candidate at 126 BPM in 8A by its own artist, unless told otherwise. */
 const song = (id: string, over: Partial<Candidate> = {}): Candidate => ({
@@ -515,5 +515,34 @@ describe('bans', () => {
   it('does not hold for the same title by someone else, nor for other songs of the artist of a banned one', () => {
     expect(is(song('two', { titleKey: 'one', artistIds: ['b'] }))).toBe(false)
     expect(is(song('two', { artistIds: ['a'] }))).toBe(false)
+  })
+})
+
+describe('corrected data', () => {
+  const track = { id: 'a', bpm: null, key: null, mode: null }
+
+  it('is what a track is proposed with, only where it was written', () => {
+    const written = new Map([['a', { bpm: 124, camelot: '8A' }]])
+
+    expect(correctTracks([track, { ...track, id: 'b' }], written)).toEqual([
+      { id: 'a', bpm: 124, key: 9, mode: 0 },
+      { id: 'b', bpm: null, key: null, mode: null },
+    ])
+    expect(correctTracks([{ ...track, bpm: 130, key: 0, mode: 1 }], new Map([['a', { bpm: null, camelot: '12B' }]]))).toEqual([
+      { id: 'a', bpm: 130, key: 4, mode: 1 },
+    ])
+  })
+
+  it('replaces only the written fields of an entry, reading halves as doubles', () => {
+    const entry = { bpm: 126, camelot: '8A' }
+
+    expect(corrected(entry, undefined, 126)).toEqual(entry)
+    expect(corrected(entry, { bpm: 62, camelot: null }, 126)).toEqual({ bpm: 124, camelot: '8A' })
+    expect(corrected({ bpm: null, camelot: null }, { bpm: null, camelot: '2B' }, 126)).toEqual({ bpm: null, camelot: '2B' })
+  })
+
+  it('gives back the data of the catalog, at the speed it was proposed', () => {
+    expect(uncorrected({ bpm: 63, key: 9, mode: 0 }, 124)).toEqual({ bpm: 126, camelot: '8A' })
+    expect(uncorrected({ bpm: null, key: null, mode: null }, 124)).toEqual({ bpm: null, camelot: null })
   })
 })

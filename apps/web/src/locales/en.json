@@ -149,6 +149,24 @@
         "title": "The change was not confirmed",
         "text": "Check your connection and try again."
       }
+    },
+    "corrections": {
+      "title": "Your corrections",
+      "text": "The BPM and keys you have written. They apply to all your sets, only for you.",
+      "loading": "Loading your corrections",
+      "empty": "You have not corrected anything.",
+      "restore": "Back to original",
+      "restoreOf": "Back to original: {name}, by {artists}",
+      "restored": "“{name}” is back to its original data.",
+      "error": {
+        "title": "Your corrections could not be loaded",
+        "text": "They are still saved. Check your connection and try again.",
+        "reload": "Load again"
+      },
+      "failed": {
+        "title": "The change was not confirmed",
+        "text": "Check your connection and try again."
+      }
     }
   },
   "dialog": {
@@ -516,6 +534,27 @@
       "doneArtist": "Everything by {name} banned",
       "doneText": "{n} tracks left this set. | {n} track left this set. | {n} tracks left this set.",
       "toAccount": "See bans"
+    },
+    "correct": {
+      "open": "Correct BPM and key",
+      "mark": "Corrected by you",
+      "write": "Write them",
+      "writeOf": "Write the data of {title}",
+      "text": "“{title}”, by {artists}. The change only affects you and applies to all your sets.",
+      "original": "Original data: {data}.",
+      "noData": "no data",
+      "bpm": "BPM",
+      "bpmHint": "For example, 124. Left empty, the original is used.",
+      "camelot": "Camelot key",
+      "noKey": "No data",
+      "originalKey": "The original ({camelot})",
+      "invalid": "Type a number between {min} and {max}.",
+      "nothing": "Type a BPM or choose a key.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "restore": "Go back to the original data",
+      "saved": "Correction saved. Transitions recalculated.",
+      "restored": "Original data restored. Transitions recalculated."
     }
   },
   "artists": {
