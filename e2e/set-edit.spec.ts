@@ -135,7 +135,7 @@ test('2: removing recalculates the list and the curve, and "Deshacer" puts it ba
   await expect.poll(() => marks(page)).toEqual(marksFor(14))
   await expect(page.getByText(/transici(ón|ones) con aviso/)).toHaveCount(0)
   await expect(page.getByText('House, 56 min, 126 BPM.', { exact: false })).toBeVisible()
-  await expect(page.getByText('14 canciones', { exact: false })).toBeVisible()
+  await expect(page.getByText('House, 56 min, 126 BPM. 14 canciones.', { exact: false })).toBeVisible()
   await focusKept(page)
   await noOverflow(page)
 
@@ -351,13 +351,34 @@ async function drag(page: Page, from: Locator, onto: Locator) {
   const b = (await row.boundingBox())!
   const x = a.x + a.width / 2
   const start = a.y + a.height / 2
+  const downwards = b.y > a.y
   // Past the middle of the target row, on the side it is coming to.
-  const end = b.y + b.height * (b.y > a.y ? 0.75 : 0.25)
+  const past = (box: { y: number; height: number }) => box.y + box.height * (downwards ? 0.75 : 0.25)
+  const end = past(b)
+  const moved = (await page.locator('li[data-entry]').filter({ has: from }).elementHandle())!
+  const target = (await row.elementHandle())!
+  // The list is laid out again as the row travels: where the drop would land is read from the
+  // page, and the pointer keeps after the target until it is the intended place.
+  const lands = () =>
+    target.evaluate(
+      (other, [dragged, after]) =>
+        Boolean(other.compareDocumentPosition(dragged as Node) & (after ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING)),
+      [moved, downwards] as const,
+    )
+  const settle = async (move: (y: number) => Promise<unknown>) => {
+    for (let i = 0; i < 40 && !(await lands()); i++) {
+      // One pixel apart each time: a pointer that does not move reports nothing.
+      await move(past((await target.boundingBox())!) + (i % 2))
+      await page.waitForTimeout(60)
+    }
+    expect(await lands()).toBe(true)
+  }
   const steps = 20
   if (!mobile()) {
     await page.mouse.move(x, start)
     await page.mouse.down()
     for (let i = 1; i <= steps; i++) await page.mouse.move(x, start + ((end - start) * i) / steps)
+    await settle((y) => page.mouse.move(x, y))
     await page.mouse.up()
     return
   }
@@ -370,6 +391,7 @@ async function drag(page: Page, from: Locator, onto: Locator) {
     // The pace of a finger, not a wait for the app: under touch the library looks every 50 ms.
     await page.waitForTimeout(60)
   }
+  await settle((y) => touch('touchMove', y))
   await touch('touchEnd')
   await cdp.detach()
 }
