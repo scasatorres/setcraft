@@ -1,24 +1,150 @@
 @import 'tailwindcss';
 
-/* Dark "DJ booth" palette. */
-@theme {
-  --color-booth: #0b0b10;
-  --color-deck: #16161f;
-  --color-raise: #1f1f2b;
-  --color-edge: #2a2a38;
-  --color-line: #6e6e88;
-  --color-ink: #f2f2f7;
-  --color-muted: #a0a0b2;
-  --color-neon: #22d3ee;
-  --color-up: #34d399;
-  --color-down: #fb7185;
-  --color-warn: #fbbf24;
-  --color-warm: #7c83ff;
-  --color-rise: #b57bff;
-  --color-known: #ec72c0;
-  --color-peak: #ff9152;
-  --color-close: #5fbfb2;
+/* Set on <html> by public/theme.js. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+@custom-variant opaque (&:where([data-glass='off'], [data-glass='off'] *));
 
+/* Tokens of DESIGN.md. */
+:root {
+  color-scheme: light;
+
+  /* Colour, light */
+  --canvas: #e6e8ee; --surface: #fbfbfd; --soft: rgb(16 18 30 / .08); --hair: #c6c9d3;
+  --ink: #101012; --muted: #3f404a; --line: #6c6e78;
+  --solid: #101012; --on-solid: #fff; --thumb: #fff;
+  --warn: #101012; --on-warn: #ffd84d; --mark: #101012;
+
+  /* Phases */
+  --danger: #a3122a;
+  --phase-warm: #3259d6; --phase-rise: #7a45d1; --phase-known: #b0246c; --phase-peak: #a93b06; --phase-close: #0b6b58;
+
+  /* Glass */
+  --glass: rgb(255 255 255 / .62); --glass-in: rgb(255 255 255 / .55); --glass-strip: rgb(250 251 254 / .86);
+  --rim: rgb(255 255 255 / .75); --lit: rgb(255 255 255 / .95); --depth: rgb(30 34 70 / .16);
+
+  /* Background rings */
+  --ring-a: rgb(50 89 214 / .26); --ring-b: rgb(122 69 209 / .22); --ring-c: rgb(214 100 40 / .22);
+  --rings:
+    radial-gradient(circle at 88% 8%, transparent 0 21vmax, var(--ring-a) calc(21vmax + 1px) 31vmax, transparent calc(31vmax + 1px)),
+    radial-gradient(circle at 4% 62%, transparent 0 14vmax, var(--ring-b) calc(14vmax + 1px) 23vmax, transparent calc(23vmax + 1px)),
+    radial-gradient(circle at 66% 104%, transparent 0 17vmax, var(--ring-c) calc(17vmax + 1px) 25vmax, transparent calc(25vmax + 1px));
+
+  /* Veil behind the dialogs */
+  --scrim: rgb(0 0 0 / .5);
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fs-11: .6875rem; --fs-12: .75rem; --fs-13: .8125rem; --fs-15: .9375rem; --fs-17: 1.0625rem;
+  --fs-20: 1.25rem; --fs-24: 1.5rem; --fs-28: 1.75rem; --fs-36: 2.25rem; --fs-44: 2.75rem;
+  --fs-input: 1rem;            /* Only text fields: under 16px iOS zooms in on focus. */
+  --fw-regular: 400; --fw-strong: 650; --fw-heavy: 800;
+  --lh-solid: 1; --lh-tight: 1.15; --lh-body: 1.35; --lh-sentence: 2.3; --lh-sentence-wide: 1.9;
+  --ls-title: -.015em; --ls-display: -.035em;
+
+  /* Space */
+  --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px;
+  --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-28: 28px;
+
+  /* Sizes */
+  --control: 44px; --control-lg: 48px; --control-xl: 52px; --token-wide: 60px;
+
+  /* Shape */
+  --r-4: 4px; --r-8: 8px; --r-12: 12px; --r-18: 18px; --r-28: 28px; --r-full: 999px;
+  --bw-1: 1px;  --bw-2: 2px; --bw-3: 3px; --bw-6: 6px;
+
+  /* Depth */
+  --shadow: none;
+  --shadow-card: 0 10px 30px -12px var(--depth);
+  --shadow-float: 0 18px 50px rgb(0 0 0 / .35);
+  --blur-card: 20px; --blur-strip: 16px; --blur-phone: 12px; --blur-motion: 8px;
+  --z-local: 1; --z-raised: 2; --z-graph: 10; --z-sheet: 20; --z-name: 21; --z-header: 30; --z-toast: 40;
+
+  /* Motion */
+  --spring: linear(0, .019, .068, .138, .22, .307, .396, .482, .563, .638, .705, .764, .816, .86, .897, .928, .953, .972, .987, .999, 1.007, 1.013, 1.017, 1.019, 1.02, 1.02, 1.019, 1.018, 1.016, 1.014, 1.013, 1.011, 1);
+  --dur-160: 160ms; --dur-240: 240ms; --dur-320: 320ms; --dur-520: 520ms;
+  --fast: var(--dur-240); --t: var(--dur-520); --slow: var(--dur-520);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0a0b10; --surface: #1b1d25; --soft: rgb(255 255 255 / .1); --hair: #343743;
+  --ink: #f4f4f6; --muted: #c3c4ce; --line: #8b8d99;
+  --solid: #f4f4f6; --on-solid: #101012; --thumb: #3b3b42;
+  --warn: #ffd84d; --on-warn: #181200; --mark: #ffd84d;
+  --danger: #ff8f9c; --phase-warm: #8aa5ff; --phase-rise: #bda2ff; --phase-known: #ff86c2; --phase-peak: #ff9a5f; --phase-close: #55dcbd;
+  --glass: rgb(24 26 34 / .60); --glass-in: rgb(255 255 255 / .06); --glass-strip: rgb(20 22 30 / .86);
+  --rim: rgb(255 255 255 / .13); --lit: rgb(255 255 255 / .26); --depth: rgb(0 0 0 / .45);
+  --ring-a: rgb(84 122 255 / .32); --ring-b: rgb(160 110 255 / .27); --ring-c: rgb(255 140 70 / .25);
+}
+
+/* Without transparencies: same background, solid surfaces. */
+:root[data-glass='off'] {
+  --soft: #dfe0e6; --glass: var(--surface); --glass-in: #f3f4f7; --glass-strip: var(--surface);
+  --rim: var(--hair); --lit: transparent; --depth: transparent;
+}
+:root[data-theme='dark'][data-glass='off'] { --soft: #2b2e39; --glass-in: #242732; }
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-hair: var(--hair);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-solid: var(--solid);
+  --color-on-solid: var(--on-solid);
+  --color-thumb: var(--thumb);
+  --color-warn: var(--warn);
+  --color-on-warn: var(--on-warn);
+  --color-mark: var(--mark);
+  --color-danger: var(--danger);
+  --color-scrim: var(--scrim);
+  --color-glass: var(--glass);
+  --color-glass-in: var(--glass-in);
+  --color-glass-strip: var(--glass-strip);
+  --color-rim: var(--rim);
+  --color-phase-warm: var(--phase-warm);
+  --color-phase-rise: var(--phase-rise);
+  --color-phase-known: var(--phase-known);
+  --color-phase-peak: var(--phase-peak);
+  --color-phase-close: var(--phase-close);
+
+  /* Old names, still used by the screens not redrawn yet. */
+  --color-booth: var(--canvas);
+  --color-deck: var(--surface);
+  --color-raise: var(--soft);
+  --color-edge: var(--hair);
+  --color-neon: var(--solid);
+  --color-up: var(--ink);
+  --color-down: var(--danger);
+  --color-warm: var(--phase-warm);
+  --color-rise: var(--phase-rise);
+  --color-known: var(--phase-known);
+  --color-peak: var(--phase-peak);
+  --color-close: var(--phase-close);
+
+  --font-sans: var(--font);
+  --text-11: var(--fs-11);
+  --text-12: var(--fs-12);
+  --text-13: var(--fs-13);
+  --text-15: var(--fs-15);
+  --text-17: var(--fs-17);
+  --text-20: var(--fs-20);
+  --text-24: var(--fs-24);
+  --text-28: var(--fs-28);
+  --text-36: var(--fs-36);
+  --text-44: var(--fs-44);
+  --radius-row: var(--r-12);
+  --radius-card: var(--r-18);
+  --radius-sheet: var(--r-28);
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+  --ease-spring: var(--spring);
+  --breakpoint-xs: 26rem;
+}
+
+@theme {
   /* Entry of the dialogs. */
   --animate-rise: rise 0.2s ease-out;
   @keyframes rise {
@@ -29,17 +155,18 @@
   }
 }
 
-:root {
-  color-scheme: dark;
-}
-
 body {
   @apply bg-booth text-ink antialiased;
 }
 
+/* The default is the text color at half strength, unreadable in the light theme. */
+::placeholder {
+  color: var(--muted);
+}
+
 :focus-visible {
-  outline: 3px solid var(--color-neon);
-  outline-offset: 2px;
+  outline: var(--bw-3) solid var(--ink);
+  outline-offset: var(--sp-2);
 }
 
 @utility btn {
@@ -57,5 +184,5 @@ body {
 /* A seat held by a link not used yet: striped, so it does not rely on color. */
 @utility seat-pending {
   @apply border-warn;
-  background: repeating-linear-gradient(135deg, var(--color-warn) 0 3px, transparent 3px 6px);
+  background: repeating-linear-gradient(135deg, var(--warn) 0 3px, transparent 3px 6px);
 }
