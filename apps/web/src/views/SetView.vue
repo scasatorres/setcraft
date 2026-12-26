@@ -225,7 +225,7 @@ onMounted(async () => {
               </div>
               <div v-else class="my-1 flex flex-col gap-2 rounded-lg border-2 border-dashed border-line p-3.5">
                 <strong>{{ t('set.gap.title', { n: set.trackMinutes.toLocaleString(locale) }) }}</strong>
-                <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
+                <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason === 'used' && set.settings.allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
                 <div>
                   <RouterLink
                     :to="{ path: '/crear', query: sameSettings }"

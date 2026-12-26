@@ -72,7 +72,7 @@ defineExpose({ focusInvalid })
         :class="phaseColor[phase.key].border"
       >
         <div class="flex flex-wrap items-center justify-between gap-x-4">
-          <h3 class="font-semibold">{{ t(`phases.${phase.key}`) }}</h3>
+          <h3 :id="`phase-name-${phase.key}`" class="font-semibold">{{ t(`phases.${phase.key}`) }}</h3>
           <div class="flex items-center gap-2">
             <span class="text-sm text-muted tabular-nums">{{ t('minutes', { n: phase.minutes }) }}</span>
             <button
@@ -99,7 +99,7 @@ defineExpose({ focusInvalid })
             <span class="font-semibold text-neon">{{ t('create.adjust') }}</span>
             <span v-if="invalid(phase) || total !== null" class="ml-2 font-semibold text-down">! {{ t('create.check') }}</span>
           </summary>
-          <div class="flex flex-col gap-4 pt-1">
+          <div role="group" :aria-labelledby="`phase-name-${phase.key}`" class="flex flex-col gap-4 pt-1">
             <div class="flex flex-col gap-1">
               <label :for="`share-${phase.key}`" class="text-[0.9375rem] font-semibold">{{ t('create.share') }}</label>
               <input

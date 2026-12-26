@@ -332,6 +332,7 @@
       "title": "Hueco de unos {n} minutos",
       "bpm": "No hay canciones entre {from} y {to} BPM en los artistas de la sesión.",
       "used": "Las canciones entre {from} y {to} BPM ya están en esta sesión o en otras tuyas.",
+      "usedHere": "Las canciones entre {from} y {to} BPM ya están en esta sesión.",
       "artist": "Las canciones que quedan entre {from} y {to} BPM repetirían artista seguido.",
       "transition": "Las canciones que quedan entre {from} y {to} BPM saltan más del 6 % desde la anterior.",
       "change": "Cambiar ajustes"

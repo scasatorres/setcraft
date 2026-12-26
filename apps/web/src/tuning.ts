@@ -85,17 +85,21 @@ export function phaseForms(profile: ProfileId, bpm: number, popularity: number, 
 }
 
 /** Applies `shares` of the given total to those phases, if all of them can be read. */
-function rescale(tuning: Tuning, keys: PhaseKey[], total: number) {
-  const values = keys.map((key) => readWhole(tuning.shares![key], '%', SET_LIMITS.share))
-  if (values.some((value) => value === null)) return
-  const parts = split(total, values as number[])
+function rescale(profile: ProfileId, tuning: Tuning, keys: PhaseKey[], total: number) {
+  // What cannot be read counts as the profile has it: the rest could not make room otherwise.
+  const values = keys.map(
+    (key) =>
+      readWhole(tuning.shares![key], '%', SET_LIMITS.share) ??
+      PROFILES[profile].phases.find((phase) => phase.key === key)!.share,
+  )
+  const parts = split(total, values)
   keys.forEach((key, i) => (tuning.shares![key] = String(parts[i])))
 }
 
 export function removePhase(profile: ProfileId, tuning: Tuning, key: PhaseKey) {
   if (kept(profile, tuning).length < 2) return
   tuning.removed.push(key)
-  if (tuning.shares) rescale(tuning, kept(profile, tuning).map((phase) => phase.key), 100)
+  if (tuning.shares) rescale(profile, tuning, kept(profile, tuning).map((phase) => phase.key), 100)
 }
 
 export function restorePhase(profile: ProfileId, tuning: Tuning, key: PhaseKey) {
@@ -104,7 +108,7 @@ export function restorePhase(profile: ProfileId, tuning: Tuning, key: PhaseKey) 
   // It comes back with the share of its profile, and the others make room.
   const share = PROFILES[profile].phases.find((phase) => phase.key === key)!.share
   const others = kept(profile, tuning).flatMap((phase) => (phase.key === key ? [] : [phase.key]))
-  rescale(tuning, others, 100 - share)
+  rescale(profile, tuning, others, 100 - share)
   tuning.shares[key] = String(share)
 }
 
