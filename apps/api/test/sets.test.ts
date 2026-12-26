@@ -292,6 +292,85 @@ describe('making a set', () => {
   }, 20_000)
 })
 
+describe('tuning a set', () => {
+  const tuned = {
+    popularity: 80,
+    trackMinutes: 5,
+    phases: [
+      { key: 'warm', share: 25, bpm: { from: 122, to: 124 }, popularity: 10 },
+      { key: 'peak', share: 75 },
+    ],
+  }
+
+  it('makes it as asked and remembers what was asked', async () => {
+    const cookie = await signIn()
+
+    const created = await create(cookie, tuned)
+
+    expect(created.status).toBe(201)
+    const set = await read(cookie, created.body.id)
+    expect(set.phases.map((p) => [p.key, p.minutes, p.bpmFrom, p.bpmTo, p.entries.length])).toEqual([
+      ['warm', 15, 122, 124, 3],
+      ['peak', 45, 126, 129, 9],
+    ])
+    expect(set.trackMinutes).toBe(5)
+    expect(set.settings).toEqual(tuned)
+  })
+
+  it('keeps what a client that sends none of it had', async () => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+
+    const set = await read(cookie, id)
+
+    expect(set).toMatchObject({ trackMinutes: 4, settings: {} })
+    // As one made before there were settings.
+    await pool.query('update sets set settings = null')
+    expect(await read(cookie, id)).toMatchObject({ trackMinutes: 4, settings: {} })
+  })
+
+  it.each([
+    { popularity: 101 },
+    { popularity: 50.5 },
+    { trackMinutes: 1 },
+    { trackMinutes: 11 },
+    // Two songs of 10 minutes for five phases.
+    { duration: 20, trackMinutes: 10 },
+    { phases: [] },
+    { phases: [{ key: 'warm' }, { key: 'warm' }] },
+    { profile: 'techno', phases: [{ key: 'known' }] },
+    { phases: [{ key: 'warm', share: 60 }, { key: 'peak', share: 60 }] },
+    { phases: [{ key: 'warm', share: 100 }, { key: 'peak' }] },
+    { phases: [{ key: 'warm', bpm: { from: 69, to: 120 } }] },
+    { phases: [{ key: 'warm', bpm: { from: 120 } }] },
+    { phases: [{ key: 'warm', popularity: -1 }] },
+    { allowRepeated: 'yes' },
+  ])('refuses %j and does not count it', async (over) => {
+    const cookie = await signIn()
+
+    expect((await create(cookie, over)).status).toBe(400)
+    expect(await count('sets')).toBe(0)
+    expect(await count("usage_counters where key like 'generation:%'")).toBe(0)
+  })
+
+  it('brings songs of other sets only when they are allowed, never twice in one', async () => {
+    const cookie = await signIn()
+    // One artist fewer than the minimum is not possible: three, with 60 songs in all.
+    const artistIds = referenceArtists.house.slice(0, 3).map((artist) => artist.id)
+    const urls = async (over: object) =>
+      tracksOf(await read(cookie, (await create(cookie, { artistIds, ...over })).body.id)).map((track) => track.url)
+    const before: string[] = []
+    for (let i = 0; i < 3; i++) before.push(...(await urls({ duration: 120 })))
+
+    const without = await urls({})
+    const repeated = await urls({ allowRepeated: true })
+
+    expect(without.filter((url) => before.includes(url))).toEqual([])
+    expect(repeated.filter((url) => [...before, ...without].includes(url)).length).toBeGreaterThan(0)
+    expect(new Set(repeated).size).toBe(repeated.length)
+  })
+})
+
 describe('whose a set is', () => {
   it("hides another person's", async () => {
     const owner = await signIn()

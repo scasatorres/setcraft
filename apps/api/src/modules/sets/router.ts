@@ -1,5 +1,12 @@
 import { randomInt } from 'node:crypto'
-import { createSetSchema, renameSetSchema, type SetDetail, type SetEntry, type setListSchema } from '@setcraft/shared'
+import {
+  createSetSchema,
+  renameSetSchema,
+  SET_LIMITS,
+  type SetDetail,
+  type SetEntry,
+  type setListSchema,
+} from '@setcraft/shared'
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router, type RequestHandler, type Response } from 'express'
@@ -81,7 +88,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
   })
   router.use(requireUser)
 
-  router.post('/', express.json({ limit: '2kb' }), async (request, response) => {
+  router.post('/', express.json({ limit: '4kb' }), async (request, response) => {
     const input = createSetSchema.safeParse(request.body)
     if (!input.success) {
       response.status(400).json({ error: 'bad_request' })
@@ -98,7 +105,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       return
     }
 
-    const { profile, duration, bpm, name } = input.data
+    const { profile, duration, bpm, name, popularity, trackMinutes, phases: tuned, allowRepeated } = input.data
+    const settings = { popularity, trackMinutes, phases: tuned, allowRepeated }
     const chosen = input.data.artistIds
     if (chosen) {
       // Only those checked when they were added: this does not load whatever is asked.
@@ -124,10 +132,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const wait = await generations.wait(userId, tx)
       if (wait) return { wait }
       const seed = randomInt(2 ** 31)
-      const used = await usedSongs(tx, userId)
-      const phases = generateSet({ profile, duration, bpm, seed, candidates: loaded.tracks, used })
+      const used = allowRepeated ? [] : await usedSongs(tx, userId)
+      const phases = generateSet({ ...settings, profile, duration, bpm, seed, candidates: loaded.tracks, used })
       const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
-      const set = { userId, profile, duration, bpm, seed, artistIds, missingArtistIds: loaded.missing }
+      const made = { userId, profile, duration, bpm, seed, settings }
+      const set = { ...made, artistIds, missingArtistIds: loaded.missing }
       const id = await save(tx, { ...set, name: freeName(name, names.map((row) => row.name)) }, phases)
       if (chosen) await keepArtists(tx, userId, profile, chosen)
       // Only a set that was made counts: both are kept, or neither.
@@ -254,6 +263,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     const names = await catalog.loadedNames(set.missingArtistIds)
     const body: SetDetail = {
       ...summary(set),
+      trackMinutes: set.settings?.trackMinutes ?? SET_LIMITS.trackMinutes.default,
+      settings: set.settings ?? {},
       missingArtists: named(set.missingArtistIds, set.profile, names).map((artist) => artist.name),
       phases: phases.map(({ position, key, minutes, bpmFrom, bpmTo }) => ({
         key,

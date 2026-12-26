@@ -1,5 +1,15 @@
 // Pure: no database, network or clock. The same seed and candidates give the same set.
-import { PROFILES, SET_LIMITS, type GapReason, type PhaseKey, type ProfileId, type Transition } from '@setcraft/shared'
+import {
+  resolvePhases,
+  SET_LIMITS,
+  split,
+  trackCount,
+  type GapReason,
+  type PhaseKey,
+  type ProfileId,
+  type SetSettings,
+  type Transition,
+} from '@setcraft/shared'
 
 export interface Candidate {
   id: string
@@ -28,21 +38,10 @@ export interface ProposedPhase {
   entries: ProposedEntry[]
 }
 
-/** BPM of each phase around the chosen one, and which popularity and energy it looks for. */
-const curve: Record<ProfileId, Partial<Record<PhaseKey, { from: number; to: number; popularity: number; energy: number }>>> = {
-  house: {
-    warm: { from: -5, to: -3, popularity: 20, energy: 25 },
-    rise: { from: -3, to: 0, popularity: 45, energy: 50 },
-    known: { from: -1, to: 1, popularity: 90, energy: 65 },
-    peak: { from: 0, to: 3, popularity: 60, energy: 85 },
-    close: { from: 2, to: -4, popularity: 90, energy: 40 },
-  },
-  techno: {
-    warm: { from: -6, to: -3, popularity: 20, energy: 25 },
-    rise: { from: -3, to: 0, popularity: 45, energy: 55 },
-    peak: { from: 0, to: 3, popularity: 60, energy: 90 },
-    close: { from: 2, to: -4, popularity: 90, energy: 45 },
-  },
+/** Which energy each phase looks for. */
+const energies: Record<ProfileId, Partial<Record<PhaseKey, number>>> = {
+  house: { warm: 25, rise: 50, known: 65, peak: 85, close: 40 },
+  techno: { warm: 25, rise: 55, peak: 90, close: 45 },
 }
 /** Energy looked for halfway through the techno peak. */
 const BREATHER = 35
@@ -55,7 +54,6 @@ const above = (percent: number, limit: number) => Math.abs(percent) > limit + 1e
 const WINDOW = 3
 const UNKNOWN_SHARE = 0.2
 const ARTIST_PER_HOUR = 2
-const POSITIONS_PER_HOUR = 60 / SET_LIMITS.trackMinutes
 
 export function camelot(key: number | null, mode: number | null) {
   if (key === null || mode === null) return null
@@ -80,27 +78,12 @@ export function transition(previous: Played, next: Played): Transition {
   return { percent, from: previous.camelot, to: next.camelot, warnings }
 }
 
-/** A BPM counted at half or double speed, brought next to the chosen one. */
+/** A BPM counted at half or double speed, brought next to `centre`. */
 function nearest(bpm: number, centre: number) {
   let value = bpm
   while (value < centre / Math.SQRT2) value *= 2
   while (value >= centre * Math.SQRT2) value /= 2
   return Math.round(value * 10) / 10
-}
-
-/** Splits `total` by the shares: whole parts first, then the largest remainders. */
-function split(total: number, shares: number[]) {
-  const exact = shares.map((share) => (total * share) / 100)
-  const parts = exact.map(Math.floor)
-  const byRemainder = exact.map((_, i) => i).sort((a, b) => exact[b]! - parts[b]! - (exact[a]! - parts[a]!) || a - b)
-  for (let i = 0, left = total - parts.reduce((a, b) => a + b, 0); i < left; i++) parts[byRemainder[i]!]!++
-  // No phase is left without a track.
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i]) continue
-    parts[parts.indexOf(Math.max(...parts))]!--
-    parts[i] = 1
-  }
-  return parts
 }
 
 /** Seeded generator (mulberry32). */
@@ -155,16 +138,21 @@ export interface EngineInput {
   candidates: Candidate[]
   /** Songs that cannot be proposed. */
   used: SongRef[]
+  popularity?: SetSettings['popularity']
+  trackMinutes?: SetSettings['trackMinutes']
+  phases?: SetSettings['phases']
 }
 
 export function generateSet(input: EngineInput): ProposedPhase[] {
-  const { profile, duration, bpm } = input
-  const shares = PROFILES[profile].phases.map((phase) => phase.share)
-  const positions = split(Math.round(duration / SET_LIMITS.trackMinutes), shares)
+  const { profile, duration, bpm, trackMinutes = SET_LIMITS.trackMinutes.default } = input
+  const asked = resolvePhases(profile, bpm, input)
+  const shares = asked.map((phase) => phase.share)
+  const positions = split(Math.max(asked.length, trackCount(duration, trackMinutes)), shares)
   const minutes = split(duration, shares)
-  const phases = PROFILES[profile].phases.map(({ key }, i) => ({
-    ...curve[profile][key]!,
-    key,
+  const positionsPerHour = Math.ceil(60 / trackMinutes)
+  const phases = asked.map((phase, i) => ({
+    ...phase,
+    energy: energies[profile][phase.key]!,
     minutes: minutes[i]!,
     positions: positions[i]!,
   }))
@@ -174,7 +162,6 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
   const energy = percentiles(sorted.map((c) => c.energy))
   const candidates = sorted.map((c) => ({
     ...c,
-    bpm: c.bpm === null ? null : nearest(c.bpm, bpm),
     camelot: camelot(c.key, c.mode),
     popularity: popularity(c.popularity),
     energy: energy(c.energy),
@@ -198,7 +185,7 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
 
     /** How far above the cap one of its artists would end up, in the hour that ends here. */
     const excess = (c: Pooled) => {
-      const hour = played.slice(1 - POSITIONS_PER_HOUR)
+      const hour = played.slice(1 - positionsPerHour)
       return Math.max(
         0,
         ...c.artistIds.map((id) => hour.filter((ids) => ids.includes(id)).length + 1 - ARTIST_PER_HOUR),
@@ -221,7 +208,7 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
     const result: ProposedPhase[] = phases.map((phase) => {
       const entries = Array.from({ length: phase.positions }, (_, i): ProposedEntry => {
         const along = phase.positions === 1 ? 0.5 : i / (phase.positions - 1)
-        const target = bpm + phase.from + (phase.to - phase.from) * along
+        const target = phase.bpmFrom + (phase.bpmTo - phase.bpmFrom) * along
         const slack = (target * WINDOW) / 100
         const breather = profile === 'techno' && phase.key === 'peak' && i === Math.floor(phase.positions / 2)
         const mood = (c: Pooled) =>
@@ -230,7 +217,10 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
           c.artistIds.reduce((sum, id) => sum + (perArtist.get(id) ?? 0) * 5, 0)
         const follows = (c: Pooled) => !previous || !sharesArtist(previous, c)
 
-        const inWindow = candidates.filter((c) => c.bpm !== null && Math.abs(c.bpm - target) <= slack)
+        // Half or double speed is read next to what this position looks for.
+        const inWindow = candidates
+          .map((c) => (c.bpm === null ? c : { ...c, bpm: nearest(c.bpm, target) }))
+          .filter((c) => c.bpm !== null && Math.abs(c.bpm - target) <= slack)
         const free = inWindow.filter((c) => !taken.has(c))
         const apart = free.filter(follows)
         const reachable = apart.filter(
@@ -268,8 +258,8 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
       return {
         key: phase.key,
         minutes: phase.minutes,
-        bpmFrom: bpm + phase.from,
-        bpmTo: bpm + phase.to,
+        bpmFrom: phase.bpmFrom,
+        bpmTo: phase.bpmTo,
         entries,
       }
     })

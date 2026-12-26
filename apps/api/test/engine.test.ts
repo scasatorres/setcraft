@@ -58,6 +58,83 @@ describe('phases', () => {
   })
 })
 
+describe('settings', () => {
+  const keys = (phases: ReturnType<typeof make>) => phases.map((p) => p.key)
+  const minutes = (phases: ReturnType<typeof make>) => phases.map((p) => p.minutes)
+
+  it('spreads the time of a removed phase among the others', () => {
+    const phases = make({ phases: [{ key: 'close' }, { key: 'warm' }, { key: 'rise' }, { key: 'peak' }] })
+
+    // 20, 20, 30 and 10 of 80 make 25, 25, 37.5 and 12.5 %: whole 25, 25, 38 and 12.
+    expect(keys(phases)).toEqual(['warm', 'rise', 'peak', 'close'])
+    expect(minutes(phases)).toEqual([15, 15, 23, 7])
+    expect(entries(phases)).toHaveLength(15)
+  })
+
+  it('gives the whole set to the only phase left', () => {
+    const phases = make({ phases: [{ key: 'peak' }] })
+
+    expect(minutes(phases)).toEqual([60])
+    expect(entries(phases)).toHaveLength(15)
+  })
+
+  it('takes the shares asked for', () => {
+    const shares = [10, 10, 10, 60, 10]
+    const phases = make({
+      phases: (['warm', 'rise', 'known', 'peak', 'close'] as const).map((key, i) => ({ key, share: shares[i]! })),
+    })
+
+    expect(minutes(phases)).toEqual([6, 6, 6, 36, 6])
+  })
+
+  it('looks for the BPM asked for a phase, also far from the chosen one', () => {
+    const candidates = Array.from({ length: 30 }, (_, i) => song(`t${i}`, { bpm: 90 }))
+
+    const phases = make({ bpm: 180, candidates, phases: [{ key: 'peak', bpm: { from: 90, to: 90 } }] })
+
+    expect(phases[0]).toMatchObject({ bpmFrom: 90, bpmTo: 90 })
+    expect(entries(phases)[0]).toMatchObject({ bpm: 90 })
+  })
+
+  it('counts the minutes per song', () => {
+    expect(entries(make({ trackMinutes: 3 }))).toHaveLength(20)
+    expect(entries(make({ trackMinutes: 7.5 }))).toHaveLength(8)
+  })
+
+  it('keeps two per artist in any hour with other minutes per song', () => {
+    const star = Array.from({ length: 30 }, (_, i) => song(`star${i}`, { artistIds: ['star'], popularity: 100 }))
+    const rest = Array.from({ length: 200 }, (_, i) =>
+      song(`t${i}`, { artistIds: [`artist-${i % 40}`], bpm: [121, 123.5, 129.5][i % 3], popularity: 1 }),
+    )
+
+    const positions = entries(make({ duration: 180, trackMinutes: 3, candidates: [...star, ...rest] })).map(
+      (entry) => 'trackId' in entry && entry.trackId.startsWith('star'),
+    )
+
+    // 20 songs of 3 minutes are an hour.
+    for (let from = 0; from < positions.length; from++) {
+      expect(positions.slice(from, from + 20).filter(Boolean).length).toBeLessThanOrEqual(2)
+    }
+  })
+
+  // Same BPM and energy: only popularity tells them apart. The id says the rank.
+  const ranked = Array.from({ length: 100 }, (_, i) => song(`p${String(i).padStart(2, '0')}`, { popularity: i }))
+  const rank = (over: Partial<EngineInput>) => {
+    const ids = trackIds(make({ candidates: ranked, phases: [{ key: 'warm' }], duration: 20, ...over }))
+    return ids.reduce((sum, id) => sum + Number(id.slice(1)), 0) / ids.length
+  }
+
+  it('follows the popularity of the whole set', () => {
+    // The warm-up looks for 20: moved by 50 down or up.
+    expect(rank({ popularity: 0 })).toBeLessThan(15)
+    expect(rank({ popularity: 100 })).toBeGreaterThan(55)
+  })
+
+  it('prefers the popularity of a phase to that of the set', () => {
+    expect(rank({ popularity: 0, phases: [{ key: 'warm', popularity: 90 }] })).toBeGreaterThan(75)
+  })
+})
+
 describe('repetition', () => {
   it('gives the same set for the same seed, whatever the order of the candidates', () => {
     expect(make({ candidates: [...plenty].reverse() })).toEqual(make())

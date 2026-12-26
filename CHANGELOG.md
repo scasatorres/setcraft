@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Ajustes al crear una sesión: popularidad, minutos por canción (2 a 10), quitar y recuperar fases (su tiempo se reparte entre las demás; queda al menos una), parte, BPM y popularidad de cada fase, y «Permitir canciones repetidas» para que puedan volver las de tus otras sesiones. Lo que no cambias lo decide el perfil. «Cambiar ajustes» desde un hueco conserva los de esa sesión.
 - Curva de la sesión: barras de energía con el color de cada fase y línea de BPM, cortada donde hay un hueco o falta el dato, con marcas de aviso y de hueco y una descripción en texto. Sustituye a la tira de fases en la pantalla de la sesión.
 - Las sesiones se pueden cambiar de nombre (1 a 60 caracteres) y borrar, con confirmación. Al borrar una, sus canciones pueden salir en las siguientes; no devuelve el cupo de 20 sesiones en 24 horas.
 - Artistas de referencia propios: en «Crear sesión» puedes buscar artistas en Spotify, añadirlos, quitarlos y restaurar los iniciales (entre 3 y 20). Las canciones salen de esa lista, y la siguiente sesión del mismo perfil empieza con ella, sin cambiar la del otro perfil ni la de nadie más. Un artista sin canciones en ReccoBeats se rechaza con explicación. El acceso a Spotify se renueva solo; si el permiso ha terminado, se pide entrar de nuevo sin perder las sesiones.

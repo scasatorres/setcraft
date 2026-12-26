@@ -273,7 +273,37 @@
         "title": "We do not know if it was created",
         "text": "The connection was lost. Check your sets before trying again."
       }
-    }
+    },
+    "popularity": "Popularity",
+    "littleKnown": "Little known",
+    "veryKnown": "Very well known",
+    "popularityWords": {
+      "little": "little known",
+      "some": "somewhat known",
+      "mix": "a mix",
+      "very": "very well known"
+    },
+    "perTrack": "Minutes per song",
+    "perTrackError": "Between {min} and {max} minutes.",
+    "perTrackTooLong": "Not enough for one song in each of the {n} phases. Lower the minutes, remove phases or make the set longer. | Not enough for one song. Lower the minutes or make the set longer. | Not enough for one song in each of the {n} phases. Lower the minutes, remove phases or make the set longer.",
+    "remove": "Remove",
+    "removeOf": "Remove the {phase} phase",
+    "removed": "You removed {phase}. Its time is shared among the others.",
+    "restore": "Restore {phase}",
+    "restored": "You restored {phase}.",
+    "lastPhase": "The last phase cannot be removed.",
+    "phaseSummary": "{share}% of the set, {bpm} BPM, {popularity}.",
+    "adjust": "Adjust",
+    "check": "Check the values",
+    "share": "Share of the set (%)",
+    "shareError": "A whole number between {min} and {max}.",
+    "totalError": "The shares add up to {total}%. They must add up to 100%.",
+    "phaseBpm": "Phase BPM",
+    "range": "{from} to {to}",
+    "phaseBpmError": "Write it as “121 to 123”, between {min} and {max}.",
+    "phasePopularity": "Phase popularity",
+    "allowRepeated": "Allow repeated songs",
+    "allowRepeatedHint": "Songs that are already in your other sets."
   },
   "set": {
     "tab": "Set",
@@ -299,9 +329,10 @@
     },
     "unchecked": "Transition not checked: data missing",
     "gap": {
-      "title": "Gap of about 4 minutes",
+      "title": "Gap of about {n} minutes",
       "bpm": "There are no tracks between {from} and {to} BPM from the artists of the set.",
       "used": "The tracks between {from} and {to} BPM are already in this set or in others of yours.",
+      "usedHere": "The tracks between {from} and {to} BPM are already in this set.",
       "artist": "The tracks left between {from} and {to} BPM would repeat an artist back to back.",
       "transition": "The tracks left between {from} and {to} BPM jump more than 6% from the previous one.",
       "change": "Change settings"

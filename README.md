@@ -2,7 +2,7 @@
 
 Generador de sesiones de DJ para preparar en casa una sesión de una duración dada, con sus fases.
 
-**Estado:** en construcción. Hoy funcionan el acceso, las invitaciones y la creación de sesiones: eliges perfil (house y tech house, o techno), duración y BPM y recibes una propuesta repartida en fases, que queda guardada. Puedes cambiar los artistas de referencia de cada perfil (entre 3 y 20), que son de donde salen las canciones, buscándolos en Spotify. El propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso, y cada persona puede salir del dispositivo y borrar sus datos. Cada sesión dibuja su curva de energía y BPM, y se puede cambiar de nombre y borrar; al borrarla, sus canciones quedan libres para las siguientes. Todavía no se pueden cambiar sus canciones ni exportarla a Spotify.
+**Estado:** en construcción. Hoy funcionan el acceso, las invitaciones y la creación de sesiones: eliges perfil (house y tech house, o techno), duración y BPM y recibes una propuesta repartida en fases, que queda guardada. Puedes ajustar la popularidad y los minutos por canción, quitar fases y cambiar la parte, el BPM y la popularidad de cada una, y permitir que vuelvan canciones de tus otras sesiones. Puedes cambiar los artistas de referencia de cada perfil (entre 3 y 20), que son de donde salen las canciones, buscándolos en Spotify. El propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso, y cada persona puede salir del dispositivo y borrar sus datos. Cada sesión dibuja su curva de energía y BPM, y se puede cambiar de nombre y borrar; al borrarla, sus canciones quedan libres para las siguientes. Todavía no se pueden cambiar sus canciones ni exportarla a Spotify.
 
 ## El problema
 
