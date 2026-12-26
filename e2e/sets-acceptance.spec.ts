@@ -1,8 +1,9 @@
 // Acceptance criteria of "create a set", in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, origin, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
+import { createSet } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -27,14 +28,7 @@ async function openCreate(page: Page) {
   await expect(title(page)).toHaveText('Crear sesión')
 }
 
-async function createByApi(page: Page, over: object = {}) {
-  const response = await page.request.post(`${WEB}/api/sets`, {
-    headers: origin,
-    data: { profile: 'house', duration: 60, bpm: 126, name: 'House de prueba', ...over },
-  })
-  expect(response.status(), await response.text()).toBe(201)
-  return ((await response.json()) as { id: string }).id
-}
+const createByApi = (page: Page, over: object = {}) => createSet(page.request, { name: 'House de prueba', ...over })
 
 interface Entry { type: string; title?: string; reason?: string; bpm?: number | null; transition?: { warnings: string[] } | null }
 const read = async (page: Page, id: string) => {

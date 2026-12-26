@@ -2,7 +2,9 @@
 import type { Page } from '@playwright/test'
 import { expect, signIn, sql, test } from './helpers'
 import { addArtist, artistOf, ban, bans, lift, songs, tracksOf } from './set-bans'
-import { createSet, edit, entries, flatten, makeGap, read, type SetDetail } from './set-edit'
+import {
+  createSet, edit, entries, fromMenu, makeGap, moreActions, openSet, read, removeButton, titles, titlesOf,
+} from './set-edit'
 
 let problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -15,7 +17,6 @@ test.afterEach(() => {
   expect(problems).toEqual([])
 })
 
-const list = (page: Page) => page.getByRole('region', { name: 'Canciones por fase' })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const text = (page: Page, value: string) => page.getByText(value, { exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -23,29 +24,18 @@ const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Vetar'
 const radio = (page: Page, name: string) => dialog(page).getByRole('radio', { name, exact: true })
 const lifts = (page: Page) => page.getByRole('button', { name: /^Quitar veto / })
 const EMPTY = 'No tienes nada vetado.'
-const titles = (page: Page) =>
-  list(page)
-    .getByRole('button', { name: /^Mover / })
-    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!.replace('Mover ', '')))
-const titlesOf = (set: SetDetail) => entries(set).flatMap((e) => (e.type === 'track' ? [e.title!] : []))
 const shows = async (page: Page, expected: string[]) => expect.poll(() => titles(page)).toEqual(expected)
 const focusKept = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/^(BODY|HTML)$/)
 
 async function open(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
-  await signIn(page.request)
-  const id = await createSet(page.request)
-  await flatten(id)
-  await prepare(id)
-  const set = await read(page.request, id)
-  await page.goto(`/sesiones/${id}`)
+  const { id, set } = await openSet(page, prepare)
   await shows(page, titlesOf(set))
   return { id, set, t: titlesOf(set), at: await songs(id) }
 }
 
 async function askToBan(page: Page, title: string) {
-  await button(page, `Más acciones para ${title}`).click()
-  await button(page, 'Vetar canción o artista').click()
+  await fromMenu(page, title, button(page, 'Vetar canción o artista'))
   await expect(dialog(page).getByRole('heading', { name: '¿Qué quieres vetar?' })).toBeVisible()
 }
 
@@ -74,7 +64,7 @@ test('1: banning a song, by keyboard: cancelling does nothing, confirming takes 
   const { id, set, t } = await open(page)
   const posts: string[] = []
   page.on('request', (r) => void (r.method() === 'POST' && posts.push(r.url())))
-  const opener = button(page, `Más acciones para ${t[2]}`)
+  const opener = moreActions(page, t[2]!)
   for (const leave of ['Cancelar', 'Escape']) {
     await opener.focus()
     await page.keyboard.press('Enter')
@@ -171,12 +161,12 @@ test('1: after removing a song and banning its artist, it cannot be brought back
   })
   const artist = await artistOf(at[2]!.track!)
   const theirs = await tracksOf(artist.id)
-  await button(page, `Más acciones para ${t[5]}`).click()
+  await moreActions(page, t[5]!).click()
   const inMenu = dialog(page).getByRole('button', { name: 'Quitar de esta sesión' })
   if (test.info().project.name === 'mobile') await inMenu.click()
   else {
     await page.keyboard.press('Escape')
-    await button(page, `Quitar ${t[5]}`).click()
+    await removeButton(page, t[5]!).click()
   }
   await expect(button(page, 'Deshacer')).toBeVisible()
   await askToBan(page, t[2]!)
@@ -412,7 +402,7 @@ test('in English: the dialog, the notice and the list', async ({ page }) => {
   const { t } = await open(page)
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
-  await button(page, `More actions for ${t[2]}`).click()
+  await moreActions(page, t[2]!, 'en').click()
   await dialog(page).getByRole('button', { name: /^Ban / }).click()
   await expect(dialog(page).getByRole('radio')).toHaveCount(2)
   await noOverflow(page)

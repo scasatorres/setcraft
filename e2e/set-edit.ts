@@ -1,7 +1,7 @@
 // Steps shared by the set editing tests (slice 4a).
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { WEB } from './env'
-import { expect, origin, sql } from './helpers'
+import { expect, origin, signIn, sql, test } from './helpers'
 
 export interface Entry {
   id: string
@@ -58,3 +58,46 @@ export const flatten = (id: string) =>
   sql(`update set_tracks set bpm = 126, camelot = '8A' where set_id = '${id}' and track_id is not null`)
 export const makeGap = (id: string, index: number) =>
   change(id, index, "track_id = null, bpm = null, camelot = null, gap_reason = 'bpm', gap_bpm_from = 124, gap_bpm_to = 128")
+
+// Steps on the set screen. Each one lives here so that a redesign changes it in one place.
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+/** Signs in, creates a set with no warnings, prepares it and opens it. The caller waits for what it needs. */
+export async function openSet(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
+  await signIn(page.request)
+  const id = await createSet(page.request)
+  await flatten(id)
+  await prepare(id)
+  const set = await read(page.request, id)
+  await page.goto(`/sesiones/${id}`)
+  return { id, set }
+}
+
+/** The titles on the screen, in order, gaps left out. */
+export const titles = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Canciones por fase' })
+    .getByRole('button', { name: /^Mover / })
+    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!.replace('Mover ', '')))
+export const titlesOf = (set: SetDetail) => entries(set).flatMap((e) => (e.type === 'track' ? [e.title!] : []))
+/** The marks under the curve, one per position. */
+export const marks = (page: Page) =>
+  page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
+
+export const pinButton = (page: Page, title: string) => button(page, `Fijar ${title}`)
+export const moveHandle = (page: Page, title: string) => button(page, `Mover ${title}`)
+export const removeButton = (page: Page, title: string) => button(page, `Quitar ${title}`)
+export const moreActions = (page: Page, title: string, locale: 'es' | 'en' = 'es') =>
+  button(page, `${locale === 'es' ? 'Más acciones para' : 'More actions for'} ${title}`)
+
+/** Opens the actions of a song and presses one. */
+export async function fromMenu(page: Page, title: string, item: Locator) {
+  await moreActions(page, title).click()
+  await item.click()
+}
+
+/** Removes a song the way the screen size offers: its button, or the menu. */
+export async function removeSong(page: Page, title: string) {
+  if (test.info().project.name === 'mobile') await fromMenu(page, title, button(page, 'Quitar de esta sesión'))
+  else await removeButton(page, title).click()
+}

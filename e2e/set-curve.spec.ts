@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { WEB } from './env'
 import { count, expect, origin, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
+import { createSet, marks } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -21,15 +22,6 @@ test.beforeEach(async ({ page }) => {
   })
 })
 test.afterEach(() => expect(problems).toEqual([]))
-
-async function createSet(page: Page, over: object = {}) {
-  const response = await page.request.post(`${WEB}/api/sets`, {
-    headers: origin,
-    data: { profile: 'house', duration: 60, bpm: 126, name: 'Viernes en casa', ...over },
-  })
-  expect(response.status(), await response.text()).toBe(201)
-  return ((await response.json()) as { id: string }).id
-}
 
 interface Entry { type: 'track' | 'gap'; bpm: number | null; energy: number | null; transition: { warnings: string[] } | null }
 const entries = async (page: Page, id: string) => {
@@ -79,9 +71,6 @@ async function drawn(page: Page, positions: number) {
     return { rects, lines, label: svg.getAttribute('aria-label')! }
   }, positions)
 }
-
-const marks = (page: Page) =>
-  page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
 
 async function noOverflow(page: Page) {
   const over = await page.evaluate(() => {
@@ -137,7 +126,7 @@ async function intercept(page: Page, method: string, answer: (n: number) => 'go'
 
 async function open(page: Page, over: object = {}) {
   await signIn(page.request)
-  const id = await createSet(page, over)
+  const id = await createSet(page.request, over)
   await page.goto(`/sesiones/${id}`)
   await expect(title(page)).toBeVisible()
   return id
@@ -146,7 +135,7 @@ async function open(page: Page, over: object = {}) {
 test.describe('criterion 1: the curve', () => {
   test('bars, BPM line, placeholders and marks follow the songs, gaps and warnings', async ({ page }) => {
     await signIn(page.request)
-    const id = await createSet(page)
+    const id = await createSet(page.request)
     await flatten(id)
     // 0 1 | 2 no BPM | 3 alone | 4 no BPM | 5 6 7 | 8 gap | 9..14, with a jump at 11.
     await change(id, 2, 'bpm = null')
@@ -192,7 +181,7 @@ test.describe('criterion 1: the curve', () => {
 
   test('the text alternative tells the warnings', async ({ page }) => {
     await signIn(page.request)
-    const id = await createSet(page)
+    const id = await createSet(page.request)
     await flatten(id)
     await change(id, 11, 'bpm = 132')
     await page.goto(`/sesiones/${id}`)
@@ -201,7 +190,7 @@ test.describe('criterion 1: the curve', () => {
 
   test('bar height follows the energy, and no energy or BPM at all says so', async ({ page }) => {
     await signIn(page.request)
-    const id = await createSet(page)
+    const id = await createSet(page.request)
     await flatten(id)
     for (const [index, energy] of [[0, 0.2], [1, 0.9]] as const) {
       await sql(`update tracks set energy = ${energy} where spotify_id = (select track_id from set_tracks where ${at(id, index)})`)
@@ -224,8 +213,8 @@ test.describe('criterion 1: the curve', () => {
 
   test('is in English when the app is, and follows the set when moving between two', async ({ page }) => {
     await signIn(page.request)
-    const short = await createSet(page, { duration: 20, name: 'Corta' })
-    const long = await createSet(page, { name: 'Normal' })
+    const short = await createSet(page.request, { duration: 20, name: 'Corta' })
+    const long = await createSet(page.request, { name: 'Normal' })
     await page.goto('/')
     await page.getByRole('link', { name: /Corta/ }).click()
     await expect(title(page)).toHaveText('Corta')
@@ -252,7 +241,7 @@ test.describe('criterion 1: the curve', () => {
 
   test('240 minutes on the narrowest screen: 60 positions, and no two marks overlap', async ({ page }) => {
     await signIn(page.request)
-    const id = await createSet(page, { duration: 240 })
+    const id = await createSet(page.request, { duration: 240 })
     await flatten(id)
     // Gaps side by side and jumps side by side: the tightest the marks can be.
     for (const index of [20, 21, 22]) await gap(id, index)
@@ -336,7 +325,7 @@ test.describe('criterion 2: renaming', () => {
 
   test('the list already loaded shows the new name without reloading', async ({ page }) => {
     await signIn(page.request)
-    await createSet(page)
+    await createSet(page.request)
     await page.goto('/')
     await page.getByRole('link', { name: /Viernes en casa/ }).click()
     await renameButton(page).click()
@@ -392,8 +381,8 @@ test.describe('criterion 3: deleting', () => {
 
   test('removes the set, leaves the list right and the focus somewhere useful; the others stay', async ({ page }) => {
     await signIn(page.request)
-    await createSet(page, { name: 'Se queda' })
-    await createSet(page, { name: 'Se va' })
+    await createSet(page.request, { name: 'Se queda' })
+    await createSet(page.request, { name: 'Se va' })
     await page.goto('/')
     await page.getByRole('link', { name: /Se va/ }).click()
     await expect(title(page)).toHaveText('Se va')
@@ -449,7 +438,7 @@ test.describe('criterion 3: deleting', () => {
 
   test('going back with the dialog open leaves no dialog and deletes nothing', async ({ page }) => {
     await signIn(page.request)
-    await createSet(page)
+    await createSet(page.request)
     await page.goto('/')
     await page.getByRole('link', { name: /Viernes en casa/ }).click()
     await deleteButton(page).click()
@@ -463,7 +452,7 @@ test.describe('criterion 3: deleting', () => {
 
   test("another person's set is 404 to read, rename and delete, and stays", async ({ page }) => {
     await signIn(page.request)
-    const id = await createSet(page)
+    const id = await createSet(page.request)
     const { code } = await invite(page.request)
     await page.context().clearCookies()
     await spotifyMode({ user: 'friend-id' })
@@ -488,7 +477,7 @@ test('mockup screen: the set page', async ({ page }) => {
 
 test('the production build violates no Content Security Policy, on the list and on the set', async ({ page }) => {
   await signIn(page.request)
-  const id = await createSet(page)
+  const id = await createSet(page.request)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Viernes en casa' })).toBeVisible()
   expect.soft(problems, 'on the list').toEqual([])
