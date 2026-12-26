@@ -1,5 +1,17 @@
 import type { SetSettings } from '@setcraft/shared'
-import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 /** Rate limit counters: serverless functions do not share memory. */
 export const usageCounters = pgTable(
@@ -146,6 +158,28 @@ export const referenceArtists = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.profile, table.artistId] })],
 )
 
+/**
+ * Tracks and artists a user never wants again. No foreign key to the catalog: a ban
+ * outlasts whatever is loaded. The names are those of ReccoBeats, to list them.
+ */
+export const bans = pgTable(
+  'bans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['track', 'artist'] }).notNull(),
+    spotifyId: text('spotify_id').notNull(),
+    /** Title of the track, or name of the artist. */
+    name: text('name').notNull(),
+    /** Those of a banned track, as titles repeat. Empty for an artist. */
+    artists: text('artists').array().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique('bans_user_id_kind_spotify_id_unique').on(table.userId, table.kind, table.spotifyId)],
+)
+
 export const setPhases = pgTable(
   'set_phases',
   {
@@ -177,6 +211,8 @@ export const setTracks = pgTable(
     pinned: boolean('pinned').notNull().default(false),
     /** Kept in its place, to be able to bring it back. */
     removed: boolean('removed').notNull().default(false),
+    /** Removed by a ban: it cannot be brought back, and once the ban is lifted it can be proposed again. */
+    banned: boolean('banned').notNull().default(false),
     trackId: text('track_id').references(() => tracks.spotifyId),
     /** As proposed: a later reload of the catalog does not change the set. */
     bpm: real('bpm'),

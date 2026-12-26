@@ -312,6 +312,8 @@ export const setEntrySchema = z.discriminatedUnion('type', [
     pinned: z.boolean(),
     title: z.string(),
     artists: z.array(z.string()),
+    /** Spotify IDs of those artists, in the same order. */
+    artistIds: z.array(z.string()).default([]),
     bpm: z.number().nullable(),
     camelot: z.string().nullable(),
     /** From 0 to 1. */
@@ -399,3 +401,28 @@ export type Alternative = Alternatives['alternatives'][number]
 
 /** Body of POST /api/sets/:id/regenerate, which answers with the set. */
 export const regenerateSchema = z.strictObject({ revision })
+
+/** Body of POST /api/sets/:id/entries/:entryId/ban, which answers with the set. */
+export const banEntrySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ revision, kind: z.literal('track') }),
+  /** One of the artists of the track. */
+  z.strictObject({ revision, kind: z.literal('artist'), artistId: spotifyIdSchema }),
+])
+
+export type BanEntry = z.infer<typeof banEntrySchema>
+
+/** Body of GET /api/bans, the latest first. */
+export const banListSchema = z.object({
+  bans: z.array(
+    z.object({
+      id: z.uuid(),
+      kind: z.enum(['track', 'artist']),
+      /** Title of the track, or name of the artist. */
+      name: z.string(),
+      /** Of a track; empty for an artist. */
+      artists: z.array(z.string()),
+    }),
+  ),
+})
+
+export type Ban = z.infer<typeof banListSchema>['bans'][number]

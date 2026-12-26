@@ -130,6 +130,18 @@ function songs(taken: SongRef[]) {
   return { add, has }
 }
 
+export interface Bans {
+  songs: SongRef[]
+  artistIds: string[]
+}
+
+/** Whether a track is banned: any of its artists is, or it is a version of a banned song. */
+export function banned({ songs: list, artistIds }: Bans) {
+  const taken = songs(list)
+  const ids = new Set(artistIds)
+  return (song: SongRef) => taken.has(song) || song.artistIds.some((id) => ids.has(id))
+}
+
 /** The candidates in a fixed order, with their scales from 0 to 100. */
 function ranked(candidates: Candidate[]) {
   const sorted = [...candidates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))

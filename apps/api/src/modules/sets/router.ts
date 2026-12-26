@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import {
   ALTERNATIVES_PER_PAGE,
   askAlternativesSchema,
+  banEntrySchema,
   createSetSchema,
   editEntrySchema,
   regenerateSchema,
@@ -13,14 +14,15 @@ import {
   type SetEntry,
   type setListSchema,
 } from '@setcraft/shared'
-import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import express, { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
-import { artists, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
+import { artists, bans, setPhases, sets, setTracks, trackArtists, tracks } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
 import type { UsageLimit } from '../identity'
 import {
+  banned,
   generateSet,
   moveEntry,
   rankAlternatives,
@@ -49,7 +51,8 @@ function grouped(rows: SongRow[]) {
   const songs = new Map<string, SongRef>()
   for (const { artistId, ...row } of rows) {
     const song = songs.get(row.id) ?? { ...row, artistIds: [] }
-    song.artistIds.push(artistId)
+    // A set may hold a track twice: one a ban took out, and the same one again once lifted.
+    if (!song.artistIds.includes(artistId)) song.artistIds.push(artistId)
     songs.set(row.id, song)
   }
   return [...songs.values()]
@@ -72,6 +75,21 @@ async function usedSongs(tx: Transaction, userId: string, but?: string) {
     .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
     .where(and(eq(sets.userId, userId), eq(setTracks.removed, false), but ? ne(sets.id, but) : undefined))
   return grouped(rows)
+}
+
+/** Whether a track is banned by this user. */
+async function bannedBy(tx: Transaction, userId: string) {
+  const songs = await tx
+    .select(songColumns)
+    .from(bans)
+    .innerJoin(tracks, eq(tracks.spotifyId, bans.spotifyId))
+    .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
+    .where(and(eq(bans.userId, userId), eq(bans.kind, 'track')))
+  const artistIds = await tx
+    .select({ id: bans.spotifyId })
+    .from(bans)
+    .where(and(eq(bans.userId, userId), eq(bans.kind, 'artist')))
+  return banned({ songs: grouped(songs), artistIds: artistIds.map((row) => row.id) })
 }
 
 /** The entries of a set in order, and the songs they name, removed ones too. */
@@ -180,7 +198,9 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       if (wait) return { wait }
       const seed = randomInt(2 ** 31)
       const used = allowRepeated ? [] : await usedSongs(tx, userId)
-      const phases = generateSet({ ...settings, profile, duration, bpm, seed, candidates: loaded.tracks, used })
+      const isBanned = await bannedBy(tx, userId)
+      const candidates = loaded.tracks.filter((track) => !isBanned(track))
+      const phases = generateSet({ ...settings, profile, duration, bpm, seed, candidates, used })
       const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
       const made = { userId, profile, duration, bpm, seed, settings }
       const set = { ...made, artistIds, missingArtistIds: loaded.missing }
@@ -292,11 +312,15 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       .orderBy(setTracks.position)
     const minutes = remaining(set, phases, entries.map((row) => row.set_tracks))
     const credits = await db
-      .select({ trackId: trackArtists.trackId, name: artists.name })
+      .select({ trackId: trackArtists.trackId, artistId: artists.spotifyId, name: artists.name })
       .from(trackArtists)
       .innerJoin(artists, eq(artists.spotifyId, trackArtists.artistId))
-      .innerJoin(setTracks, eq(setTracks.trackId, trackArtists.trackId))
-      .where(and(eq(setTracks.setId, set.id), isNotNull(setTracks.trackId)))
+      .where(
+        inArray(
+          trackArtists.trackId,
+          db.select({ id: setTracks.trackId }).from(setTracks).where(eq(setTracks.setId, set.id)),
+        ),
+      )
       .orderBy(trackArtists.position)
 
     let previous: { bpm: number | null; camelot: string | null } | null = null
@@ -308,12 +332,14 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       }
       const from = previous
       previous = row
+      const credited = credits.filter((c) => c.trackId === track.spotifyId)
       return {
         ...at,
         type: 'track',
         pinned: row.pinned,
         title: track.title,
-        artists: credits.filter((c) => c.trackId === track.spotifyId).map((c) => c.name),
+        artists: credited.map((c) => c.name),
+        artistIds: credited.map((c) => c.artistId),
         bpm: row.bpm,
         camelot: row.camelot,
         energy: track.energy,
@@ -401,6 +427,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     const neighbour = (row: (typeof rows)[number] | undefined) =>
       row?.trackId ? { ...songs.get(row.trackId)!, bpm: row.bpm, camelot: row.camelot } : null
     const others = set.settings?.allowRepeated ? [] : await usedSongs(tx, set.userId, set.id)
+    const isBanned = await bannedBy(tx, set.userId)
     return rankAlternatives({
       profile: set.profile,
       phase: { ...phase, popularity: asked.popularity },
@@ -409,9 +436,9 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       previous: neighbour(inSight[at - 1]),
       next: neighbour(inSight[at + 1]),
       others: inSight.flatMap((row) => (row !== entry && row.trackId ? [songs.get(row.trackId)!] : [])),
-      candidates,
-      // What was removed too: it can still be brought back.
-      used: [...others, ...songs.values()],
+      candidates: candidates.filter((track) => !isBanned(track)),
+      // What was removed too: it can still be brought back, unless a ban took it out.
+      used: [...others, ...rows.flatMap((row) => (row.trackId && !row.banned ? [songs.get(row.trackId)!] : []))],
     })
   }
 
@@ -509,14 +536,16 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         const settings = set.settings ?? {}
         const others = settings.allowRepeated ? [] : await usedSongs(tx, userId, set.id)
         const seed = randomInt(2 ** 31)
+        // A pinned track stays even if banned from another set: keeping is not proposing.
+        const isBanned = await bannedBy(tx, userId)
         const proposed = generateSet({
           ...settings,
           profile: set.profile,
           duration: set.duration,
           bpm: set.bpm,
           seed,
-          candidates: loaded.tracks,
-          used: [...others, ...songsOf(rows.filter((row) => row.removed))],
+          candidates: loaded.tracks.filter((track) => !isBanned(track)),
+          used: [...others, ...songsOf(rows.filter((row) => row.removed && !row.banned))],
           avoid: songsOf(inSight.filter((row) => !row.pinned)),
           slots: slots.map((list) =>
             list.map((row): FixedTrack | null =>
@@ -547,6 +576,60 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         refuse(wait)
         return
       }
+      await answer(response, where)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
+  // Takes what is banned out of this set, pinned or not. The other saved sets stay as they are.
+  router.post('/:id/entries/:entryId/ban', express.json({ limit: '2kb' }), async (request, response) => {
+    const input = banEntrySchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const where = own(request.params.id, response.locals.userId)
+    if (!where) {
+      notFound(response)
+      return
+    }
+    const asked = input.data
+    const userId: string = response.locals.userId
+    try {
+      await db.transaction(async (tx) => {
+        // A set being made meanwhile must see the ban.
+        await lockUser(tx, userId)
+        const set = await claim(tx, where, asked.revision)
+        const { rows, songs } = await contents(tx, set.id)
+        const entry = rows.find((row) => row.id === request.params.entryId && !row.removed)
+        if (!entry) throw new Refused(404, 'not_found')
+        if (!entry.trackId) throw new Refused(400, 'bad_request')
+        const song = songs.get(entry.trackId)!
+        const spotifyId = asked.kind === 'artist' ? asked.artistId : song.id
+        if (asked.kind === 'artist' && !song.artistIds.includes(spotifyId)) throw new Refused(400, 'bad_request')
+        const credited = await tx
+          .select({ id: artists.spotifyId, name: artists.name, title: tracks.title })
+          .from(trackArtists)
+          .innerJoin(artists, eq(artists.spotifyId, trackArtists.artistId))
+          .innerJoin(tracks, eq(tracks.spotifyId, trackArtists.trackId))
+          .where(eq(trackArtists.trackId, song.id))
+          .orderBy(trackArtists.position)
+        const named =
+          asked.kind === 'artist'
+            ? { name: credited.find((artist) => artist.id === spotifyId)!.name, artists: [] }
+            : { name: credited[0]!.title, artists: credited.map((artist) => artist.name) }
+        await tx.insert(bans).values({ userId, kind: asked.kind, spotifyId, ...named }).onConflictDoNothing()
+
+        const isBanned = banned(
+          asked.kind === 'artist' ? { songs: [], artistIds: [spotifyId] } : { songs: [song], artistIds: [] },
+        )
+        const out = rows.filter((row) => row.trackId && isBanned(songs.get(row.trackId)!)).map((row) => row.id)
+        await tx
+          .update(setTracks)
+          .set({ removed: true, banned: true, pinned: false })
+          .where(and(eq(setTracks.setId, set.id), inArray(setTracks.id, out)))
+      })
       await answer(response, where)
     } catch (error) {
       refusal(response, error)
@@ -590,6 +673,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         if (!entry) throw new Refused(404, 'not_found')
         const one = and(eq(setTracks.setId, set.id), eq(setTracks.id, entry.id))
         if ('removed' in change) {
+          if (!change.removed && entry.trackId) {
+            const isBanned = await bannedBy(tx, userId)
+            const song = (await contents(tx, set.id)).songs.get(entry.trackId)!
+            if (entry.banned || isBanned(song)) throw new Refused(409, 'banned')
+          }
           await tx.update(setTracks).set({ removed: change.removed }).where(one)
         } else if ('pinned' in change) {
           // A gap has nothing to keep.

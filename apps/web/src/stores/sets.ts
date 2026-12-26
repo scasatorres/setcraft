@@ -4,6 +4,7 @@ import {
   setDetailSchema,
   setListSchema,
   type Alternatives,
+  type BanEntry,
   type CreateSet,
   type EditEntry,
   type SetDetail,
@@ -121,6 +122,7 @@ export const useSetsStore = defineStore('sets', () => {
       if (response.status === 401) return 'expired'
       const { error } = ((await response.json().catch(() => null)) ?? {}) as { error?: unknown }
       if (error === 'track_unavailable') return 'taken'
+      if (error === 'banned') return 'banned'
       if (response.status === 409) return 'stale'
       if (error === 'catalog_unavailable') return 'catalog'
       // The firewall also answers 429: only the API's own says the day is used up.
@@ -158,6 +160,11 @@ export const useSetsStore = defineStore('sets', () => {
     return parsed<SetDetail>(post(path, 'POST', { revision }, CATALOG_TIMEOUT), setDetailSchema)
   }
 
+  /** As `edit`. */
+  function ban(id: string, entryId: string, asked: BanEntry) {
+    return parsed<SetDetail>(post(`${entryPath(id, entryId)}/ban`, 'POST', asked), setDetailSchema)
+  }
+
   /** Changes nothing, so whatever means the set is not as read is `stale`. */
   async function alternatives(id: string, entryId: string, asked: { revision: number; page: number }) {
     const path = `${entryPath(id, entryId)}/alternatives`
@@ -167,5 +174,5 @@ export const useSetsStore = defineStore('sets', () => {
     return result === 'expired' || result === 'stale' || result === 'catalog' ? result : 'failed'
   }
 
-  return { status, list, removed, load, get, create, rename, remove, edit, regenerate, alternatives }
+  return { status, list, removed, load, get, create, rename, remove, edit, ban, regenerate, alternatives }
 })

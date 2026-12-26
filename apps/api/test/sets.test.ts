@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { alternativesSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
+import { alternativesSchema, banListSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
 import type { Express } from 'express'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -893,6 +893,180 @@ describe('alternatives and making again', () => {
 
     expect(answered.status).toBe(200)
     expect(answered.body.alternatives).toHaveLength(3)
+  })
+})
+
+describe('bans', () => {
+  const ban = (cookie: string, id: string, entry: string, json: object) =>
+    call(`/api/sets/${id}/entries/${entry}/ban`, { method: 'POST', cookie, json })
+  const patch = (cookie: string, id: string, entry: string, json: object) =>
+    call(`/api/sets/${id}/entries/${entry}`, { method: 'PATCH', cookie, json })
+  const listedBans = async (cookie: string) => banListSchema.parse((await call('/api/bans', { cookie })).body).bans
+  const lift = (cookie: string, id: string) => call(`/api/bans/${id}`, { method: 'DELETE', cookie })
+  const urls = (set: SetDetail) => tracksOf(set).map((track) => track.url)
+  const made = async (cookie: string, over: object = {}) => {
+    const { id } = (await create(cookie, over)).body
+    return { id: id as string, set: await read(cookie, id) }
+  }
+  const offered = async (cookie: string, id: string, entry: string) => {
+    const { revision } = await read(cookie, id)
+    const path = `/api/sets/${id}/entries/${entry}/alternatives`
+    const { body } = await call(path, { method: 'POST', cookie, json: { revision, page: 0 } })
+    return alternativesSchema.parse(body).alternatives.map((alternative) => alternative.url)
+  }
+  /** Leaves one song of 126 BPM in the catalog: whatever the seed, a set takes it unless banned. */
+  async function oneSong(cookie: string) {
+    await create(cookie)
+    await pool.query('delete from sets')
+    await pool.query(
+      `delete from tracks where spotify_id <> (select spotify_id from tracks where bpm = 126 order by spotify_id limit 1)`,
+    )
+    const track = (await pool.query('select spotify_id from tracks')).rows[0].spotify_id as string
+    const artist = (await pool.query('select artist_id from track_artists')).rows[0].artist_id as string
+    return { track, artist, url: `https://open.spotify.com/track/${track}` }
+  }
+
+  it.each(['track', 'artist'] as const)(
+    'takes a banned %s out of this set, pinned too, and never proposes it until lifted',
+    async (kind) => {
+      const cookie = await signIn()
+      const song = await oneSong(cookie)
+      const { id, set } = await made(cookie)
+      const other = await made(cookie, { allowRepeated: true })
+      const [entry] = tracksOf(set)
+      expect(entry!.url).toBe(song.url)
+      await patch(cookie, id, entry!.id, { revision: 0, pinned: true })
+
+      const asked = kind === 'artist' ? { kind, artistId: song.artist } : { kind }
+      const banned = await ban(cookie, id, entry!.id, { revision: 1, ...asked })
+
+      expect(banned.status).toBe(200)
+      const after = setDetailSchema.parse(banned.body)
+      expect(after).toEqual(await read(cookie, id))
+      expect(urls(after)).not.toContain(song.url)
+      expect(after).toMatchObject({ revision: 2, duration: 60 - 4 * tracksOf(set).length })
+      // The other saved set stays as it was.
+      expect(await read(cookie, other.id)).toEqual(other.set)
+      expect(await listedBans(cookie)).toMatchObject([
+        kind === 'artist'
+          ? { kind, name: `Name of ${song.artist}`, artists: [] }
+          : { kind, name: entry!.title, artists: entry!.artists },
+      ])
+
+      // It cannot be brought back, nor proposed by any way.
+      const back = await patch(cookie, id, entry!.id, { revision: 2, removed: false })
+      expect([back.status, back.body]).toEqual([409, { error: 'banned' }])
+      const next = await made(cookie, { allowRepeated: true })
+      expect(urls(next.set)).toEqual([])
+      const gap = next.set.phases[0]!.entries[0]!.id
+      expect(await offered(cookie, next.id, gap)).toEqual([])
+      const used = await patch(cookie, next.id, gap, { revision: 0, trackId: song.track })
+      expect([used.status, used.body]).toEqual([409, { error: 'track_unavailable' }])
+      const regenerated = await call(`/api/sets/${next.id}/regenerate`, { method: 'POST', cookie, json: { revision: 0 } })
+      expect(urls(setDetailSchema.parse(regenerated.body))).toEqual([])
+
+      const [listed] = await listedBans(cookie)
+      expect((await lift(cookie, listed!.id)).status).toBe(204)
+
+      expect(await listedBans(cookie)).toEqual([])
+      expect(urls((await made(cookie, { allowRepeated: true })).set)).toContain(song.url)
+    },
+  )
+
+  it('offers again in the same set what was lifted, crediting each artist once', async () => {
+    const cookie = await signIn()
+    const song = await oneSong(cookie)
+    const { id, set } = await made(cookie)
+    const [entry] = tracksOf(set)
+    await ban(cookie, id, entry!.id, { revision: 0, kind: 'track' })
+    await lift(cookie, (await listedBans(cookie))[0]!.id)
+    // Any gap whose BPM reaches it will do.
+    let at: string | undefined
+    for (const gap of (await read(cookie, id)).phases.flatMap((phase) => phase.entries)) {
+      if ((await offered(cookie, id, gap.id)).includes(song.url)) at = gap.id
+      if (at) break
+    }
+    const used = await patch(cookie, id, at!, { revision: 1, trackId: song.track })
+
+    expect(used.status).toBe(200)
+    expect(tracksOf(setDetailSchema.parse(used.body))).toMatchObject([{ url: song.url, artists: entry!.artists }])
+  })
+
+  it('bans any of the artists of a track, taking every track of theirs out', async () => {
+    const cookie = await signIn()
+    const { id, set } = await made(cookie)
+    const [first, second] = tracksOf(set)
+    // The first one is credited to the artist of the second too.
+    await pool.query(
+      `insert into track_artists (track_id, artist_id, position) values ($1, $2, 1) on conflict do nothing`,
+      [first!.url.split('/').at(-1), second!.artistIds[0]],
+    )
+
+    const banned = await ban(cookie, id, first!.id, { revision: 0, kind: 'artist', artistId: second!.artistIds[0] })
+
+    const left = tracksOf(setDetailSchema.parse(banned.body))
+    expect(left.map((track) => track.id)).not.toContain(first!.id)
+    expect(left.map((track) => track.id)).not.toContain(second!.id)
+    expect(left.flatMap((track) => track.artistIds)).not.toContain(second!.artistIds[0])
+    const next = await made(cookie)
+    expect(tracksOf(next.set).flatMap((track) => track.artistIds)).not.toContain(second!.artistIds[0])
+  })
+
+  it("keeps one person's bans from another", async () => {
+    const owner = await signIn()
+    const song = await oneSong(owner)
+    const friend = await member(owner, 'friend')
+    const mine = await made(owner)
+    const [entry] = tracksOf(mine.set)
+    const asked = { revision: 0, kind: 'track' }
+
+    expect((await ban(friend, mine.id, entry!.id, asked)).status).toBe(404)
+    expect((await ban('', mine.id, entry!.id, asked)).status).toBe(401)
+    expect((await ban(owner, mine.id, entry!.id, asked)).status).toBe(200)
+
+    expect(await listedBans(friend)).toEqual([])
+    expect(urls((await made(friend)).set)).toContain(song.url)
+    const [listed] = await listedBans(owner)
+    expect((await lift(friend, listed!.id)).status).toBe(404)
+    expect((await lift(owner, 'nope')).status).toBe(404)
+    expect((await call('/api/bans')).status).toBe(401)
+    expect(await listedBans(owner)).toHaveLength(1)
+  })
+
+  it('refuses a ban over an older revision, of a gap or of an artist not in the track', async () => {
+    const cookie = await signIn()
+    const { id, set } = await made(cookie)
+    const [first, second] = tracksOf(set)
+
+    const stale = await ban(cookie, id, first!.id, { revision: 1, kind: 'track' })
+    expect([stale.status, stale.body]).toEqual([409, { error: 'stale_revision' }])
+    const foreign = { revision: 0, kind: 'artist', artistId: 'z'.repeat(22) }
+    expect((await ban(cookie, id, first!.id, foreign)).status).toBe(400)
+    expect((await ban(cookie, id, first!.id, { revision: 0, kind: 'artist' })).status).toBe(400)
+    expect((await ban(cookie, id, 'nope', { revision: 0, kind: 'track' })).status).toBe(404)
+    await pool.query(
+      `update set_tracks set track_id = null, gap_reason = 'bpm', gap_bpm_from = 120, gap_bpm_to = 124 where id = $1`,
+      [second!.id],
+    )
+    expect((await ban(cookie, id, second!.id, { revision: 0, kind: 'track' })).status).toBe(400)
+
+    expect((await read(cookie, id)).revision).toBe(0)
+    expect(await count('bans')).toBe(0)
+  })
+
+  it.each(['deletes their data', 'loses access'])('goes away when the person %s', async (way) => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id, set } = await made(friend)
+    await ban(friend, id, tracksOf(set)[0]!.id, { revision: 0, kind: 'track' })
+    expect(await count('bans')).toBe(1)
+
+    if (way === 'loses access') {
+      const { body } = await call('/api/invitations', { cookie: owner })
+      await call(`/api/invitations/${body.invitations[0].id}/withdraw`, { method: 'POST', cookie: owner })
+    } else await call('/api/me', { method: 'DELETE', cookie: friend })
+
+    expect(await count('bans')).toBe(0)
   })
 })
 

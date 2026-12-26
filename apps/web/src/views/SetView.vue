@@ -2,6 +2,7 @@
 import {
   renameSetSchema,
   type Alternative,
+  type BanEntry,
   type EditEntry,
   type PhaseKey,
   type SetDetail,
@@ -92,7 +93,7 @@ const moving = ref<(Place & { id: string }) | null>(null)
 const grabbed = ref(false)
 /** The last one removed, to bring it back. Without title, a gap. */
 const lastRemoved = ref<{ id: string; title: string | null } | null>(null)
-const problem = ref<'stale' | 'staleUnread' | 'failed' | 'catalog' | 'taken' | 'limit' | null>(null)
+const problem = ref<'stale' | 'staleUnread' | 'failed' | 'catalog' | 'taken' | 'limit' | 'banned' | null>(null)
 const announcement = ref('')
 const problemBox = useTemplateRef<HTMLElement>('problemBox')
 const undoButton = useTemplateRef<HTMLButtonElement>('undoButton')
@@ -171,8 +172,9 @@ async function change(send: (asked: SetDetail) => Promise<Answer>) {
   if (typeof result === 'object') return true
   // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
   if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
-  if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken') problem.value = result
-  else problem.value = typeof read === 'object' ? 'stale' : 'staleUnread'
+  if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken' || result === 'banned') {
+    problem.value = result
+  } else problem.value = typeof read === 'object' ? 'stale' : 'staleUnread'
   await nextTick()
   problemBox.value?.focus()
   return false
@@ -188,8 +190,8 @@ async function edit(
     gone = result === 'gone'
     return result
   })
-  // Discarded elsewhere: there is nothing left to bring back.
-  if (gone && lastRemoved.value?.id === entryId) lastRemoved.value = null
+  // Discarded elsewhere, or banned: there is nothing left to bring back.
+  if ((gone || problem.value === 'banned') && lastRemoved.value?.id === entryId) lastRemoved.value = null
   return done
 }
 
@@ -203,6 +205,7 @@ async function pin(id: string, pinned: boolean) {
 async function removeEntry(entry: SetEntry) {
   if (busy()) return
   if (!(await edit(entry.id, { removed: true }))) return
+  lastBan.value = null
   lastRemoved.value = { id: entry.id, title: entry.type === 'track' ? entry.title : null }
   // The control that was pressed is gone.
   await nextTick()
@@ -215,6 +218,49 @@ async function undo() {
   if (!(await edit(id, { removed: false }))) return
   lastRemoved.value = null
   await focusOn(id, title === null ? 'remove' : 'pin')
+}
+
+// Banning a track or one of its artists.
+
+const banDialog = useTemplateRef('banDialog')
+const banNotice = useTemplateRef<HTMLElement>('banNotice')
+/** The track the dialog is about. */
+const banning = ref<Extract<SetEntry, { type: 'track' }> | null>(null)
+/** `''` for the track, or the ID of one of its artists. */
+const banChoice = ref('')
+/** What was banned last, to say it. */
+const lastBan = ref<{ title: string; text: string } | null>(null)
+
+function banFromMenu() {
+  banning.value = menuEntry.value!
+  banChoice.value = ''
+  menuDialog.value?.close()
+  banDialog.value?.open()
+}
+
+async function ban() {
+  if (busy()) return
+  const { id, title, artists, artistIds } = banning.value!
+  const artistId = banChoice.value
+  const name = artists[artistIds.indexOf(artistId)]
+  banDialog.value?.close()
+  lastBan.value = null
+  const before = tracks.value.length
+  const done = await change((from) => {
+    const asked: BanEntry = artistId
+      ? { revision: from.revision, kind: 'artist', artistId }
+      : { revision: from.revision, kind: 'track' }
+    return store.ban(from.id, id, asked)
+  })
+  if (!done) return
+  lastRemoved.value = null
+  lastBan.value = {
+    title: artistId ? t('set.ban.doneArtist', { name }) : t('set.ban.doneTrack', { title }),
+    text: t('set.ban.doneText', before - tracks.value.length),
+  }
+  // The control that was pressed is gone.
+  await nextTick()
+  banNotice.value?.focus()
 }
 
 // Alternatives and making the set again.
@@ -279,6 +325,7 @@ async function regenerate() {
     return store.regenerate(from.id, from.revision)
   })
   regenerating.value = false
+  if (done) lastBan.value = null
   // What was removed is discarded, also when only the answer was lost.
   if (done || (problem.value === 'failed' && set.value!.revision !== revision)) lastRemoved.value = null
   if (done) announcement.value = t('set.regenerate.done')
@@ -553,13 +600,18 @@ onMounted(async () => {
         :aria-label="t('set.list')"
       >
         <h2 class="sr-only">{{ t('set.list') }}</h2>
-        <div v-if="problem || lastRemoved" v-height data-notices class="sticky top-2 z-10 flex flex-col gap-2">
+        <div v-if="problem || lastRemoved || lastBan" v-height data-notices class="sticky top-2 z-10 flex flex-col gap-2">
           <div v-if="problem" ref="problemBox" tabindex="-1">
             <AppNotice
               :kind="problem === 'stale' ? 'warning' : 'error'"
               :title="t(`set.edit.${problem}.title`)"
               :text="t(`set.edit.${problem}.text`)"
             />
+          </div>
+          <div v-if="lastBan" ref="banNotice" tabindex="-1">
+            <AppNotice kind="success" :title="lastBan.title" :text="lastBan.text">
+              <div><RouterLink to="/cuenta" class="btn">{{ t('set.ban.toAccount') }}</RouterLink></div>
+            </AppNotice>
           </div>
           <AppNotice
             v-if="lastRemoved"
@@ -759,7 +811,39 @@ onMounted(async () => {
                 {{ t('set.edit.removeHere') }}
               </button>
             </li>
+            <li>
+              <button type="button" class="btn w-full justify-start border-transparent text-down" data-ban @click="banFromMenu">
+                {{ t('set.ban.open') }}
+              </button>
+            </li>
           </ul>
+        </template>
+      </AppDialog>
+
+      <AppDialog ref="banDialog" :title="t('set.ban.title')">
+        <template v-if="banning">
+          <p>{{ t('set.ban.text') }}</p>
+          <fieldset class="flex flex-col gap-1">
+            <legend class="sr-only">{{ t('set.ban.what') }}</legend>
+            <label class="flex min-h-11 cursor-pointer items-center gap-3">
+              <input v-model="banChoice" type="radio" name="ban" value="" class="size-5 shrink-0 accent-neon" />
+              <span class="min-w-0 wrap-anywhere">{{ t('set.ban.track', { title: banning.title }) }}</span>
+            </label>
+            <label
+              v-for="(artistId, i) in banning.artistIds"
+              :key="artistId"
+              class="flex min-h-11 cursor-pointer items-center gap-3"
+            >
+              <input v-model="banChoice" type="radio" name="ban" :value="artistId" class="size-5 shrink-0 accent-neon" />
+              <span class="min-w-0 wrap-anywhere">{{ t('set.ban.artist', { name: banning.artists[i] }) }}</span>
+            </label>
+          </fieldset>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn border-down bg-down text-booth hover:bg-down/80" data-confirm @click="ban">
+              {{ t('set.ban.confirm') }}
+            </button>
+            <button type="button" class="btn" @click="banDialog?.close()">{{ t('set.ban.cancel') }}</button>
+          </div>
         </template>
       </AppDialog>
 
