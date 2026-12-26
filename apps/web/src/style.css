@@ -159,6 +159,11 @@ body {
   @apply bg-booth text-ink antialiased;
 }
 
+/* The browser draws it in its own blue. */
+input[type='search']::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
 /* The default is the text color at half strength, unreadable in the light theme. */
 ::placeholder {
   color: var(--muted);
