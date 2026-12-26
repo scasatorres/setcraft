@@ -810,4 +810,127 @@ describe('editing a set', () => {
     await click(control(view, 'Fijar Second'))
     expect(sent[1]![1]).toEqual({ revision: 1, pinned: true })
   })
+
+  const candidate = (letter: string, over: object = {}) => ({
+    trackId: letter.repeat(22),
+    title: `Option ${letter}`,
+    artists: ['One'],
+    bpm: 126,
+    camelot: '8A',
+    url: `https://open.spotify.com/track/${letter.repeat(22)}`,
+    warnings: [],
+    ...over,
+  })
+  const offer = (letter: string, more: boolean) =>
+    Response.json({ alternatives: [candidate(letter)], more, missingArtists: ['FISHER'] })
+  const dialog = (heading: string) =>
+    [...document.querySelectorAll('dialog')].find((d) => d.querySelector('h2')?.textContent === heading)!
+  const inDialog = (heading: string, label: string) =>
+    [...dialog(heading).querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === label,
+    )!
+  const tap = async (element: HTMLElement) => {
+    element.click()
+    await flushPromises()
+  }
+
+  it('offers alternatives, then others, and places the one used', async () => {
+    const { view, sent } = await edit((body) => {
+      if ('page' in body) return body.page ? offer('b', false) : offer('a', true)
+      return answered(1, [1, 0], [2, 3])
+    })
+    const heading = 'Alternativas a «First»'
+
+    await click(control(view, 'Alternativas a First'))
+    expect(dialog(heading).textContent).toContain('Option a')
+    expect(dialog(heading).textContent).toContain('Faltan candidatas de: FISHER.')
+    await tap(inDialog(heading, 'Ver otras tres'))
+    expect(dialog(heading).textContent).toContain('Option b')
+    expect(inDialog(heading, 'Ver otras tres').getAttribute('aria-disabled')).toBe('true')
+    await tap(inDialog(heading, 'Usar Option b, de One'))
+
+    expect(sent).toEqual([
+      [`${path(0)}/alternatives`, { revision: 0, page: 0 }],
+      [`${path(0)}/alternatives`, { revision: 0, page: 1 }],
+      [path(0), { revision: 0, trackId: 'b'.repeat(22) }],
+    ])
+    expect(titles(view)).toEqual([['Second', 'First'], ['Third']])
+    expect(said(view)).toBe('«Option b» colocada. Transiciones recalculadas.')
+    expect(focused()).toBe('Fijar First')
+  })
+
+  it('keeps what was offered when the next ones cannot be read, and can try again', async () => {
+    let down = false
+    const { view } = await edit((body) =>
+      down ? Response.json({ error: 'catalog_unavailable' }, { status: 503 }) : offer(body.page ? 'b' : 'a', true),
+    )
+    const heading = 'Alternativas a «First»'
+    await click(control(view, 'Alternativas a First'))
+    down = true
+
+    await tap(inDialog(heading, 'Ver otras tres'))
+
+    expect(dialog(heading).textContent).toContain('Option a')
+    expect(dialog(heading).textContent).toContain('El catálogo no responde')
+    down = false
+    await tap(inDialog(heading, 'Volver a intentar'))
+    expect(dialog(heading).textContent).toContain('Option b')
+    expect(dialog(heading).textContent).not.toContain('El catálogo no responde')
+    expect(dialog(heading).contains(document.activeElement)).toBe(true)
+  })
+
+  it('ignores the alternatives that arrive after closing', async () => {
+    const answers: ((response: Response) => void)[] = []
+    const { view } = await edit(() => new Promise<Response>((resolve) => answers.push(resolve)))
+    await click(control(view, 'Alternativas a First'))
+    await tap(inDialog('Alternativas a «First»', 'Cerrar'))
+    await click(control(view, 'Alternativas a Second'))
+
+    answers[0]!(offer('a', false))
+    await flushPromises()
+
+    expect(dialog('Alternativas a «Second»').textContent).not.toContain('Option a')
+    expect(dialog('Alternativas a «Second»').textContent).toContain('Buscando candidatas…')
+  })
+
+  it.each([
+    [503, 'catalog_unavailable', 'El catálogo no responde'],
+    [429, 'too_many_sets', 'Has llegado al límite de hoy'],
+    [409, 'stale_revision', 'La sesión había cambiado'],
+  ])('says why it did not regenerate with a %i, changing nothing', async (status, error, message) => {
+    const { view } = await edit(() => Response.json({ error }, { status }))
+
+    await click(view.get('[data-regenerate]'))
+    await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
+
+    expect(view.text()).toContain(message)
+    expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+  })
+
+  it('says in separate sentences what regenerating does', async () => {
+    const pinned = { ...made.phases[0]!, entries: [{ ...titled(0, 'First'), pinned: true }, titled(1, 'Second')] }
+    const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [pinned, made.phases[1]] }))
+
+    await click(view.get('[data-regenerate]'))
+
+    expect(dialog('¿Regenerar lo no fijado?').querySelector('p')!.textContent).toBe(
+      'Se vuelven a buscar 2 canciones. Se queda 1 fijada, en su sitio. Los huecos se intentan rellenar. ' +
+        'Lo que hayas quitado se descarta. Cuenta como una de tus 20 sesiones del día.',
+    )
+  })
+
+  it('regenerates once confirmed, saying what changes, and drops the offer to undo', async () => {
+    const { view, sent } = await edit((body) => ('removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 0])))
+    await click(control(view, 'Quitar First'))
+
+    await click(view.get('[data-regenerate]'))
+    expect(dialog('¿Regenerar lo no fijado?').textContent).toContain('Se vuelven a buscar 2 canciones.')
+    expect(sent).toHaveLength(1)
+    await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
+
+    expect(sent[1]).toEqual([`/api/sets/${id}/regenerate`, { revision: 1 }])
+    expect(titles(view)).toEqual([['Second'], ['Third', 'First']])
+    expect(view.text()).not.toContain('Deshacer')
+    expect(said(view)).toBe('Sesión regenerada. Transiciones recalculadas.')
+  })
 })

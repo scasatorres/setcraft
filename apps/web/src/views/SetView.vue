@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { renameSetSchema, type EditEntry, type SetDetail, type SetEntry } from '@setcraft/shared'
+import {
+  renameSetSchema,
+  type Alternative,
+  type EditEntry,
+  type PhaseKey,
+  type SetDetail,
+  type SetEntry,
+} from '@setcraft/shared'
 import Sortable, { type SortableEvent } from 'sortablejs'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watchEffect, type ObjectDirective } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import AlternativesDialog from '../components/AlternativesDialog.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import SetCurve from '../components/SetCurve.vue'
@@ -84,7 +92,7 @@ const moving = ref<(Place & { id: string }) | null>(null)
 const grabbed = ref(false)
 /** The last one removed, to bring it back. Without title, a gap. */
 const lastRemoved = ref<{ id: string; title: string | null } | null>(null)
-const problem = ref<'stale' | 'staleUnread' | 'failed' | null>(null)
+const problem = ref<'stale' | 'staleUnread' | 'failed' | 'catalog' | 'taken' | 'limit' | null>(null)
 const announcement = ref('')
 const problemBox = useTemplateRef<HTMLElement>('problemBox')
 const undoButton = useTemplateRef<HTMLButtonElement>('undoButton')
@@ -131,15 +139,19 @@ const vHeight: ObjectDirective<HTMLElement> = {
   },
 }
 
-/** True once the change is made and shown. Otherwise the set is read again. */
-async function edit(entryId: string, change: { pinned: boolean } | { removed: boolean } | { move: Place }) {
+type Answer = Awaited<ReturnType<typeof store.edit>>
+
+/** True once the change is made and shown. Otherwise the set is read again if it may have changed. */
+async function change(send: (asked: SetDetail) => Promise<Answer>) {
   const asked = set.value!
   editing.value = true
   problem.value = null
   announcement.value = ''
-  const result = await store.edit(asked.id, entryId, { revision: asked.revision, ...change } as EditEntry)
-  let read: typeof result | 'missing' = result
-  if (result === 'stale' || result === 'failed') read = await store.get(asked.id)
+  const result = await send(asked)
+  let read: Answer | 'missing' = result
+  if (result === 'stale' || result === 'failed' || result === 'gone' || result === 'taken') {
+    read = await store.get(asked.id)
+  }
   if (!here) return false
   editing.value = false
   if (read === 'expired') {
@@ -159,10 +171,26 @@ async function edit(entryId: string, change: { pinned: boolean } | { removed: bo
   if (typeof result === 'object') return true
   // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
   if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
-  problem.value = result === 'failed' ? 'failed' : typeof read === 'object' ? 'stale' : 'staleUnread'
+  if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken') problem.value = result
+  else problem.value = typeof read === 'object' ? 'stale' : 'staleUnread'
   await nextTick()
   problemBox.value?.focus()
   return false
+}
+
+async function edit(
+  entryId: string,
+  asked: { pinned: boolean } | { removed: boolean } | { move: Place } | { trackId: string },
+) {
+  let gone = false
+  const done = await change(async (from) => {
+    const result = await store.edit(from.id, entryId, { revision: from.revision, ...asked } as EditEntry)
+    gone = result === 'gone'
+    return result
+  })
+  // Discarded elsewhere: there is nothing left to bring back.
+  if (gone && lastRemoved.value?.id === entryId) lastRemoved.value = null
+  return done
 }
 
 const busy = () => editing.value || grabbed.value
@@ -187,6 +215,73 @@ async function undo() {
   if (!(await edit(id, { removed: false }))) return
   lastRemoved.value = null
   await focusOn(id, title === null ? 'remove' : 'pin')
+}
+
+// Alternatives and making the set again.
+
+const alternativesDialog = useTemplateRef('alternativesDialog')
+const regenerateDialog = useTemplateRef('regenerateDialog')
+const regenerating = ref(false)
+
+const pinned = computed(() => tracks.value.filter((track) => track.pinned).length)
+const free = computed(() => entries.value.length - pinned.value)
+/** What the confirmation says, sentence by sentence: the template would glue them. */
+const regenerateText = computed(() => {
+  const changing = tracks.value.length - pinned.value
+  return [
+    changing && t('set.regenerate.changes', changing),
+    pinned.value && t('set.regenerate.keeps', pinned.value),
+    gaps.value && t('set.regenerate.gaps'),
+    t('set.regenerate.text'),
+  ]
+    .filter(Boolean)
+    .join(' ')
+})
+
+function askAlternatives(entry: SetEntry, phase: PhaseKey) {
+  if (busy()) return
+  const { id: setId, revision } = set.value!
+  const title = entry.type === 'track' ? entry.title : null
+  alternativesDialog.value?.open({ setId, entryId: entry.id, revision, title, phase })
+}
+
+function alternativesFromMenu() {
+  const entry = menuEntry.value!
+  const phase = set.value!.phases[placeOf(set.value!.phases, entry.id).phase]!.key
+  menuDialog.value?.close()
+  askAlternatives(entry, phase)
+}
+
+async function useAlternative(entryId: string, alternative: Alternative) {
+  if (busy()) return
+  if (!(await edit(entryId, { trackId: alternative.trackId }))) return
+  announcement.value = t('set.alternatives.used', { title: alternative.title })
+  await focusOn(entryId, 'pin')
+}
+
+/** The alternatives could not be asked for over this set: it is read again. */
+async function staleSet() {
+  await change(async () => 'stale')
+}
+
+function askRegenerate() {
+  if (busy() || !free.value) return
+  regenerateDialog.value?.open()
+}
+
+async function regenerate() {
+  if (busy()) return
+  regenerateDialog.value?.close()
+  regenerating.value = true
+  let revision = 0
+  const done = await change((from) => {
+    revision = from.revision
+    return store.regenerate(from.id, from.revision)
+  })
+  regenerating.value = false
+  // What was removed is discarded, also when only the answer was lost.
+  if (done || (problem.value === 'failed' && set.value!.revision !== revision)) lastRemoved.value = null
+  if (done) announcement.value = t('set.regenerate.done')
 }
 
 /** Where a track is, to be said. */
@@ -313,6 +408,7 @@ const icons = {
   pin: 'M9 3h6l-1 7 3 3v2H7v-2l3-3zM12 15v6',
   remove: 'M6 6l12 12M18 6L6 18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  swap: 'M7 7h12l-3-3M17 17H5l3 3',
 }
 
 function askName() {
@@ -419,6 +515,28 @@ onMounted(async () => {
           <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
           <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
         </p>
+        <div class="flex flex-col gap-2">
+          <button
+            type="button"
+            class="btn self-start"
+            data-regenerate
+            :aria-disabled="editing || !free"
+            :aria-describedby="free ? undefined : 'nothing-to-regenerate'"
+            @click="askRegenerate"
+          >
+            {{ t('set.regenerate.open') }}
+          </button>
+          <p v-if="!free" id="nothing-to-regenerate" class="text-sm text-muted">
+            {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
+          </p>
+          <div role="status" class="flex flex-col gap-1">
+            <template v-if="regenerating">
+              <strong>{{ t('set.regenerate.searching') }}</strong>
+              <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.regenerate.searching')" />
+              <span class="text-sm text-muted">{{ t('set.regenerate.pinnedStay') }}</span>
+            </template>
+          </div>
+        </div>
         <AppNotice
           v-if="set.missingArtists.length"
           kind="warning"
@@ -534,6 +652,19 @@ onMounted(async () => {
                   </button>
                   <button
                     type="button"
+                    data-action="alternatives"
+                    class="btn hidden border-transparent px-0 text-muted lg:inline-flex"
+                    :aria-label="t('set.alternatives.of', { title: entry.title })"
+                    aria-haspopup="dialog"
+                    :aria-disabled="editing"
+                    @click="askAlternatives(entry, phase.key)"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path :d="icons.swap" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
                     data-action="remove"
                     class="btn hidden border-transparent px-0 text-muted lg:inline-flex"
                     :aria-label="t('set.edit.remove', { title: entry.title })"
@@ -563,6 +694,16 @@ onMounted(async () => {
                 <strong>{{ t('set.gap.title', { n: set.trackMinutes.toLocaleString(locale) }) }}</strong>
                 <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason === 'used' && set.settings.allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
                 <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    data-action="alternatives"
+                    class="btn"
+                    aria-haspopup="dialog"
+                    :aria-disabled="editing"
+                    @click="askAlternatives(entry, phase.key)"
+                  >
+                    {{ t('set.gap.candidates') }}
+                  </button>
                   <RouterLink
                     :to="{ path: '/crear', query: sameSettings }"
                     class="btn"
@@ -599,6 +740,11 @@ onMounted(async () => {
           </p>
           <ul class="flex flex-col divide-y divide-edge">
             <li>
+              <button type="button" class="btn w-full justify-start border-transparent" @click="alternativesFromMenu">
+                {{ t('set.alternatives.ask') }}
+              </button>
+            </li>
+            <li>
               <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, -1)" @click="fromMenu(-1)">
                 {{ t('set.edit.up') }}
               </button>
@@ -615,6 +761,21 @@ onMounted(async () => {
             </li>
           </ul>
         </template>
+      </AppDialog>
+
+      <AlternativesDialog
+        ref="alternativesDialog"
+        @use="useAlternative"
+        @stale="staleSet"
+        @expired="router.push('/entrar')"
+      />
+
+      <AppDialog ref="regenerateDialog" :title="t('set.regenerate.title')">
+        <p>{{ regenerateText }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" data-confirm @click="regenerate">{{ t('set.regenerate.confirm') }}</button>
+          <button type="button" class="btn" @click="regenerateDialog?.close()">{{ t('set.regenerate.cancel') }}</button>
+        </div>
       </AppDialog>
 
       <AppDialog ref="renameDialog" :title="t('set.rename.open')" :busy="pending">

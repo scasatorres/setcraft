@@ -5,10 +5,13 @@ export {
   camelot,
   generateSet,
   moveEntry,
+  rankAlternatives,
   remainingMinutes,
   transition,
+  type AlternativesInput,
   type Candidate,
   type EngineInput,
+  type FixedTrack,
   type ProposedEntry,
 } from './engine'
 export { setsRouter, type SetsDependencies } from './router'

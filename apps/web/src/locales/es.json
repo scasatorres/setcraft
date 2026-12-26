@@ -334,8 +334,9 @@
       "used": "Las canciones entre {from} y {to} BPM ya están en esta sesión o en otras tuyas.",
       "usedHere": "Las canciones entre {from} y {to} BPM ya están en esta sesión.",
       "artist": "Las canciones que quedan entre {from} y {to} BPM repetirían artista seguido.",
-      "transition": "Las canciones que quedan entre {from} y {to} BPM saltan más del 6 % desde la anterior.",
-      "change": "Cambiar ajustes"
+      "transition": "Las canciones que quedan entre {from} y {to} BPM saltan más del 6 % desde la anterior o hasta la siguiente.",
+      "change": "Cambiar ajustes",
+      "candidates": "Ver candidatas cercanas"
     },
     "attribution": "Títulos y artistas de Spotify, a través de ReccoBeats.",
     "incomplete": {
@@ -400,6 +401,18 @@
       "failed": {
         "title": "No se ha confirmado el cambio",
         "text": "Comprueba tu conexión. Mira cómo ha quedado la sesión antes de repetirlo."
+      },
+      "catalog": {
+        "title": "El catálogo no responde",
+        "text": "Tu sesión no ha cambiado. Vuelve a intentarlo en un rato."
+      },
+      "taken": {
+        "title": "Esa canción ya no se puede usar",
+        "text": "Puede que haya entrado en otra de tus sesiones. Pide alternativas otra vez."
+      },
+      "limit": {
+        "title": "Has llegado al límite de hoy",
+        "text": "Entre crear y regenerar puedes hacer 20 sesiones al día. Tu sesión no ha cambiado."
       }
     },
     "rename": {
@@ -423,6 +436,47 @@
         "title": "No se ha confirmado el borrado",
         "text": "Comprueba tu conexión y vuelve a intentarlo."
       }
+    },
+    "alternatives": {
+      "ask": "Pedir alternativas",
+      "of": "Alternativas a {title}",
+      "title": "Alternativas a «{title}»",
+      "gapTitle": "Candidatas para el hueco",
+      "text": "Candidatas de {phase} que encajan entre la anterior y la siguiente.",
+      "searching": "Buscando candidatas…",
+      "shown": "Tanda {page}: {n} en la lista.",
+      "fits": "Encaja sin avisos",
+      "use": "Usar",
+      "useOf": "Usar {title}, de {artists}",
+      "more": "Ver otras tres",
+      "noMore": "No hay más candidatas.",
+      "none": "No hay candidatas para este sitio entre los artistas de la sesión.",
+      "used": "«{title}» colocada. Transiciones recalculadas.",
+      "retry": "Volver a intentar",
+      "incomplete": "Faltan candidatas de: {artists}.",
+      "catalog": {
+        "title": "El catálogo no responde",
+        "text": "Tu sesión no ha cambiado."
+      },
+      "failed": {
+        "title": "No se han podido pedir las alternativas",
+        "text": "Tu sesión no ha cambiado. Comprueba tu conexión."
+      }
+    },
+    "regenerate": {
+      "open": "Regenerar lo no fijado",
+      "title": "¿Regenerar lo no fijado?",
+      "changes": "Se vuelven a buscar {n} canciones. | Se vuelve a buscar {n} canción. | Se vuelven a buscar {n} canciones.",
+      "keeps": "Se quedan {n} fijadas, en su sitio. | Se queda {n} fijada, en su sitio. | Se quedan {n} fijadas, en su sitio.",
+      "gaps": "Los huecos se intentan rellenar.",
+      "text": "Lo que hayas quitado se descarta. Cuenta como una de tus 20 sesiones del día.",
+      "confirm": "Regenerar",
+      "cancel": "Cancelar",
+      "searching": "Buscando canciones nuevas…",
+      "pinnedStay": "Las fijadas se quedan.",
+      "done": "Sesión regenerada. Transiciones recalculadas.",
+      "allPinned": "Todo está fijado: suelta alguna canción para regenerar.",
+      "empty": "No queda nada que regenerar."
     }
   },
   "artists": {

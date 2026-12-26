@@ -362,6 +362,40 @@ export const editEntrySchema = z.union([
   z.strictObject({ revision, removed: z.boolean() }),
   /** `index` among the entries of that phase once this one is out of its place. */
   z.strictObject({ revision, move: z.strictObject({ phase: place, index: place }) }),
+  /** One of the alternatives of the entry, to take its place. */
+  z.strictObject({ revision, trackId: spotifyIdSchema }),
 ])
 
 export type EditEntry = z.infer<typeof editEntrySchema>
+
+/** Body of POST /api/sets/:id/entries/:entryId/alternatives. Pages of three, from 0. */
+export const askAlternativesSchema = z.strictObject({ revision, page: place })
+
+export const ALTERNATIVES_PER_PAGE = 3
+
+/** Answer to it. */
+export const alternativesSchema = z.object({
+  alternatives: z.array(
+    z.object({
+      trackId: spotifyIdSchema,
+      title: z.string(),
+      artists: z.array(z.string()),
+      bpm: z.number(),
+      camelot: z.string().nullable(),
+      url: z.url(),
+      /** Of the transitions from the previous track and to the next one. */
+      warnings: transitionSchema.shape.warnings,
+    }),
+  ),
+  /** There are more after these. */
+  more: z.boolean(),
+  /** Names of the artists of the set the catalog did not answer for now. */
+  missingArtists: z.array(z.string()),
+})
+
+export type Alternatives = z.infer<typeof alternativesSchema>
+
+export type Alternative = Alternatives['alternatives'][number]
+
+/** Body of POST /api/sets/:id/regenerate, which answers with the set. */
+export const regenerateSchema = z.strictObject({ revision })
