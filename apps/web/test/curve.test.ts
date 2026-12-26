@@ -8,7 +8,7 @@ const track = (position: number, bpm: number | null, energy: number | null, warn
   pinned: false,
   position,
   title: 'Same title',
-  artists: ['One'],
+  artists: ['One'], artistIds: [],
   bpm,
   camelot: null,
   energy,

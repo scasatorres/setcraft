@@ -128,6 +128,27 @@
       "confirm": "Delete my data",
       "cancel": "Cancel",
       "label": "The owner keeps the nickname they gave you until they remove it from their list."
+    },
+    "bans": {
+      "title": "Bans",
+      "text": "What you ban is not proposed in your sets. You ban from a track of a set.",
+      "empty": "You have not banned anything.",
+      "loading": "Loading your bans…",
+      "artist": "Artist",
+      "track": "Track by {artists}",
+      "lift": "Lift ban",
+      "liftArtist": "Lift the ban on the artist {name}",
+      "liftTrack": "Lift the ban on the track {name}, by {artists}",
+      "lifted": "Ban on “{name}” lifted.",
+      "error": {
+        "title": "Your bans could not be loaded",
+        "text": "They are still saved. Check your connection and try again.",
+        "reload": "Load again"
+      },
+      "failed": {
+        "title": "The change was not confirmed",
+        "text": "Check your connection and try again."
+      }
     }
   },
   "dialog": {
@@ -408,11 +429,15 @@
       },
       "taken": {
         "title": "That track can no longer be used",
-        "text": "It may be in another of your sets now. Ask for alternatives again."
+        "text": "It may have gone into another of your sets, or you may have banned it. Ask for alternatives again."
       },
       "limit": {
         "title": "You have reached today's limit",
         "text": "Creating and regenerating add up to 20 sets a day. Your set has not changed."
+      },
+      "banned": {
+        "title": "It is banned",
+        "text": "It cannot come back to the set."
       }
     },
     "rename": {
@@ -477,6 +502,20 @@
       "done": "Set regenerated. Transitions recalculated.",
       "allPinned": "Everything is pinned: unpin a track to regenerate.",
       "empty": "There is nothing left to regenerate."
+    },
+    "ban": {
+      "open": "Ban track or artist",
+      "title": "What do you want to ban?",
+      "text": "What you ban leaves this set, even if pinned, and will not be proposed again. Your other saved sets do not change.",
+      "what": "What to ban",
+      "track": "Only the track “{title}”",
+      "artist": "Everything by {name}",
+      "confirm": "Ban",
+      "cancel": "Cancel",
+      "doneTrack": "“{title}” banned",
+      "doneArtist": "Everything by {name} banned",
+      "doneText": "{n} tracks left this set. | {n} track left this set. | {n} tracks left this set.",
+      "toAccount": "See bans"
     }
   },
   "artists": {

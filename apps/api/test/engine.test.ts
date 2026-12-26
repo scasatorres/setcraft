@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { titleKey } from '../src/modules/catalog'
 import {
+  banned,
   camelot,
   generateSet,
   moveEntry,
@@ -493,5 +494,26 @@ describe('making a set again', () => {
 
     for (const seed of [1, 2, 3]) expect(one([candidates[0]!], seed)).toEqual(['new'])
     expect(one(candidates, 1)).toHaveLength(1)
+  })
+})
+
+describe('bans', () => {
+  const is = banned({
+    songs: [song('one', { isrc: 'ES1', artistIds: ['a'] })],
+    artistIds: ['x'],
+  })
+
+  it.each([
+    ['the banned track', song('one')],
+    ['the same recording under another ID', song('two', { isrc: 'ES1' })],
+    ['another version by one of its artists', song('two', { titleKey: 'one', artistIds: ['b', 'a'] })],
+    ['a track that credits a banned artist after another', song('two', { artistIds: ['b', 'x'] })],
+  ])('holds for %s', (_case, candidate) => {
+    expect(is(candidate)).toBe(true)
+  })
+
+  it('does not hold for the same title by someone else, nor for other songs of the artist of a banned one', () => {
+    expect(is(song('two', { titleKey: 'one', artistIds: ['b'] }))).toBe(false)
+    expect(is(song('two', { artistIds: ['a'] }))).toBe(false)
   })
 })

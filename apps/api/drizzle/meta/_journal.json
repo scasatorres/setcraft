@@ -64,6 +64,13 @@
       "when": 1798247588556,
       "tag": "0008_solid_rhino",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798281596742,
+      "tag": "0009_talented_vulcan",
+      "breakpoints": true
     }
   ]
 }

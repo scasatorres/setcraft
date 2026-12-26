@@ -128,6 +128,27 @@
       "confirm": "Borrar mis datos",
       "cancel": "Cancelar",
       "label": "El propietario conserva el apodo que te puso hasta que lo quite de su lista."
+    },
+    "bans": {
+      "title": "Vetos",
+      "text": "Lo que vetas no se propone en tus sesiones. Se veta desde una canción de una sesión.",
+      "empty": "No tienes nada vetado.",
+      "loading": "Cargando tus vetos…",
+      "artist": "Artista",
+      "track": "Canción de {artists}",
+      "lift": "Quitar veto",
+      "liftArtist": "Quitar veto al artista {name}",
+      "liftTrack": "Quitar veto a la canción {name}, de {artists}",
+      "lifted": "Veto de «{name}» quitado.",
+      "error": {
+        "title": "No se han podido cargar tus vetos",
+        "text": "Siguen guardados. Comprueba tu conexión y vuelve a intentarlo.",
+        "reload": "Volver a cargar"
+      },
+      "failed": {
+        "title": "No se ha confirmado el cambio",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
     }
   },
   "dialog": {
@@ -408,11 +429,15 @@
       },
       "taken": {
         "title": "Esa canción ya no se puede usar",
-        "text": "Puede que haya entrado en otra de tus sesiones. Pide alternativas otra vez."
+        "text": "Puede que haya entrado en otra de tus sesiones o que la hayas vetado. Pide alternativas otra vez."
       },
       "limit": {
         "title": "Has llegado al límite de hoy",
         "text": "Entre crear y regenerar puedes hacer 20 sesiones al día. Tu sesión no ha cambiado."
+      },
+      "banned": {
+        "title": "Está vetada",
+        "text": "No puede volver a la sesión."
       }
     },
     "rename": {
@@ -477,6 +502,20 @@
       "done": "Sesión regenerada. Transiciones recalculadas.",
       "allPinned": "Todo está fijado: suelta alguna canción para regenerar.",
       "empty": "No queda nada que regenerar."
+    },
+    "ban": {
+      "open": "Vetar canción o artista",
+      "title": "¿Qué quieres vetar?",
+      "text": "Lo vetado sale de esta sesión, también si está fijado, y no se propondrá más. Tus otras sesiones guardadas no cambian.",
+      "what": "Qué vetar",
+      "track": "Solo la canción «{title}»",
+      "artist": "Todo lo de {name}",
+      "confirm": "Vetar",
+      "cancel": "Cancelar",
+      "doneTrack": "«{title}» vetada",
+      "doneArtist": "Todo lo de {name} vetado",
+      "doneText": "Han salido {n} canciones de esta sesión. | Ha salido {n} canción de esta sesión. | Han salido {n} canciones de esta sesión.",
+      "toAccount": "Ver vetos"
     }
   },
   "artists": {

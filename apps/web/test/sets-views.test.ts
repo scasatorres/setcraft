@@ -934,3 +934,127 @@ describe('editing a set', () => {
     expect(said(view)).toBe('Sesión regenerada. Transiciones recalculadas.')
   })
 })
+
+describe('banning', () => {
+  const artistId = (n: number) => `artist${n}`.padEnd(22, '0')
+  const credited = { artists: ['One', 'Two'], artistIds: [artistId(1), artistId(2)] }
+  const first = track(0, { title: 'First', ...credited })
+  const made = { ...detail, phases: [{ ...detail.phases[0]!, entries: [first, track(1, { title: 'Second' })] }] }
+  const without = { ...made, revision: 1, phases: [{ ...made.phases[0]!, entries: [made.phases[0]!.entries[1]!] }] }
+  const click = async (element: Element | null | undefined) => {
+    ;(element as HTMLElement).click()
+    await flushPromises()
+  }
+  const openDialog = () => document.querySelector('dialog[open]')!
+  const named = (text: string) => [...openDialog().querySelectorAll('button')].find((b) => b.textContent!.trim() === text)
+  async function choosing(answer: (body: unknown, path: string) => Response) {
+    const opened = await open(`/sesiones/${id}`, (path, method, body) =>
+      method === 'GET' ? Response.json(made) : answer(JSON.parse(body!), path),
+    )
+    await click(opened.view.get('button[aria-label="Más acciones para First"]').element)
+    await click(named('Vetar canción o artista'))
+    return opened
+  }
+
+  it.each([
+    [0, { revision: 0, kind: 'track' }, '«First» vetada'],
+    [2, { revision: 0, kind: 'artist', artistId: artistId(2) }, 'Todo lo de Two vetado'],
+  ])('sends what was chosen and says what left (option %i)', async (option, sent, said) => {
+    const requests: unknown[] = []
+    const { view } = await choosing((body, path) => {
+      requests.push([path, body])
+      return Response.json(without)
+    })
+    expect([...openDialog().querySelectorAll('label')].map((label) => label.textContent!.trim())).toEqual([
+      'Solo la canción «First»',
+      'Todo lo de One',
+      'Todo lo de Two',
+    ])
+    const radio = openDialog().querySelectorAll('input')[option]!
+    radio.checked = true
+    radio.dispatchEvent(new Event('change'))
+
+    await click(named('Vetar'))
+
+    expect(requests).toEqual([[`/api/sets/${id}/entries/${entryId(0)}/ban`, sent]])
+    expect(view.text()).toContain(said)
+    expect(view.text()).toContain('Ha salido 1 canción de esta sesión.')
+    expect(view.findAll('li[data-entry]')).toHaveLength(1)
+    expect(document.activeElement?.textContent).toContain(said)
+  })
+
+  it('says that a ban was not confirmed, keeping the set', async () => {
+    const { view } = await choosing(() => new Response(null, { status: 500 }))
+
+    await click(named('Vetar'))
+
+    expect(view.text()).toContain('No se ha confirmado el cambio')
+    expect(view.findAll('li[data-entry]')).toHaveLength(2)
+  })
+})
+
+describe('the bans of the account', () => {
+  const bans = [
+    { id: '20000000-0000-4000-8000-000000000001', kind: 'track', name: 'Same', artists: ['One'] },
+    { id: '20000000-0000-4000-8000-000000000002', kind: 'track', name: 'Same', artists: ['One'] },
+  ]
+  const lifts = (view: Awaited<ReturnType<typeof open>>['view']) => view.findAll('[data-lift]')
+  const click = async (element: { trigger(event: string): unknown }) => {
+    await element.trigger('click')
+    await flushPromises()
+  }
+
+  it('lifts one of two that look alike, moving the focus to what is left', async () => {
+    const lifted: string[] = []
+    const { view } = await open('/cuenta', (path, method) => {
+      if (method !== 'DELETE') return Response.json({ bans })
+      lifted.push(path)
+      return new Response(null, { status: 204 })
+    })
+    expect(lifts(view)).toHaveLength(2)
+
+    await click(lifts(view)[0]!)
+
+    expect(lifted).toEqual([`/api/bans/${bans[0]!.id}`])
+    expect(lifts(view)).toHaveLength(1)
+    expect(document.activeElement).toBe(lifts(view)[0]!.element)
+
+    await click(lifts(view)[0]!)
+
+    expect(view.text()).toContain('No tienes nada vetado.')
+    expect(document.activeElement?.textContent).toBe('Vetos')
+  })
+
+  it('keeps the ban when lifting it fails, saying so in its row and bringing it into view', async () => {
+    const scrolled: Element[] = []
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this)
+    })
+    const { view } = await open('/cuenta', (_path, method) =>
+      method === 'DELETE' ? new Response(null, { status: 500 }) : Response.json({ bans }),
+    )
+
+    await click(lifts(view)[1]!)
+
+    const [first, second] = view.findAll('li').filter((row) => row.find('[data-lift]').exists())
+    expect(lifts(view)).toHaveLength(2)
+    expect(first!.text()).not.toContain('No se ha confirmado el cambio')
+    expect(second!.text()).toContain('No se ha confirmado el cambio')
+    expect(scrolled).toHaveLength(1)
+    expect(second!.element.contains(scrolled[0]!)).toBe(true)
+  })
+
+  it('says that the list could not be loaded, and loads it again', async () => {
+    let down = true
+    const { view } = await open('/cuenta', () =>
+      down ? new Response(null, { status: 500 }) : Response.json({ bans: [] }),
+    )
+    expect(view.text()).toContain('No se han podido cargar tus vetos')
+    expect(view.text()).not.toContain('No tienes nada vetado.')
+    down = false
+
+    await click(view.get('[data-reload]'))
+
+    expect(view.text()).toContain('No tienes nada vetado.')
+  })
+})
