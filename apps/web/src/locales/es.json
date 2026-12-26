@@ -149,6 +149,24 @@
         "title": "No se ha confirmado el cambio",
         "text": "Comprueba tu conexión y vuelve a intentarlo."
       }
+    },
+    "corrections": {
+      "title": "Tus correcciones",
+      "text": "El BPM y la tonalidad que has escrito. Valen en todas tus sesiones, solo para ti.",
+      "loading": "Cargando tus correcciones",
+      "empty": "No has corregido nada.",
+      "restore": "Volver al original",
+      "restoreOf": "Volver al original: {name}, de {artists}",
+      "restored": "«{name}» vuelve a sus datos originales.",
+      "error": {
+        "title": "No se han podido cargar tus correcciones",
+        "text": "Siguen guardadas. Comprueba tu conexión y vuelve a intentarlo.",
+        "reload": "Volver a cargar"
+      },
+      "failed": {
+        "title": "No se ha confirmado el cambio",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
     }
   },
   "dialog": {

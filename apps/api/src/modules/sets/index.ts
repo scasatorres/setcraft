@@ -2,6 +2,7 @@
 export { referenceArtists } from './artists'
 export { artistsRouter, type ArtistsDependencies } from './artists-router'
 export { bansRouter, type BansDependencies } from './bans'
+export { correctionsRouter, type CorrectionsDependencies } from './corrections'
 export {
   banned,
   camelot,

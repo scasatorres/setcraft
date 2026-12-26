@@ -425,6 +425,21 @@ export const correctEntrySchema = z.strictObject({
 
 export type CorrectEntry = z.infer<typeof correctEntrySchema>
 
+/** Body of GET /api/corrections, by title. A track is corrected once per user. */
+export const correctionListSchema = z.object({
+  corrections: z.array(
+    z.object({
+      trackId: spotifyIdSchema,
+      title: z.string(),
+      artists: z.array(z.string()),
+      /** What was written; null where nothing. */
+      ...soundShape,
+    }),
+  ),
+})
+
+export type TrackCorrection = z.infer<typeof correctionListSchema>['corrections'][number]
+
 /** Body of POST /api/sets/:id/regenerate, which answers with the set. */
 export const regenerateSchema = z.strictObject({ revision })
 

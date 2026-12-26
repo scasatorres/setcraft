@@ -746,8 +746,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           const chosen = ranked.find((c) => c.trackId === change.trackId)
           if (!chosen) throw new Refused(409, 'track_unavailable')
           const { trackId } = chosen
-          const written = await correctionsOf(tx, userId)
-          const { bpm, camelot } = written.has(trackId)
+          // As that ranking read it: a correction restored meanwhile must not leave its values in the set.
+          const { bpm, camelot } = chosen.corrected
             ? uncorrected(loaded!.tracks.find((track) => track.id === trackId)!, chosen.bpm)
             : chosen
           await tx

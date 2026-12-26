@@ -149,6 +149,24 @@
         "title": "The change was not confirmed",
         "text": "Check your connection and try again."
       }
+    },
+    "corrections": {
+      "title": "Your corrections",
+      "text": "The BPM and keys you have written. They apply to all your sets, only for you.",
+      "loading": "Loading your corrections",
+      "empty": "You have not corrected anything.",
+      "restore": "Back to original",
+      "restoreOf": "Back to original: {name}, by {artists}",
+      "restored": "“{name}” is back to its original data.",
+      "error": {
+        "title": "Your corrections could not be loaded",
+        "text": "They are still saved. Check your connection and try again.",
+        "reload": "Load again"
+      },
+      "failed": {
+        "title": "The change was not confirmed",
+        "text": "Check your connection and try again."
+      }
     }
   },
   "dialog": {

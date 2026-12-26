@@ -1133,3 +1133,45 @@ describe('correcting a track', () => {
     expect(view.findAll('li[data-entry]')).toHaveLength(2)
   })
 })
+
+describe('the corrections of the account', () => {
+  const corrections = ['a', 'b'].map((letter) => ({
+    trackId: letter.repeat(22),
+    title: 'Same',
+    artists: ['One'],
+    bpm: 124.5,
+    camelot: null,
+  }))
+  const account = (restore: () => Response) => {
+    const restored: string[] = []
+    return open('/cuenta', (path, method) => {
+      if (path.startsWith('/api/bans')) return Response.json({ bans: [] })
+      if (method !== 'DELETE') return Response.json({ corrections })
+      restored.push(path)
+      return restore()
+    }).then((opened) => ({ ...opened, restored }))
+  }
+
+  it('undoes one of two that look alike, moving the focus to the other', async () => {
+    const { view, restored } = await account(() => new Response(null, { status: 204 }))
+    expect(view.text()).toContain('124,5 BPM')
+
+    await view.findAll('[data-restore]')[0]!.trigger('click')
+    await flushPromises()
+
+    expect(restored).toEqual([`/api/corrections/${'a'.repeat(22)}`])
+    expect(view.findAll('[data-restore]')).toHaveLength(1)
+    expect(document.activeElement).toBe(view.get('[data-restore]').element)
+  })
+
+  it('keeps it when undoing fails, saying so in its row', async () => {
+    const { view } = await account(() => new Response(null, { status: 500 }))
+
+    await view.findAll('[data-restore]')[1]!.trigger('click')
+    await flushPromises()
+
+    const [first, second] = view.findAll('li').filter((row) => row.find('[data-restore]').exists())
+    expect(first!.text()).not.toContain('No se ha confirmado el cambio')
+    expect(second!.text()).toContain('No se ha confirmado el cambio')
+  })
+})

@@ -13,7 +13,7 @@ import {
   userLimit,
   type IdentityOptions,
 } from './modules/identity'
-import { artistsRouter, bansRouter, setsRouter } from './modules/sets'
+import { artistsRouter, bansRouter, correctionsRouter, setsRouter } from './modules/sets'
 
 const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
@@ -60,6 +60,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     const signedIn = requireUser(db, auth)
     app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
     app.use('/api/bans', bansRouter({ db, requireUser: signedIn }))
+    app.use('/api/corrections', correctionsRouter({ db, requireUser: signedIn }))
     app.use(
       '/api/artists',
       artistsRouter({
@@ -72,7 +73,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
       }),
     )
   } else {
-    app.use(['/api/sets', '/api/artists', '/api/bans'], (_request, response) => {
+    app.use(['/api/sets', '/api/artists', '/api/bans', '/api/corrections'], (_request, response) => {
       response.status(503).json({ error: 'login_unavailable' })
     })
   }

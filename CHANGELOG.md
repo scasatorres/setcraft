@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- Correcciones: «Corregir BPM y tonalidad» en una canción (o «Escribirlos» si faltan) cambia sus datos solo para ti, en todas tus sesiones y al crear, regenerar y pedir alternativas. Se marcan como «Corregido por ti», las transiciones y la curva se recalculan y se puede volver a los datos originales.
+- Correcciones: «Corregir BPM y tonalidad» en una canción (o «Escribirlos» si faltan) cambia sus datos solo para ti, en todas tus sesiones y al crear, regenerar y pedir alternativas. Se marcan como «Corregido por ti», las transiciones y la curva se recalculan y se puede volver a los datos originales. En «Cuenta», «Tus correcciones» las lista y cada una se puede deshacer con «Volver al original», aunque la canción ya no esté en ninguna sesión.
 - Vetos: «Vetar canción o artista» en una canción saca de la sesión la canción, o todo lo de ese artista, también lo fijado, y no se vuelve a proponer al crear, regenerar ni en las alternativas. Vetar una canción veta también sus otras versiones. Las demás sesiones guardadas no cambian. En «Cuenta» está la lista, con «Quitar veto».
 - Alternativas: para una canción o un hueco, tres candidatas de los artistas de la sesión que encajan en la fase y entre la anterior y la siguiente, con sus avisos, y «Ver otras tres». No repiten canciones de la sesión ni, salvo que permitas repetidas, de tus otras sesiones. Al usar una, se recalcula la sesión. Pedirlas no gasta cupo.
 - Regenerar lo no fijado, con confirmación: las fijadas se quedan en su posición, lo demás se vuelve a buscar (se evitan las canciones que había mientras haya otras) y lo quitado se descarta. La sesión conserva su duración actual. Cuenta como una de las 20 sesiones en 24 horas.

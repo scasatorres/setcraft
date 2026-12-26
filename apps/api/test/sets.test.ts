@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { alternativesSchema, banListSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
+import { alternativesSchema, banListSchema, correctionListSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
 import type { Express } from 'express'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1200,6 +1200,28 @@ describe('corrections', () => {
     )
     expect((await correct(cookie, id, second!.id, sent(1, 124))).status).toBe(400)
     expect(await count('track_overrides')).toBe(0)
+  })
+
+  it('lists them for their owner alone, and undoes one even without its set', async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id, set } = await made(owner)
+    const [first] = tracksOf(set)
+    await correct(owner, id, first!.id, sent(0, 150))
+    await call(`/api/sets/${id}`, { method: 'DELETE', cookie: owner })
+    const listed = async (cookie: string) =>
+      correctionListSchema.parse((await call('/api/corrections', { cookie })).body).corrections
+    const restore = (cookie: string) => call(`/api/corrections/${trackId(first!.url)}`, { method: 'DELETE', cookie })
+
+    expect(await listed(owner)).toEqual([
+      { trackId: trackId(first!.url), title: first!.title, artists: first!.artists, bpm: 150, camelot: null },
+    ])
+    expect(await listed(friend)).toEqual([])
+    expect((await restore(friend)).status).toBe(404)
+    expect((await restore('')).status).toBe(401)
+    expect((await call('/api/corrections')).status).toBe(401)
+    expect((await restore(owner)).status).toBe(204)
+    expect(await listed(owner)).toEqual([])
   })
 
   it('goes away with the data of the person', async () => {
