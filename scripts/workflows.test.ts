@@ -4,12 +4,15 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import playwright from '../playwright.config'
 
 interface Job {
   needs?: string | string[]
   if?: string
   uses?: string
   environment?: string
+  'timeout-minutes'?: number
+  strategy?: { matrix: { include: { projects: string }[] } }
   secrets?: unknown
   permissions?: Record<string, string>
   steps?: { uses?: string; run?: string; env?: Record<string, string> }[]
@@ -52,6 +55,23 @@ describe.each(files)('%s', (file) => {
 it('runs the checks of pull requests without secrets', () => {
   expect(Object.keys(workflow('ci.yml').on)).toEqual(['pull_request', 'workflow_call'])
   expect(text('ci.yml')).not.toContain('secrets.')
+})
+
+describe('checks', () => {
+  const { jobs } = workflow('ci.yml')
+
+  it('limits every job to 10 minutes', () => {
+    for (const job of Object.values(jobs)) expect(job['timeout-minutes']).toBe(10)
+  })
+
+  it('runs every Playwright project in exactly one job of the matrix', () => {
+    const run = jobs.e2e.strategy!.matrix.include.flatMap(({ projects }) =>
+      [...projects.matchAll(/--project=(\S+)/g)].map(([, name]) => name),
+    )
+
+    expect(run.sort()).toEqual(playwright.projects!.map(({ name }) => name).sort())
+    expect(jobs.e2e.steps!.at(-1)!.run).toContain('playwright test ${{ matrix.projects }}')
+  })
 })
 
 describe('deploy', () => {

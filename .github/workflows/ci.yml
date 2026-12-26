@@ -12,7 +12,7 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    services:
+    services: &services
       postgres:
         image: postgres:17
         env:
@@ -27,7 +27,7 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
-    env:
+    env: &env
       DATABASE_URL: postgres://setcraft@127.0.0.1:5432/setcraft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +50,33 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  # The browser tests, split so that each job stays under its limit. Every job has its
+  # own database.
+  e2e:
+    name: e2e (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api and mobile
+            projects: --project=api --project=mobile
+          - name: desktop
+            projects: --project=desktop
+    services: *services
+    env: *env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      # Applies the migrations, builds and runs the browser tests.
-      - run: pnpm e2e
+      # Like `pnpm e2e`, which takes no arguments.
+      - run: pnpm db:migrate && pnpm build && pnpm exec playwright test ${{ matrix.projects }}
