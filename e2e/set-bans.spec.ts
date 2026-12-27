@@ -253,7 +253,9 @@ async function twoBans(page: Page) {
   await ban(page.request, id, next.entry)
   const made = await bans(page.request)
   expect(made).toHaveLength(2)
-  const [track, other] = made
+  // By kind: the list goes by the clock of the database, which can step back.
+  const track = made.find((b) => b.kind === 'track')!
+  const other = made.find((b) => b.kind === 'artist')!
   return {
     id,
     artist: other!,
