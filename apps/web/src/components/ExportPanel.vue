@@ -225,7 +225,7 @@ const failure = computed(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary">{{ t('set.export.confirm') }}</button>
-          <button type="button" class="btn" @click="exportDialog?.close()">{{ t('set.export.cancel') }}</button>
+          <button type="button" class="btn btn-line" @click="exportDialog?.close()">{{ t('set.export.cancel') }}</button>
         </div>
       </form>
     </AppDialog>
@@ -234,7 +234,7 @@ const failure = computed(() => {
       <p class="wrap-anywhere">{{ [t('set.export.replaces', { name, n: tracks }, tracks), gapsText].filter(Boolean).join(' ') }}</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.update') }}</button>
-        <button type="button" class="btn" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
+        <button type="button" class="btn btn-line" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
       </div>
     </AppDialog>
   </div>

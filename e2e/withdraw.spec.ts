@@ -1,7 +1,7 @@
 // Withdrawing an access, with the owner and the invited person in two browsers.
 import type { Browser, Locator, Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, signIn, spotifyMode, test } from './helpers'
+import { count, expect, goTo, signIn, spotifyMode, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true })
@@ -65,7 +65,7 @@ const focused = (page: Page) =>
 
 test('1, 2, 3: asks first, then the person is out in their own browser and needs another invitation', async ({ page, browser }) => {
   const friend = await friendJoins(browser)
-  await friend.getByRole('link', { name: 'Cuenta' }).click()
+  await goTo(friend, 'Cuenta')
   await expect(title(friend)).toHaveText('Cuenta')
   await ownerAt(page)
   const sent = countWithdrawals(page)
@@ -113,7 +113,7 @@ test('1, 2, 3: asks first, then the person is out in their own browser and needs
 
 test('2: the open tab of the withdrawn person leaves at their next action, without reloading', async ({ page, browser }) => {
   const friend = await friendJoins(browser)
-  await friend.getByRole('link', { name: 'Cuenta' }).click()
+  await goTo(friend, 'Cuenta')
   await button(friend, 'Desconectar y borrar mis datos').click()
   await friend.getByRole('checkbox').check()
   await ownerAt(page)
@@ -272,7 +272,7 @@ for (const [language, texts] of [
     await ownerAt(page, '/cuenta')
     if (language === 'en') await page.getByRole('radio', { name: 'English' }).check()
     await page.setViewportSize({ width: 320, height: 640 })
-    await page.getByRole('link', { name: texts.title }).click()
+    await goTo(page, texts.title)
     await expect(title(page)).toHaveText(texts.title)
     await expect(opener(page, long)).toContainText(texts.open)
     // The visible words are part of the accessible name, which also says whom.

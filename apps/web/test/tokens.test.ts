@@ -74,3 +74,19 @@ describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
     for (const ground of grounds) expect(contrast(color(name), color(ground))).toBeGreaterThanOrEqual(3)
   })
 })
+
+// Text on the background rings, worst case: the three rings on top of each other.
+describe.each(Object.entries(themes))('%s theme over the rings', (_, tokens) => {
+  const rgba = (name: string) => tokens[name]!.match(/[\d.]+/g)!.map(Number)
+  const grounds = ['ring-a', 'ring-b', 'ring-c'].reduce<Rgb[]>(
+    (under, name) => {
+      const [r, g, b, alpha] = rgba(name)
+      return [...under, ...under.map((ground) => mix([r!, g!, b!], ground, alpha!))]
+    },
+    [colorOf(tokens, 'canvas')],
+  )
+
+  it('reads ink', () => {
+    for (const ground of grounds) expect(contrast(colorOf(tokens, 'ink'), ground)).toBeGreaterThanOrEqual(4.5)
+  })
+})

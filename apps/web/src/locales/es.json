@@ -20,6 +20,8 @@
     "retry": "Comprobar de nuevo"
   },
   "nav": {
+    "menu": "Menú",
+    "closeMenu": "Cerrar el menú",
     "label": "Principal",
     "sessions": "Sesiones",
     "invitations": "Invitaciones",
@@ -168,6 +170,13 @@
         "text": "Comprueba tu conexión y vuelve a intentarlo."
       }
     }
+  },
+  "tips": {
+    "move": "Mover",
+    "pin": "Fijar",
+    "alternatives": "Alternativas",
+    "remove": "Quitar",
+    "more": "Más acciones"
   },
   "dialog": {
     "close": "Cerrar"

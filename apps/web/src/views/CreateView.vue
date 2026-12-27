@@ -240,7 +240,7 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="minutes === null"
                 :aria-describedby="minutes === null ? 'duration-error' : undefined"
               />
-              <span v-if="minutes === null" id="duration-error" class="text-sm font-medium text-down">
+              <span v-if="minutes === null" id="duration-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
                 {{ t('create.durationError', SET_LIMITS.duration) }}
               </span>
             </div>
@@ -256,16 +256,16 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="badPerTrack"
                 :aria-describedby="badPerTrack ? 'per-track-error' : undefined"
               />
-              <span v-if="badPerTrack" id="per-track-error" class="text-sm font-medium text-down">
+              <span v-if="badPerTrack" id="per-track-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
                 {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
               </span>
             </div>
           </div>
-          <p v-if="minutes !== null && !badPerTrack" class="text-sm text-muted">{{ t('create.about', count) }}</p>
+          <p v-if="minutes !== null && !badPerTrack" class="text-sm">{{ t('create.about', count) }}</p>
           <div class="flex flex-col gap-1">
             <label for="bpm" class="text-[0.9375rem] font-semibold">{{ t('create.bpm') }}</label>
             <div class="flex gap-1">
-              <button type="button" class="btn px-0" :aria-label="t('create.lower')" @click="step(-1)">
+              <button type="button" class="btn w-11 px-0" :aria-label="t('create.lower')" :data-tip="t('create.lower')" @click="step(-1)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <path d="M5 12h14" />
                 </svg>
@@ -281,18 +281,18 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="bpm === null"
                 :aria-describedby="bpm === null ? 'bpm-error' : undefined"
               />
-              <button type="button" class="btn px-0" :aria-label="t('create.raise')" @click="step(1)">
+              <button type="button" class="btn w-11 px-0" :aria-label="t('create.raise')" :data-tip="t('create.raise')" @click="step(1)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
             </div>
-            <span v-if="bpm === null" id="bpm-error" class="text-sm font-medium text-down">
+            <span v-if="bpm === null" id="bpm-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
               {{ t('create.bpmError', SET_LIMITS.bpm) }}
             </span>
           </div>
           <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
-          <p class="text-sm text-muted">{{ t('create.split') }}</p>
+          <p class="text-sm">{{ t('create.split') }}</p>
         </div>
 
         <PhaseSettings
@@ -307,13 +307,13 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           @remove="(key) => removePhase(profile, tuning, key)"
           @restore="(key) => restorePhase(profile, tuning, key)"
         />
-        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="-mt-5 text-sm text-muted">{{ t('create.breather') }}</p>
+        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="-mt-5 text-sm">{{ t('create.breather') }}</p>
 
         <label class="flex min-h-11 cursor-pointer items-center gap-3">
           <input v-model="allowRepeated" type="checkbox" class="size-5 shrink-0 accent-neon" aria-describedby="repeated-hint" />
           <span class="flex flex-col">
             <span class="font-semibold">{{ t('create.allowRepeated') }}</span>
-            <span id="repeated-hint" class="text-sm text-muted">{{ t('create.allowRepeatedHint') }}</span>
+            <span id="repeated-hint" class="text-sm">{{ t('create.allowRepeatedHint') }}</span>
           </span>
         </label>
       </div>
@@ -347,10 +347,10 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
         <div v-if="busy" role="status" class="flex flex-col gap-2">
           <strong>{{ t('create.creating') }}</strong>
           <progress class="h-2.5 w-full accent-neon" />
-          <p class="text-sm text-muted">{{ t('create.wait') }}</p>
+          <p class="text-sm">{{ t('create.wait') }}</p>
         </div>
         <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
-        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm text-muted" aria-live="polite">{{ t('create.checkingArtist') }}</p>
+        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm" aria-live="polite">{{ t('create.checkingArtist') }}</p>
       </div>
     </form>
   </main>

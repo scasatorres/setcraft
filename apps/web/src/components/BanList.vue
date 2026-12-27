@@ -62,7 +62,7 @@ onMounted(load)
 <template>
   <section ref="region" class="flex flex-col gap-2">
     <h2 ref="title" tabindex="-1" class="text-xl font-semibold">{{ t('account.bans.title') }}</h2>
-    <p class="text-sm text-muted">{{ t('account.bans.text') }}</p>
+    <p class="text-sm">{{ t('account.bans.text') }}</p>
 
     <AppNotice
       v-if="store.status === 'error'"
@@ -72,13 +72,13 @@ onMounted(load)
     >
       <div><button type="button" class="btn" data-reload @click="reload">{{ t('account.bans.error.reload') }}</button></div>
     </AppNotice>
-    <p v-if="store.status === 'loading' && !store.list.length" class="text-sm text-muted">{{ t('account.bans.loading') }}</p>
+    <p v-if="store.status === 'loading' && !store.list.length" class="text-sm">{{ t('account.bans.loading') }}</p>
     <ul v-else-if="store.list.length" class="flex flex-col divide-y divide-edge">
       <li v-for="ban in store.list" :key="ban.id" class="flex flex-col gap-2 py-2">
         <div class="flex items-center justify-between gap-3">
           <div class="flex min-w-0 flex-col">
             <span class="font-semibold wrap-anywhere">{{ ban.name }}</span>
-            <span class="text-sm text-muted wrap-anywhere">
+            <span class="text-sm wrap-anywhere">
               {{ ban.kind === 'artist' ? t('account.bans.artist') : t('account.bans.track', { artists: ban.artists.join(', ') }) }}
             </span>
           </div>

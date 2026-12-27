@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, goTo, menuButton, openSections, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -49,7 +49,7 @@ async function tabTo(page: Page, target: Locator) {
 
 test('1: the link is shown once, and not after leaving or reloading', async ({ page }) => {
   await ownerAt(page, '/')
-  await page.getByRole('link', { name: 'Invitaciones' }).click()
+  await goTo(page, 'Invitaciones')
   await expect(page.getByText('Aún no has invitado a nadie')).toBeVisible()
   await button(page, 'Crear enlace').click()
   await expect(page.getByText('Escribe un apodo.')).toBeVisible()
@@ -62,8 +62,8 @@ test('1: the link is shown once, and not after leaving or reloading', async ({ p
   await expect(entry(page, 'Lucía')).toContainText('Pendiente')
   await expect(page.getByText('1 de 5 plazas ocupadas')).toBeVisible()
 
-  await page.getByRole('link', { name: 'Sesiones' }).click()
-  await page.getByRole('link', { name: 'Invitaciones' }).click()
+  await goTo(page, 'Sesiones')
+  await goTo(page, 'Invitaciones')
   await expect(entry(page, 'Lucía')).toBeVisible()
   await expect(field).toHaveCount(0)
   await page.reload()
@@ -93,7 +93,7 @@ test('1: creating fails without losing the label, can be resent and is sent once
 test('1: a list that fails to load can be loaded again', async ({ page }) => {
   await ownerAt(page, '/')
   await page.route('**/api/invitations', (route) => route.abort(), { times: 1 })
-  await page.getByRole('link', { name: 'Invitaciones' }).click()
+  await goTo(page, 'Invitaciones')
   await expect(page.getByRole('alert')).toContainText('No se han podido cargar las invitaciones')
   await button(page, 'Volver a cargar').click()
   await expect(page.getByText('Aún no has invitado a nadie')).toBeVisible()
@@ -228,6 +228,7 @@ test('9: an invited person sees no Invitaciones and cannot open the screen', asy
   await enter(page.request, code)
   await page.goto('/')
   await expect(title(page)).toHaveText('Mis sesiones')
+  await openSections(page)
   await expect(page.getByRole('link', { name: 'Cuenta' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Invitaciones' })).toHaveCount(0)
   await page.goto('/invitaciones')
@@ -243,15 +244,15 @@ test('10: deleting from Cuenta shows as Se fue with a free seat', async ({ page,
   await ownerAt(page)
   await expect(page.getByText('1 de 5 plazas ocupadas')).toBeVisible()
 
-  await friend.getByRole('link', { name: 'Cuenta' }).click()
+  await goTo(friend, 'Cuenta')
   await button(friend, 'Desconectar y borrar mis datos').click()
   await expect(friend.getByRole('dialog')).toContainText('conserva el apodo')
   await friend.getByRole('checkbox').check()
   await button(friend, 'Borrar mis datos').click()
   await expect(friend.getByText('Datos borrados')).toBeVisible()
   // The owner comes back to the screen without reloading.
-  await page.getByRole('link', { name: 'Sesiones' }).click()
-  await page.getByRole('link', { name: 'Invitaciones' }).click()
+  await goTo(page, 'Sesiones')
+  await goTo(page, 'Invitaciones')
 
   await expect(entry(page, 'Lucía')).toContainText('Se fue')
   await expect(entry(page, 'Lucía')).toContainText('panel de Spotify')
@@ -285,9 +286,9 @@ test('6, 12: full seats, revoking with the dialog and long labels, in Spanish an
   await expect(page.getByLabel('Apodo')).toBeVisible()
   await expect(page.locator(':focus')).not.toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Cuenta' }).click()
+  await goTo(page, 'Cuenta')
   await page.getByRole('radio', { name: 'English' }).check()
-  await page.getByRole('link', { name: 'Invitations' }).click()
+  await goTo(page, 'Invitations')
   await expect(title(page)).toHaveText('Invitations')
   await expect(page.getByText('4 of 5 seats taken')).toBeVisible()
   await expect(entry(page, long)).toContainText('Revoked')
@@ -315,6 +316,11 @@ test('12: the whole journey works with the keyboard, owner and invited', async (
   await tabTo(page, button(page, 'Entrar con Spotify'))
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('Mis sesiones')
+  await expect(page.getByRole('banner').getByRole('navigation').or(menuButton(page))).toBeVisible()
+  if (await menuButton(page).isVisible()) {
+    await tabTo(page, menuButton(page))
+    await page.keyboard.press('Enter')
+  }
   await tabTo(page, page.getByRole('link', { name: 'Invitaciones' }))
   await page.keyboard.press('Enter')
   await tabTo(page, page.getByLabel('Apodo'))

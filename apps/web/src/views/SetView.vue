@@ -15,6 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AlternativesDialog from '../components/AlternativesDialog.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 import CorrectionDialog, { type Written } from '../components/CorrectionDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
 import SetCurve from '../components/SetCurve.vue'
@@ -572,9 +573,9 @@ onMounted(async () => {
   <main ref="region" tabindex="-1">
     <div v-if="status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('set.loading') }}</span>
-      <div class="h-8 w-3/5 rounded-md bg-raise motion-safe:animate-pulse" />
-      <div class="h-32 rounded-md bg-raise motion-safe:animate-pulse" />
-      <div v-for="n in 4" :key="n" class="h-16 rounded-md bg-raise motion-safe:animate-pulse" />
+      <SkeletonBlock class="h-8 w-3/5" />
+      <SkeletonBlock class="h-32" />
+      <SkeletonBlock v-for="n in 4" :key="n" class="h-16" />
     </div>
 
     <AppNotice v-else-if="status === 'missing'" kind="error" :title="t('set.missing.title')" :text="t('set.missing.text')">
@@ -594,7 +595,7 @@ onMounted(async () => {
             </h1>
             <button type="button" class="btn text-sm" :aria-disabled="editing" @click="askName">{{ t('set.rename.open') }}</button>
           </div>
-          <p class="text-sm text-muted tabular-nums">
+          <p class="text-sm tabular-nums">
             {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
             {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
           </p>
@@ -628,14 +629,14 @@ onMounted(async () => {
           >
             {{ t('set.regenerate.open') }}
           </button>
-          <p v-if="!free" id="nothing-to-regenerate" class="text-sm text-muted">
+          <p v-if="!free" id="nothing-to-regenerate" class="text-sm">
             {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
           </p>
           <div role="status" class="flex flex-col gap-1">
             <template v-if="regenerating">
               <strong>{{ t('set.regenerate.searching') }}</strong>
               <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.regenerate.searching')" />
-              <span class="text-sm text-muted">{{ t('set.regenerate.pinnedStay') }}</span>
+              <span class="text-sm">{{ t('set.regenerate.pinnedStay') }}</span>
             </template>
           </div>
         </div>
@@ -645,7 +646,7 @@ onMounted(async () => {
           :title="t('set.incomplete.title')"
           :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
         />
-        <p class="text-[0.8125rem] text-muted">{{ t('set.attribution') }}</p>
+        <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
       </section>
 
       <!-- The controls of the rows are brought into view below the notices, not under them. -->
@@ -686,12 +687,12 @@ onMounted(async () => {
           <TransitionRow v-if="transitionOf(phase.entries[0])" :transition="transitionOf(phase.entries[0])!" />
           <div class="flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 pt-5 pb-2" :class="phaseColor[phase.key].border">
             <h3 class="font-semibold">{{ t(`phases.${phase.key}`) }}</h3>
-            <span class="text-sm text-muted tabular-nums">
+            <span class="text-sm tabular-nums">
               {{ t('set.phase', { minutes: phase.minutes, from: phase.bpmFrom, to: phase.bpmTo }) }}
             </span>
           </div>
           <ol v-sortable="editing || grabbed" class="flex flex-col" :data-phase="phaseIndex">
-            <li v-if="!phase.entries.length" class="py-3 text-sm text-muted">{{ t('set.edit.emptyPhase') }}</li>
+            <li v-if="!phase.entries.length" class="py-3 text-sm">{{ t('set.edit.emptyPhase') }}</li>
             <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id">
               <!-- The one before the first track goes above the name of the phase. -->
               <TransitionRow v-if="index && transitionOf(entry)" :transition="transitionOf(entry)!" />
@@ -705,10 +706,10 @@ onMounted(async () => {
               >
                 <div class="flex min-w-0 flex-col gap-1">
                   <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
-                  <span class="text-sm text-muted wrap-anywhere">{{ entry.artists.join(', ') }}</span>
+                  <span class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
                   <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">
-                      {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium text-muted">BPM</span>
+                      {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium">BPM</span>
                     </span>
                     <span v-if="entry.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
                       <span class="sr-only">{{ t('set.key') }} </span>{{ entry.camelot }}
@@ -728,7 +729,7 @@ onMounted(async () => {
                     >
                       {{ t('set.correct.write') }}
                     </button>
-                    <span v-if="entry.correction" class="text-[0.8125rem] font-semibold text-muted">{{ t('set.correct.mark') }}</span>
+                    <span v-if="entry.correction" class="text-[0.8125rem] font-semibold">{{ t('set.correct.mark') }}</span>
                     <span v-if="entry.pinned" class="text-[0.8125rem] font-semibold text-neon">{{ t('set.edit.pinned') }}</span>
                   </span>
                   <a
@@ -745,8 +746,10 @@ onMounted(async () => {
                     type="button"
                     data-handle
                     data-action="move"
-                    class="btn cursor-grab touch-none border-transparent px-0 text-muted"
+                    class="btn w-11 cursor-grab touch-none px-0 text-muted"
                     :aria-label="t('set.edit.move', { title: entry.title })"
+                    :data-tip="t('tips.move')"
+                    data-tip-side="right"
                     aria-describedby="move-hint"
                     :aria-pressed="grabbed && moving?.id === entry.id"
                     :aria-disabled="editing"
@@ -760,8 +763,9 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="pin"
-                    class="btn border-transparent px-0 text-muted aria-pressed:text-neon"
+                    class="btn w-11 px-0 text-muted aria-pressed:text-ink"
                     :aria-label="t('set.edit.pin', { title: entry.title })"
+                    :data-tip="t('tips.pin')"
                     :aria-pressed="entry.pinned"
                     :aria-disabled="editing"
                     @click="pin(entry.id, !entry.pinned)"
@@ -773,8 +777,9 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="alternatives"
-                    class="btn hidden border-transparent px-0 text-muted lg:inline-flex"
+                    class="btn hidden w-11 px-0 text-muted lg:inline-flex"
                     :aria-label="t('set.alternatives.of', { title: entry.title })"
+                    :data-tip="t('tips.alternatives')"
                     aria-haspopup="dialog"
                     :aria-disabled="editing"
                     @click="askAlternatives(entry, phase.key)"
@@ -786,8 +791,9 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="remove"
-                    class="btn hidden border-transparent px-0 text-muted lg:inline-flex"
+                    class="btn hidden w-11 px-0 text-muted lg:inline-flex"
                     :aria-label="t('set.edit.remove', { title: entry.title })"
+                    :data-tip="t('tips.remove')"
                     :aria-disabled="editing"
                     @click="removeEntry(entry)"
                   >
@@ -798,8 +804,9 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="more"
-                    class="btn border-transparent px-0 text-muted"
+                    class="btn w-11 px-0 text-muted"
                     :aria-label="t('set.edit.more', { title: entry.title })"
+                    :data-tip="t('tips.more')"
                     aria-haspopup="dialog"
                     :aria-disabled="editing"
                     @click="openMenu(entry.id)"
@@ -812,7 +819,7 @@ onMounted(async () => {
               </div>
               <div v-else class="my-1 flex flex-col gap-2 rounded-lg border-2 border-dashed border-line p-3.5">
                 <strong>{{ t('set.gap.title', { n: set.trackMinutes.toLocaleString(locale) }) }}</strong>
-                <p class="text-sm text-muted">{{ t(`set.gap.${entry.reason === 'used' && set.settings.allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
+                <p class="text-sm">{{ t(`set.gap.${entry.reason === 'used' && set.settings.allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
                 <div class="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -832,7 +839,7 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="remove"
-                    class="btn border-transparent text-muted"
+                    class="btn text-muted"
                     :aria-disabled="editing"
                     @click="removeEntry(entry)"
                   >
@@ -858,34 +865,34 @@ onMounted(async () => {
           <p class="text-sm text-muted wrap-anywhere">
             {{ [menuEntry.artists.join(', '), menuEntry.bpm !== null && `${Math.round(menuEntry.bpm)} BPM`, menuEntry.camelot].filter(Boolean).join(', ') }}
           </p>
-          <ul class="flex flex-col divide-y divide-edge">
+          <ul class="flex flex-col gap-1.5">
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent" @click="alternativesFromMenu">
+              <button type="button" class="btn w-full justify-start" @click="alternativesFromMenu">
                 {{ t('set.alternatives.ask') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent" data-correct @click="correctFromMenu">
+              <button type="button" class="btn w-full justify-start" data-correct @click="correctFromMenu">
                 {{ t('set.correct.open') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, -1)" @click="fromMenu(-1)">
+              <button type="button" class="btn w-full justify-start" :aria-disabled="!step(set.phases, menuEntry.id, -1)" @click="fromMenu(-1)">
                 {{ t('set.edit.up') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent" :aria-disabled="!step(set.phases, menuEntry.id, 1)" @click="fromMenu(1)">
+              <button type="button" class="btn w-full justify-start" :aria-disabled="!step(set.phases, menuEntry.id, 1)" @click="fromMenu(1)">
                 {{ t('set.edit.down') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent" @click="removeFromMenu">
+              <button type="button" class="btn w-full justify-start" @click="removeFromMenu">
                 {{ t('set.edit.removeHere') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start border-transparent text-down" data-ban @click="banFromMenu">
+              <button type="button" class="btn w-full justify-start text-down" data-ban @click="banFromMenu">
                 {{ t('set.ban.open') }}
               </button>
             </li>
@@ -912,10 +919,10 @@ onMounted(async () => {
             </label>
           </fieldset>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn border-down bg-down text-booth hover:bg-down/90" data-confirm @click="ban">
+            <button type="button" class="btn btn-danger-solid" data-confirm @click="ban">
               {{ t('set.ban.confirm') }}
             </button>
-            <button type="button" class="btn" @click="banDialog?.close()">{{ t('set.ban.cancel') }}</button>
+            <button type="button" class="btn btn-line" @click="banDialog?.close()">{{ t('set.ban.cancel') }}</button>
           </div>
         </template>
       </AppDialog>
@@ -933,7 +940,7 @@ onMounted(async () => {
         <p>{{ regenerateText }}</p>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-primary" data-confirm @click="regenerate">{{ t('set.regenerate.confirm') }}</button>
-          <button type="button" class="btn" @click="regenerateDialog?.close()">{{ t('set.regenerate.cancel') }}</button>
+          <button type="button" class="btn btn-line" @click="regenerateDialog?.close()">{{ t('set.regenerate.cancel') }}</button>
         </div>
       </AppDialog>
 
@@ -958,7 +965,7 @@ onMounted(async () => {
           <AppNotice v-if="renameFailed" kind="error" :title="t('set.rename.failed.title')" :text="t('set.rename.failed.text')" />
           <div class="flex flex-wrap gap-2">
             <button type="submit" class="btn btn-primary" :aria-disabled="pending">{{ t('set.rename.confirm') }}</button>
-            <button type="button" class="btn" :aria-disabled="pending" @click="pending || renameDialog?.close()">
+            <button type="button" class="btn btn-line" :aria-disabled="pending" @click="pending || renameDialog?.close()">
               {{ t('set.rename.cancel') }}
             </button>
           </div>
@@ -971,13 +978,13 @@ onMounted(async () => {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="btn border-down bg-down text-booth hover:bg-down/90"
+            class="btn btn-danger-solid"
             :aria-disabled="pending"
             @click="remove"
           >
             {{ t('set.delete.confirm') }}
           </button>
-          <button type="button" class="btn" :aria-disabled="pending" @click="pending || deleteDialog?.close()">
+          <button type="button" class="btn btn-line" :aria-disabled="pending" @click="pending || deleteDialog?.close()">
             {{ t('set.delete.cancel') }}
           </button>
         </div>

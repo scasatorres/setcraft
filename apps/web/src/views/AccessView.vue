@@ -131,7 +131,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       <h1 class="text-[1.75rem] leading-tight font-bold text-balance">
         {{ t(state === 'invitacion' ? 'access.invitedTitle' : 'access.title') }}
       </h1>
-      <p class="text-muted">{{ t('access.intro') }}</p>
+      <p>{{ t('access.intro') }}</p>
     </div>
     <AppNotice
       v-if="state"
@@ -149,7 +149,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       >
         {{ t(action) }}
       </button>
-      <p v-if="withPrivacy" class="text-sm text-muted">{{ t('access.privacy') }}</p>
+      <p v-if="withPrivacy" class="text-sm">{{ t('access.privacy') }}</p>
     </div>
   </main>
 </template>

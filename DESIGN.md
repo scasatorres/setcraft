@@ -6,8 +6,8 @@ Fuente de verdad del diseño. Sale de la guía y la maqueta v23 del lavado de ca
 
 El diseño llega por cortes y hasta el final conviven pantallas nuevas y antiguas.
 
-- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco y `public/theme.js`.
-- **Pendiente:** todo lo demás de este documento (componentes, pantallas, cristal, anillos de fondo, movimiento, elección de apariencia en la cuenta).
+- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), esqueletos, rótulo de los botones de icono y movimiento reducido. El interruptor (`SwitchControl`) está hecho y aún sin uso.
+- **Pendiente:** todo lo demás de este documento (botón con progreso, notificaciones, pantallas, cristal de las tarjetas, movimiento, elección de apariencia en la cuenta).
 
 Las pantallas sin rediseñar usan los nombres antiguos, que son alias. No se usan en código nuevo y se quitan en el último corte.
 

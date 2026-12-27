@@ -9,6 +9,7 @@ import CorrectionList from '../components/CorrectionList.vue'
 import { locales, type Locale } from '../locale'
 import { useSessionStore } from '../stores/session'
 import { useLanguage } from '../useLanguage'
+import SegmentedControl from '../components/SegmentedControl.vue'
 
 const { t } = useI18n()
 const { locale, choose } = useLanguage()
@@ -61,27 +62,12 @@ async function deleteData() {
       :text="t('account.languageChanged.text')"
     />
 
-    <fieldset>
-      <legend class="mb-3 text-xl font-semibold">{{ t('language.label') }}</legend>
-      <div class="grid grid-cols-2 gap-2">
-        <label
-          v-for="option in locales"
-          :key="option"
-          :lang="option"
-          class="flex min-h-14 cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 font-semibold has-checked:border-neon has-checked:bg-neon/10"
-        >
-          <input
-            type="radio"
-            name="language"
-            class="size-5 accent-neon"
-            :value="option"
-            :checked="locale === option"
-            @change="changeLanguage(option)"
-          />
-          {{ t(`language.${option}`) }}
-        </label>
-      </div>
-    </fieldset>
+    <SegmentedControl
+      :label="t('language.label')"
+      :options="locales.map((option) => ({ value: option, label: t(`language.${option}`), lang: option }))"
+      :model-value="locale"
+      @update:model-value="(next) => changeLanguage(next as Locale)"
+    />
 
     <BanList />
 
@@ -89,7 +75,7 @@ async function deleteData() {
 
     <section class="flex flex-col gap-2">
       <h2 class="text-xl font-semibold">{{ t('account.device.title') }}</h2>
-      <p class="text-sm text-muted">{{ t('account.device.text') }}</p>
+      <p class="text-sm">{{ t('account.device.text') }}</p>
       <AppNotice
         v-if="logoutFailed"
         kind="error"
@@ -128,13 +114,13 @@ async function deleteData() {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="btn border-down bg-down text-booth hover:bg-down/90"
+            class="btn btn-danger-solid"
             :aria-disabled="!understood"
             @click="deleteData"
           >
             {{ t('account.dialog.confirm') }}
           </button>
-          <button type="button" class="btn" @click="dialog?.close()">{{ t('account.dialog.cancel') }}</button>
+          <button type="button" class="btn btn-line" @click="dialog?.close()">{{ t('account.dialog.cancel') }}</button>
         </div>
       </template>
     </AppDialog>

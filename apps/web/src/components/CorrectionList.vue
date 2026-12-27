@@ -66,7 +66,7 @@ onMounted(load)
 <template>
   <section ref="region" class="flex flex-col gap-2">
     <h2 ref="title" tabindex="-1" class="text-xl font-semibold">{{ t('account.corrections.title') }}</h2>
-    <p class="text-sm text-muted">{{ t('account.corrections.text') }}</p>
+    <p class="text-sm">{{ t('account.corrections.text') }}</p>
 
     <AppNotice
       v-if="store.status === 'error'"
@@ -78,14 +78,14 @@ onMounted(load)
         <button type="button" class="btn" data-reload-corrections @click="reload">{{ t('account.corrections.error.reload') }}</button>
       </div>
     </AppNotice>
-    <p v-if="store.status === 'loading' && !store.list.length" class="text-sm text-muted">{{ t('account.corrections.loading') }}</p>
+    <p v-if="store.status === 'loading' && !store.list.length" class="text-sm">{{ t('account.corrections.loading') }}</p>
     <template v-else-if="store.list.length">
       <ul class="flex flex-col divide-y divide-edge">
         <li v-for="correction in store.list" :key="correction.trackId" class="flex flex-col gap-2 py-2">
           <div class="flex items-center justify-between gap-3">
             <div class="flex min-w-0 flex-col">
               <span class="font-semibold wrap-anywhere">{{ correction.title }}</span>
-              <span class="text-sm text-muted wrap-anywhere">{{ correction.artists.join(', ') }}</span>
+              <span class="text-sm wrap-anywhere">{{ correction.artists.join(', ') }}</span>
               <span class="text-sm tabular-nums">{{ written(correction) }}</span>
             </div>
             <button
@@ -106,7 +106,7 @@ onMounted(load)
           </div>
         </li>
       </ul>
-      <p class="text-[0.8125rem] text-muted">{{ t('set.attribution') }}</p>
+      <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
     </template>
     <p v-else-if="store.status === 'ready'" class="text-sm">{{ t('account.corrections.empty') }}</p>
 

@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4a (pin, remove, move), in the browser on mobile and desktop.
 import type { Locator, Page } from '@playwright/test'
-import { expect, sql, test } from './helpers'
+import { expect, goTo, sql, test } from './helpers'
 import {
   change, createSet, edit, entries, fromMenu, ids, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read,
   removeSong, titles, titlesOf, warned, type SetDetail,
@@ -159,7 +159,7 @@ test('2: the notice of a removal does not follow to another set', async ({ page 
   await createSet(page.request, { name: 'Otra noche', allowRepeated: true })
   await removeSong(page, t[0]!)
   await expect(undo(page)).toBeVisible()
-  await page.getByRole('link', { name: 'Sesiones', exact: true }).click()
+  await goTo(page, 'Sesiones')
   await page.getByRole('link', { name: /Otra noche/ }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Otra noche')
   await expect(undo(page)).toHaveCount(0)

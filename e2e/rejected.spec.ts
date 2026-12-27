@@ -1,7 +1,7 @@
 // The owner is told whom to add in the Spotify dashboard: two browsers against the production build.
 import { request as playwright, type Browser, type Locator, type Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, goTo, menuButton, openSections, section, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 
 const LONG = 'W'.repeat(40)
@@ -10,19 +10,30 @@ const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const entry = (page: Page, label: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: label, exact: true }) })
 const done = (page: Page, label = 'Lucía') => button(page, `Ya la he añadido: «${label}»`)
-const nav = (page: Page, name = 'Invitaciones') =>
-  page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) })
+const nav = (page: Page, name = 'Invitaciones') => section(page, name)
 const listTitle = (page: Page) => page.getByRole('heading', { name: 'Personas e invitaciones' })
 const notice = (page: Page, label = 'Lucía') => entry(page, label).getByText('Spotify no admite su cuenta')
 
 /** The navigation link says how many there are, to the eye and to a screen reader; nothing if none. */
 async function badge(page: Page, n: number) {
+  const said = n === 1 ? '1 cuenta por añadir en Spotify' : `${n} cuentas por añadir en Spotify`
+  if (await openSections(page)) {
+    await linkSays(page, n, said)
+    await page.keyboard.press('Escape')
+    // Also on the button: its name, and a dot for the eye.
+    await expect(menuButton(page)).toHaveAccessibleName(n ? `Menú, ${said}` : 'Menú')
+    await expect(menuButton(page).locator('[data-dot]')).toHaveCount(n ? 1 : 0)
+    return
+  }
+  await linkSays(page, n, said)
+}
+
+async function linkSays(page: Page, n: number, said: string) {
   if (n === 0) {
     await expect(nav(page)).toHaveAccessibleName('Invitaciones')
     await expect(nav(page)).toHaveText('Invitaciones')
     return
   }
-  const said = n === 1 ? '1 cuenta por añadir en Spotify' : `${n} cuentas por añadir en Spotify`
   await expect(nav(page)).toHaveAccessibleName(new RegExp(`^Invitaciones\\D*${said}$`))
   await expect(nav(page).getByText(String(n), { exact: true })).toBeVisible()
   // The navigation is at the top of the page: the screen may have scrolled down to the list.
@@ -75,8 +86,9 @@ async function fits(page: Page) {
   expect(wrong).toEqual([])
 }
 
-/** The navigation keeps its links on one line, with the number too. */
+/** The navigation keeps its links on one line, with the number too; in the menu they are rows. */
 async function oneRow(page: Page) {
+  if (await menuButton(page).isVisible()) return
   const tops = await page
     .getByRole('navigation')
     .getByRole('link')
@@ -106,7 +118,7 @@ test('1, 3, 4, 5: rejected, told to the owner, added, rejected again and finally
   const friend = await visitor(browser)
   await tryToEnter(friend, link, 403)
 
-  await nav(page).click()
+  await goTo(page, 'Invitaciones')
   await expect(notice(page)).toBeVisible()
   await expect(entry(page, 'Lucía')).toContainText('Intentó entrar el')
   await expect(entry(page, 'Lucía').getByText('Intentó entrar el')).toContainText(dayAndMonth(new Date(), 'es-ES'))
@@ -130,8 +142,8 @@ test('1, 3, 4, 5: rejected, told to the owner, added, rejected again and finally
   await done(page).click()
   await expect(notice(page)).toHaveCount(0)
   await expect(done(page)).toHaveCount(0)
-  await badge(page, 0)
   await expect(listTitle(page)).toBeFocused()
+  await badge(page, 0)
   await expect(entry(page, 'Lucía')).toContainText('Pendiente')
   await page.reload()
   await expect(entry(page, 'Lucía')).toBeVisible()
@@ -139,8 +151,8 @@ test('1, 3, 4, 5: rejected, told to the owner, added, rejected again and finally
   await badge(page, 0)
 
   await tryToEnter(friend, link, 403)
-  await page.getByRole('link', { name: 'Sesiones' }).click()
-  await nav(page).click()
+  await goTo(page, 'Sesiones')
+  await goTo(page, 'Invitaciones')
   await expect(notice(page)).toBeVisible()
   await badge(page, 1)
 
@@ -170,12 +182,12 @@ test('2: the number shows on every screen of the owner, also with the list never
   await page.goto('/cuenta')
   await badge(page, 2)
   await page.goto('/')
-  await nav(page).click()
+  await goTo(page, 'Invitaciones')
   await done(page, 'Una').click()
   await badge(page, 1)
   await expect(notice(page, 'Una')).toHaveCount(0)
   await expect(notice(page, 'Dos')).toBeVisible()
-  await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
+  await goTo(page, 'Cuenta')
   await badge(page, 1)
 })
 
@@ -183,11 +195,11 @@ test('2: a screen already open takes the number from each reading of the list', 
   await ownerAt(page, '/cuenta')
   await badge(page, 0)
   await refused()
-  await nav(page).click()
+  await goTo(page, 'Invitaciones')
   await badge(page, 1)
   await sql('update invitations set rejected_at = null')
-  await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
-  await nav(page).click()
+  await goTo(page, 'Cuenta')
+  await goTo(page, 'Invitaciones')
   await expect(entry(page, 'Lucía')).toBeVisible()
   await badge(page, 0)
 })
@@ -293,7 +305,13 @@ for (const width of [320, 1280]) {
     await fits(page)
     await oneRow(page)
 
-    await tabTo(page, nav(page))
+    if (await menuButton(page).isVisible()) {
+      await tabTo(page, menuButton(page))
+      await page.keyboard.press('Enter')
+      await tabTo(page, nav(page))
+      await page.keyboard.press('Escape')
+      await expect(menuButton(page)).toBeFocused()
+    } else await tabTo(page, nav(page))
     await tabTo(page, entry(page, LONG).getByRole('link', { name: 'Abrir el panel de Spotify' }))
     await tabTo(page, done(page, LONG))
     await expect(done(page, LONG)).toBeFocused()
@@ -316,21 +334,25 @@ for (const width of [320, 1280]) {
     await ownerAt(page)
     await expect(notice(page, LONG)).toBeVisible()
 
-    await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
+    await goTo(page, 'Cuenta')
     await page.getByRole('radio', { name: 'English' }).check()
-    await nav(page, 'Invitations').click()
+    await goTo(page, 'Invitations')
 
     const card = entry(page, LONG)
     await expect(card.getByText('Spotify does not')).toBeVisible()
     await expect(card.getByText('Spotify does not')).toContainText(dayAndMonth(new Date(), 'en'))
     await expect(card).not.toContainText(/Intentó|añadido|invitations\./)
+    const opened = await openSections(page)
     await expect(nav(page, 'Invitations')).toHaveAccessibleName(/^Invitations\D*1 account to add (in|to|on) Spotify$/)
     await expect(nav(page, 'Invitations').getByText('1', { exact: true })).toBeInViewport({ ratio: 1 })
+    if (opened) await page.keyboard.press('Escape')
     await fits(page)
 
     await card.getByRole('button', { name: new RegExp(`added.*«?.?${LONG}`, 'i') }).press('Enter')
     await expect(card.getByText('Spotify does not')).toHaveCount(0)
+    await openSections(page)
     await expect(nav(page, 'Invitations')).toHaveAccessibleName('Invitations')
+    if (await menuButton(page).isVisible()) await page.keyboard.press('Escape')
     await fits(page)
   })
 }

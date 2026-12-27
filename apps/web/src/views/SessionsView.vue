@@ -6,6 +6,7 @@ import AppNotice from '../components/AppNotice.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
 import { samplePhases } from '../phases'
 import { useSetsStore } from '../stores/sets'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -55,7 +56,7 @@ onMounted(() => {
 
     <div v-if="store.status === 'loading' && !store.list.length" role="status" class="grid gap-2 md:grid-cols-2">
       <span class="sr-only">{{ t('sessions.loading') }}</span>
-      <div v-for="n in 3" :key="n" class="h-28 rounded-xl bg-raise motion-safe:animate-pulse" />
+      <SkeletonBlock v-for="n in 3" :key="n" class="h-28" />
     </div>
 
     <ul v-else-if="store.list.length" class="grid gap-2 md:grid-cols-2">
@@ -79,7 +80,7 @@ onMounted(() => {
     <div v-else-if="store.status === 'ready'" class="flex max-w-[30rem] flex-col gap-4">
       <PhaseStrip :phases="samplePhases" />
       <h2 class="text-xl font-semibold">{{ t('sessions.emptyTitle') }}</h2>
-      <p class="text-muted">{{ t('sessions.emptyText') }}</p>
+      <p>{{ t('sessions.emptyText') }}</p>
       <div>
         <RouterLink to="/crear" class="btn btn-primary">{{ t('sessions.createFirst') }}</RouterLink>
       </div>

@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { useInvitationsStore, type ActionResult } from '../stores/invitations'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -171,7 +172,7 @@ onUnmounted(() => {
         <p class="text-sm">
           <strong class="tabular-nums">{{ t('invitations.seats', { taken, max: store.seats.max }) }}</strong>
           {{ ' ' }}
-          <span class="text-muted">
+          <span>
             ({{ t('invitations.people', store.seats.people) }}, {{ t('invitations.pending', store.seats.pending) }})
           </span>
         </p>
@@ -202,8 +203,8 @@ onUnmounted(() => {
 
     <div v-if="store.status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('invitations.loading') }}</span>
-      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
-      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
+      <SkeletonBlock class="h-20" />
+      <SkeletonBlock class="h-20" />
     </div>
 
     <AppNotice
@@ -283,7 +284,7 @@ onUnmounted(() => {
 
       <div v-if="!store.list.length" class="flex flex-col gap-2">
         <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.empty.title') }}</h2>
-        <p class="text-muted">{{ t('invitations.empty.text') }}</p>
+        <p>{{ t('invitations.empty.text') }}</p>
       </div>
       <section v-else class="flex flex-col gap-2">
         <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.list') }}</h2>
@@ -380,13 +381,13 @@ onUnmounted(() => {
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          class="btn border-down bg-down text-booth hover:bg-down/90"
+          class="btn btn-danger-solid"
           :aria-disabled="busy"
           @click="confirm"
         >
           {{ t(`invitations.${ending}.confirm`) }}
         </button>
-        <button type="button" class="btn" :aria-disabled="busy" @click="busy || dialog?.close()">
+        <button type="button" class="btn btn-line" :aria-disabled="busy" @click="busy || dialog?.close()">
           {{ t(`invitations.${ending}.cancel`) }}
         </button>
       </div>

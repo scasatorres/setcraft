@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { WEB_WITHOUT_SPOTIFY } from './env'
-import { count, expect, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, goTo, menuButton, signIn, spotifyMode, sql, test } from './helpers'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -25,6 +25,14 @@ async function tabTo(page: Page, name: string, role: 'button' | 'link' = 'button
     if (await target.evaluate((element) => element === document.activeElement)) return target
   }
   throw new Error(`${name} cannot be reached with Tab`)
+}
+
+/** On a narrow screen the sections are behind the menu, opened here without the mouse. */
+async function sectionsByKeyboard(page: Page) {
+  await expect(page.getByRole('banner').getByRole('navigation').or(menuButton(page))).toBeVisible()
+  if (!(await menuButton(page).isVisible())) return
+  await tabTo(page, 'Menú')
+  await page.keyboard.press('Enter')
 }
 
 test('1: the owner signs in with Spotify, reaches the sets and stays after reloading', async ({ page }) => {
@@ -96,7 +104,7 @@ test('4: the page can read no token', async ({ page }) => {
 
 test('5: signing out returns to the access screen and going back shows nothing private', async ({ page }) => {
   await enterAsOwner(page)
-  await page.getByRole('link', { name: 'Cuenta' }).click()
+  await goTo(page, 'Cuenta')
   await button(page, 'Salir en este dispositivo').click()
 
   await expect(title(page)).toHaveText(accessTitle)
@@ -179,7 +187,7 @@ for (const action of ['reload', 'navigate', 'delete'] as const) {
     await sql("update web_sessions set expires_at = now() - interval '1 second'")
 
     if (action === 'reload') await page.reload()
-    if (action === 'navigate') await page.getByRole('link', { name: 'Sesiones' }).click()
+    if (action === 'navigate') await goTo(page, 'Sesiones')
     if (action === 'delete') {
       const dialog = await openDeleteDialog(page)
       await dialog.getByRole('checkbox').check()
@@ -267,6 +275,7 @@ test('9: the whole journey works with the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('Mis sesiones')
 
+  await sectionsByKeyboard(page)
   await tabTo(page, 'Cuenta', 'link')
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('Cuenta')
@@ -317,7 +326,7 @@ test('9: changes the language of the account screen with the keyboard and keeps 
   const dialog = page.getByRole('dialog', { name: 'Delete all your data?' })
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
-  await page.getByRole('link', { name: 'Sets' }).click()
+  await goTo(page, 'Sets')
   await expect(title(page)).toHaveText('My sets')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('You have no sets yet')
 })

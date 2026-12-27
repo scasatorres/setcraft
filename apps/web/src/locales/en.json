@@ -20,6 +20,8 @@
     "retry": "Check again"
   },
   "nav": {
+    "menu": "Menu",
+    "closeMenu": "Close menu",
     "label": "Main",
     "sessions": "Sets",
     "invitations": "Invitations",
@@ -168,6 +170,13 @@
         "text": "Check your connection and try again."
       }
     }
+  },
+  "tips": {
+    "move": "Move",
+    "pin": "Pin",
+    "alternatives": "Alternatives",
+    "remove": "Remove",
+    "more": "More actions"
   },
   "dialog": {
     "close": "Close"

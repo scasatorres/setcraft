@@ -7,6 +7,7 @@ import type { Addition } from '../additions'
 import { useArtistsStore, type SearchFailure } from '../stores/artists'
 import { useSessionStore } from '../stores/session'
 import AppNotice from './AppNotice.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 /** The reference artists of a profile. `artists` is null until they are read. */
 const props = defineProps<{ artists: Artist[] | null; initial: Artist[]; failed: boolean; addition: Addition }>()
@@ -121,11 +122,11 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
     </AppNotice>
     <div v-else-if="!artists" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('artists.loading') }}</span>
-      <div v-for="n in 3" :key="n" class="h-11 rounded-md bg-raise motion-safe:animate-pulse" />
+      <SkeletonBlock v-for="n in 3" :key="n" class="h-11" />
     </div>
 
     <template v-else>
-      <p class="text-sm text-muted">{{ t('artists.hint', ARTIST_LIMITS) }}</p>
+      <p class="text-sm">{{ t('artists.hint', ARTIST_LIMITS) }}</p>
       <label for="artist-search" class="text-[0.9375rem] font-semibold">
         {{ t('artists.search') }}<span class="sr-only"> {{ t('artists.searchWhat') }}</span>
       </label>
@@ -142,7 +143,7 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
         @keydown.enter.prevent="search"
       />
       <!-- Always there, to announce what comes; without the role, which says something is under way. -->
-      <p aria-live="polite" class="text-sm" :class="results.length && state === 'done' ? 'text-muted' : ''">{{ status }}</p>
+      <p aria-live="polite" class="text-sm">{{ status }}</p>
 
       <template v-if="state === 'done' && results.length">
         <ul class="flex flex-col gap-2">
@@ -169,7 +170,7 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
             </button>
           </li>
         </ul>
-        <p class="text-[0.8125rem] text-muted">{{ t('artists.attribution') }}</p>
+        <p class="text-[0.8125rem]">{{ t('artists.attribution') }}</p>
       </template>
 
       <AppNotice
@@ -205,8 +206,9 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
             <button
               type="button"
               data-remove
-              class="btn shrink-0 border-transparent px-0 text-muted"
+              class="btn w-11 shrink-0 px-0 text-muted"
               :aria-label="t('artists.removeOf', { name: artist.name })"
+              :data-tip="t('tips.remove')"
               @click="remove(artist, index)"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -215,7 +217,7 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
             </button>
           </li>
         </ul>
-        <p class="text-[0.8125rem] text-muted">{{ t('artists.attribution') }}</p>
+        <p class="text-[0.8125rem]">{{ t('artists.attribution') }}</p>
         <div>
           <button type="button" class="btn" :aria-disabled="unchanged" @click="unchanged || emit('restore')">
             {{ t('artists.restore') }}
