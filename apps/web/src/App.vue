@@ -3,6 +3,7 @@ import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import AppHeader from './components/AppHeader.vue'
+import AppToast from './components/AppToast.vue'
 import AppTooltip from './components/AppTooltip.vue'
 
 const { t } = useI18n()
@@ -22,6 +23,8 @@ watchEffect(() => {
   <div v-if="route.matched.length" class="flex min-h-dvh flex-col">
     <!-- As wide as the window, the same on every screen; the screens keep their column. -->
     <AppHeader />
+    <!-- Here, so that Tab goes on from it to the page. -->
+    <AppToast />
     <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="width">
       <div class="flex flex-col border-t border-line pt-6">
         <RouterView />

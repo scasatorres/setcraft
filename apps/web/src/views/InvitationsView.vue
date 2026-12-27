@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { useInvitationsStore, type ActionResult } from '../stores/invitations'
+import { useToastsStore } from '../stores/toasts'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
@@ -14,7 +15,9 @@ const store = useInvitationsStore()
 
 const label = ref('')
 const missingLabel = ref(false)
-const failed = ref(false)
+const toasts = useToastsStore()
+/** The notification of the last failure, to take it back when trying again. */
+let failure: number | undefined
 const busy = ref(false)
 const copied = ref<'yes' | 'no' | null>(null)
 /** Whose invitation the dialog is about. */
@@ -24,7 +27,6 @@ const labelField = useTemplateRef<HTMLInputElement>('labelField')
 const linkField = useTemplateRef<HTMLInputElement>('linkField')
 const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
 const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
-const failureNotice = useTemplateRef<HTMLDivElement>('failureNotice')
 const fullNotice = useTemplateRef<HTMLDivElement>('fullNotice')
 const withdrawnNotice = useTemplateRef<HTMLDivElement>('withdrawnNotice')
 
@@ -65,12 +67,11 @@ function when(invitation: Invitation) {
 async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
   busy.value = true
-  failed.value = false
+  toasts.dismiss(failure)
   store.dismissWithdrawn()
   const result = await action()
   busy.value = false
   if (result === 'expired') await router.push('/entrar')
-  failed.value = result === 'failed'
   return result
 }
 
@@ -79,7 +80,7 @@ async function create() {
   if (missingLabel.value) return labelField.value?.focus()
   copied.value = null
   const result = await run(() => store.create(label.value))
-  if (result === 'failed') return focusFailure()
+  if (result === 'failed') return sayFailure()
   if (result === 'conflict') {
     // The seats ran out meanwhile: the form is gone, and the notice says why.
     await nextTick()
@@ -102,15 +103,14 @@ async function copy() {
   }
 }
 
-/** The notice is at the top, maybe out of sight: focusing it also scrolls to it. */
-async function focusFailure() {
-  await nextTick()
-  failureNotice.value?.focus()
+/** Takes the focus, so it is said once the dialog, which gives the focus back, is closed. */
+function sayFailure() {
+  failure = toasts.notify({ kind: 'error', title: t('invitations.failed.title'), text: t('invitations.failed.text'), focus: 'toast' })
 }
 
 /** After a change the button that was used is gone, so the focus goes to the list. */
 async function follow(result: ActionResult | null) {
-  if (result === 'failed') return focusFailure()
+  if (result === 'failed') return sayFailure()
   if (result !== 'done' && result !== 'conflict') return
   await nextTick()
   listTitle.value?.focus()
@@ -177,10 +177,6 @@ onUnmounted(() => {
           </span>
         </p>
       </div>
-    </div>
-
-    <div v-if="failed" ref="failureNotice" tabindex="-1">
-      <AppNotice kind="error" :title="t('invitations.failed.title')" :text="t('invitations.failed.text')" />
     </div>
 
     <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2">

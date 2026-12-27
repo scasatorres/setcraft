@@ -74,7 +74,8 @@ async function open(answers: (() => Response)[], reads: object[] = [detail()]) {
   }
   const status = () => view.find('[data-export-status]')
   const link = () => view.find('[data-playlist]')
-  return { view, router, sent, click, submit, status, link }
+  const toast = () => view.find('[data-toast]')
+  return { view, router, sent, click, submit, status, link, toast }
 }
 
 const ok = (created: boolean) => () => Response.json({ url: playlist, total: 2, created })
@@ -92,7 +93,7 @@ describe('exporting a set', () => {
     await page.submit()
 
     expect(page.sent).toEqual([{ name: 'At home' }])
-    expect(page.status().text()).toContain('«At home», privada, con 2 canciones.')
+    expect(page.toast().text()).toContain('«At home», privada, con 2 canciones.')
     expect(page.link().attributes('href')).toBe(playlist)
     expect(page.link().text()).toBe('Abrir en Spotify')
     expect(page.view.find('[data-export]').text()).toBe('Actualizar la lista')
@@ -121,7 +122,7 @@ describe('exporting a set', () => {
     await flushPromises()
 
     expect(page.sent).toEqual([{ confirmUpdate: true }])
-    expect(page.status().text()).toContain('Lista actualizada en Spotify')
+    expect(page.toast().text()).toContain('Lista actualizada en Spotify')
   })
 
   it('offers another one when the playlist was deleted', async () => {
@@ -140,7 +141,7 @@ describe('exporting a set', () => {
     await page.click('[data-create-another]')
 
     expect(page.sent).toEqual([{ confirmUpdate: true }, { confirmUpdate: true, createNew: true }])
-    expect(page.status().text()).toContain('Lista creada en Spotify')
+    expect(page.toast().text()).toContain('Lista creada en Spotify')
     expect(page.view.find('[data-export]').text()).toBe('Actualizar la lista')
     expect(document.activeElement).toBe(page.status().element)
   })
@@ -154,12 +155,13 @@ describe('exporting a set', () => {
     await page.view.find('#playlist-name').setValue('At home')
     await page.submit()
     expect(page.status().text()).toContain('Solo hay confirmación de 0 de 2 canciones.')
+    expect(page.view.get('[data-toast][role="alert"]').text()).toBe('Exportación a mediasVan 0 de 2. No se duplica.')
     expect(page.link().attributes('href')).toBe(playlist)
 
     await page.click('[data-retry]')
 
     expect(page.sent).toEqual([{ name: 'At home' }, { name: 'At home' }])
-    expect(page.status().text()).toContain('Lista actualizada en Spotify')
+    expect(page.toast().text()).toContain('Lista actualizada en Spotify')
   })
 
   it('shows a half export left from before', async () => {
@@ -186,7 +188,7 @@ describe('exporting a set', () => {
     await flushPromises()
 
     expect(page.sent).toEqual([{ name: 'Friday' }, { confirmUpdate: true }])
-    expect(page.status().text()).toContain('Lista actualizada en Spotify')
+    expect(page.toast().text()).toContain('Lista actualizada en Spotify')
   })
 
   it.each([

@@ -4,6 +4,7 @@ import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useCorrectionsStore } from '../stores/corrections'
+import { useToastsStore } from '../stores/toasts'
 import AppNotice from './AppNotice.vue'
 
 const { t, locale } = useI18n()
@@ -14,9 +15,9 @@ const region = useTemplateRef<HTMLElement>('region')
 
 /** The correction being undone: one at a time. */
 const restoring = ref<string | null>(null)
-/** The one that could not be undone: it is said in its row, as the list may be long. */
-const failed = ref<string | null>(null)
-const announcement = ref('')
+const toasts = useToastsStore()
+/** The notification of the last failure, to take it back when trying again. */
+let failure: number | undefined
 
 // An answer that arrives after leaving must not move whoever is elsewhere.
 let here = true
@@ -36,21 +37,17 @@ async function restore(correction: TrackCorrection) {
   if (restoring.value) return
   const { trackId, title: name } = correction
   restoring.value = trackId
-  failed.value = null
-  announcement.value = ''
+  toasts.dismiss(failure)
   const at = store.list.findIndex((other) => other.trackId === trackId)
   const result = await store.restore(trackId)
   if (!here) return
   restoring.value = null
   if (result === 'expired') return router.push('/entrar')
   if (result === 'failed') {
-    failed.value = trackId
-    // The row may be at the edge of the window.
-    await nextTick()
-    region.value?.querySelector('[data-failed]')?.scrollIntoView?.({ block: 'nearest' })
+    failure = toasts.notify({ kind: 'error', title: t('account.corrections.failed.title'), text: t('account.corrections.failed.text') })
     return
   }
-  announcement.value = t('account.corrections.restored', { name })
+  toasts.notify({ kind: 'done', text: t('account.corrections.restored', { name }) })
   await nextTick()
   // The button that was pressed is gone: the next one, the one before or the title.
   const buttons = region.value!.querySelectorAll<HTMLButtonElement>('[data-restore]')
@@ -101,15 +98,10 @@ onMounted(load)
               {{ t('account.corrections.restore') }}
             </button>
           </div>
-          <div v-if="failed === correction.trackId" data-failed>
-            <AppNotice kind="error" :title="t('account.corrections.failed.title')" :text="t('account.corrections.failed.text')" />
-          </div>
         </li>
       </ul>
       <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
     </template>
     <p v-else-if="store.status === 'ready'" class="text-sm">{{ t('account.corrections.empty') }}</p>
-
-    <p class="sr-only" aria-live="polite" data-correction-announcement>{{ announcement }}</p>
   </section>
 </template>

@@ -1,6 +1,6 @@
 // Acceptance criteria of the visual refresh, slice 3: menu, dialogs, long names, rings, segmented, skeletons, tooltips.
 import type { Locator, Page } from '@playwright/test'
-import { expect, menuButton, section, signIn, spotifyMode, sql, test } from './helpers'
+import { dismissNotification, expect, menuButton, section, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 import { createSet } from './set-edit'
 
@@ -261,6 +261,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('radio', { name: language }).check()
       for (const size of [{ width: 320, height: 568 }, PHONE, { width: 390, height: 844 }]) {
         await page.setViewportSize(size)
+        await dismissNotification(page)
         await page.getByRole('banner').getByRole('button', { name: button, exact: true }).click()
         const dialog = page.getByRole('dialog')
         await expect(dialog.getByRole('button', { name: close!, exact: true })).toBeVisible()

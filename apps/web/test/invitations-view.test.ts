@@ -6,6 +6,7 @@ import { createMemoryHistory } from 'vue-router'
 import { createAppI18n } from '../src/i18n'
 import { createAppRouter } from '../src/router'
 import App from '../src/App.vue'
+import AppToast from '../src/components/AppToast.vue'
 import InvitationsView from '../src/views/InvitationsView.vue'
 
 const list = {
@@ -49,9 +50,12 @@ function network(answer: (method: string, path: string) => Response | Promise<Re
 
 async function open() {
   const router = createAppRouter(createMemoryHistory())
+  const global = { plugins: [createPinia(), router, createAppI18n()] }
+  // The notifications are drawn by the app around the screen.
+  mount(AppToast, { attachTo: document.body, global })
   const view = mount(InvitationsView, {
     attachTo: document.body,
-    global: { plugins: [createPinia(), router, createAppI18n()] },
+    global,
   })
   await flushPromises()
   const button = (text: string) => view.findAll('button').find((b) => b.text() === text)!
@@ -75,6 +79,7 @@ describe('a failed action on the invitations screen', () => {
   function expectNoticeFocused() {
     expect(document.activeElement?.textContent).toContain('No se ha podido completar')
     expect(document.activeElement?.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement?.getAttribute('role')).toBe('alert')
   }
 
   it('takes the user to the notice after revoking, with the dialog closed', async () => {
@@ -338,7 +343,7 @@ describe('a withdrawal whose answer is lost', () => {
   async function lose(screen: Awaited<ReturnType<typeof open>>) {
     await screen.press('Retirar acceso')
     await screen.press('Retirar y borrar datos')
-    expect(screen.view.text()).toContain('No se ha podido completar')
+    expect(document.querySelector('[data-toast]')!.textContent).toContain('No se ha podido completar')
     expect(screen.view.text()).not.toContain('retirado')
   }
 

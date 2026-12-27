@@ -15,6 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AlternativesDialog from '../components/AlternativesDialog.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SetLine from '../components/SetLine.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import CorrectionDialog, { type Written } from '../components/CorrectionDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
@@ -23,11 +24,13 @@ import TransitionRow from '../components/TransitionRow.vue'
 import { movedTo, placeOf, step, type Place } from '../entries'
 import { phaseColor } from '../phases'
 import { useSetsStore } from '../stores/sets'
+import { useToastsStore, type Toast } from '../stores/toasts'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
+const toasts = useToastsStore()
 
 const set = ref<SetDetail | null>(null)
 const status = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading')
@@ -111,10 +114,15 @@ const moving = ref<(Place & { id: string }) | null>(null)
 const grabbed = ref(false)
 /** The last one removed, to bring it back. Without title, a gap. */
 const lastRemoved = ref<{ id: string; title: string | null } | null>(null)
-const problem = ref<'stale' | 'staleUnread' | 'failed' | 'catalog' | 'taken' | 'limit' | 'banned' | null>(null)
+/** The set changed elsewhere and could not be read again: what is on screen is old, so it stays said. */
+const unread = ref(false)
+/** The last edit failed because a song or an artist of it is banned. */
+let banned = false
+/** The notification that offers to undo, and the one of the last failure. */
+let offer: number | undefined
+let failure: number | undefined
 const announcement = ref('')
-const problemBox = useTemplateRef<HTMLElement>('problemBox')
-const undoButton = useTemplateRef<HTMLButtonElement>('undoButton')
+const unreadBox = useTemplateRef<HTMLElement>('unreadBox')
 const menuDialog = useTemplateRef('menuDialog')
 const menuId = ref<string | null>(null)
 
@@ -139,24 +147,39 @@ async function focusOn(id: string, action: 'move' | 'pin' | 'more' | 'remove') {
   await nextTick()
   const control = region.value?.querySelector<HTMLElement>(`[data-entry="${id}"] [data-action="${action}"]`)
   control?.focus()
-  // Focusing what already has the focus does not scroll, and the row may have moved under the notices.
+  // Focusing what already has the focus does not scroll, and the row may have moved.
   control?.scrollIntoView?.({ block: 'nearest' })
 }
 
-/** How much of the top of the window the notices take while they stick to it. */
-const noticesHeight = ref(0)
-const observers = new WeakMap<Element, ResizeObserver>()
-const vHeight: ObjectDirective<HTMLElement> = {
-  mounted(element) {
-    const observer = new ResizeObserver(() => (noticesHeight.value = element.offsetHeight))
-    observer.observe(element)
-    observers.set(element, observer)
-  },
-  beforeUnmount(element) {
-    observers.get(element)?.disconnect()
-    noticesHeight.value = 0
-  },
+const undoAction = () => ({ label: t('set.edit.undo'), undo: true, run: () => (busy() ? false : void undo()) })
+
+/** Shows a notification with "Deshacer" for the last removed. */
+function offerUndo(toast: Omit<Toast, 'action'>) {
+  offer = toasts.notify({ ...toast, action: undoAction() })
+  return offer
 }
+
+const removedToast = (): Omit<Toast, 'action'> => {
+  const { title } = lastRemoved.value!
+  return {
+    kind: 'done',
+    title: title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title }),
+    text: t('set.edit.recalculated'),
+  }
+}
+
+/** There is nothing left to bring back. */
+function forget() {
+  lastRemoved.value = null
+  toasts.withdraw(offer)
+}
+
+// What offers to undo belongs to this screen, and so does the wait.
+onUnmounted(() => {
+  if (lastRemoved.value) toasts.dismiss(offer)
+  toasts.dismiss(failure)
+  if (regenerating.value) toasts.progress = null
+})
 
 type Answer = Awaited<ReturnType<typeof store.edit>>
 
@@ -164,7 +187,11 @@ type Answer = Awaited<ReturnType<typeof store.edit>>
 async function change(send: (asked: SetDetail) => Promise<Answer>) {
   const asked = set.value!
   editing.value = true
-  problem.value = null
+  // Read before what is pressed takes its notification away.
+  const offering = offer !== undefined && toasts.current?.id === offer && !!toasts.current.action
+  toasts.dismiss(failure)
+  unread.value = false
+  banned = false
   announcement.value = ''
   const result = await send(asked)
   let read: Answer | 'missing' = result
@@ -190,12 +217,30 @@ async function change(send: (asked: SetDetail) => Promise<Answer>) {
   if (typeof result === 'object') return true
   // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
   if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
+  const undoable = offering && !!lastRemoved.value
   if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken' || result === 'banned') {
-    problem.value = result
-  } else problem.value = typeof read === 'object' ? 'stale' : 'staleUnread'
+    banned = result === 'banned'
+    sayProblem(result, undoable)
+  } else if (typeof read === 'object') sayProblem('stale', undoable)
+  else {
+    unread.value = true
+    if (undoable) offerUndo(removedToast())
+  }
   await nextTick()
-  problemBox.value?.focus()
+  if (unread.value) unreadBox.value?.focus()
+  // What was pressed may be gone with the old set.
+  else if (document.activeElement === document.body) title.value?.focus()
   return false
+}
+
+function sayProblem(problem: 'stale' | 'failed' | 'catalog' | 'taken' | 'limit' | 'banned', undoable: boolean) {
+  const toast: Omit<Toast, 'action'> = {
+    kind: problem === 'stale' ? 'warning' : 'error',
+    title: t(`set.edit.${problem}.title`),
+    text: t(`set.edit.${problem}.text`),
+    focus: 'toast',
+  }
+  failure = undoable ? offerUndo(toast) : toasts.notify(toast)
 }
 
 async function edit(
@@ -209,7 +254,7 @@ async function edit(
     return result
   })
   // Discarded elsewhere, or banned: there is nothing left to bring back.
-  if ((gone || problem.value === 'banned') && lastRemoved.value?.id === entryId) lastRemoved.value = null
+  if ((gone || banned) && lastRemoved.value?.id === entryId) forget()
   return done
 }
 
@@ -223,11 +268,9 @@ async function pin(id: string, pinned: boolean) {
 async function removeEntry(entry: SetEntry) {
   if (busy()) return
   if (!(await edit(entry.id, { removed: true }))) return
-  lastBan.value = null
   lastRemoved.value = { id: entry.id, title: entry.type === 'track' ? entry.title : null }
   // The control that was pressed is gone.
-  await nextTick()
-  undoButton.value?.focus()
+  offerUndo({ ...removedToast(), focus: 'action' })
 }
 
 async function undo() {
@@ -241,14 +284,10 @@ async function undo() {
 // Banning a track or one of its artists.
 
 const banDialog = useTemplateRef('banDialog')
-const banNotice = useTemplateRef<HTMLElement>('banNotice')
 /** The track the dialog is about. */
 const banning = ref<Extract<SetEntry, { type: 'track' }> | null>(null)
 /** `''` for the track, or the ID of one of its artists. */
 const banChoice = ref('')
-/** What was banned last, to say it. */
-const lastBan = ref<{ title: string; text: string } | null>(null)
-
 function banFromMenu() {
   banning.value = menuEntry.value!
   banChoice.value = ''
@@ -262,7 +301,6 @@ async function ban() {
   const artistId = banChoice.value
   const name = artists[artistIds.indexOf(artistId)]
   banDialog.value?.close()
-  lastBan.value = null
   const before = tracks.value.length
   const done = await change((from) => {
     const asked: BanEntry = artistId
@@ -272,13 +310,14 @@ async function ban() {
   })
   if (!done) return
   lastRemoved.value = null
-  lastBan.value = {
+  // The control that was pressed is gone.
+  toasts.notify({
+    kind: 'done',
     title: artistId ? t('set.ban.doneArtist', { name }) : t('set.ban.doneTrack', { title }),
     text: t('set.ban.doneText', before - tracks.value.length),
-  }
-  // The control that was pressed is gone.
-  await nextTick()
-  banNotice.value?.focus()
+    action: { label: t('set.ban.toAccount'), to: '/cuenta' },
+    focus: 'toast',
+  })
 }
 
 // Correcting the BPM and key of a track.
@@ -301,7 +340,7 @@ async function correct(entryId: string, written: Written) {
   const done = await change((from) => store.correct(from.id, entryId, { revision: from.revision, ...written }))
   if (!done) return
   const restored = written.bpm === null && written.camelot === null
-  announcement.value = t(restored ? 'set.correct.restored' : 'set.correct.saved')
+  toasts.notify({ kind: 'done', text: t(restored ? 'set.correct.restored' : 'set.correct.saved') })
   // The button that opened the dialog may be gone.
   await focusOn(entryId, 'more')
 }
@@ -344,7 +383,7 @@ function alternativesFromMenu() {
 async function useAlternative(entryId: string, alternative: Alternative) {
   if (busy()) return
   if (!(await edit(entryId, { trackId: alternative.trackId }))) return
-  announcement.value = t('set.alternatives.used', { title: alternative.title })
+  toasts.notify({ kind: 'done', text: t('set.alternatives.used', { title: alternative.title }) })
   await focusOn(entryId, 'pin')
 }
 
@@ -363,15 +402,24 @@ async function regenerate() {
   regenerateDialog.value?.close()
   regenerating.value = true
   let revision = 0
-  const done = await change((from) => {
+  let unconfirmed = false
+  const waiting = change(async (from) => {
     revision = from.revision
-    return store.regenerate(from.id, from.revision)
+    const result = await store.regenerate(from.id, from.revision)
+    unconfirmed = result === 'failed'
+    return result
   })
+  // The wait takes the place of the last notification, once the change has seen if it offered to undo.
+  toasts.dismiss(toasts.current?.id)
+  toasts.progress = { title: t('set.regenerate.searching'), text: t('set.regenerate.pinnedStay') }
+  const done = await waiting
+  // Whoever left has nothing to be told.
+  if (!here) return
   regenerating.value = false
-  if (done) lastBan.value = null
+  toasts.progress = null
   // What was removed is discarded, also when only the answer was lost.
-  if (done || (problem.value === 'failed' && set.value!.revision !== revision)) lastRemoved.value = null
-  if (done) announcement.value = t('set.regenerate.done')
+  if (done || (unconfirmed && set.value!.revision !== revision)) forget()
+  if (done) toasts.notify({ kind: 'done', text: t('set.regenerate.done') })
 }
 
 /** Where a track is, to be said. */
@@ -556,7 +604,10 @@ async function remove() {
   if (!here) return
   deleteDialog.value?.close()
   // Only for the list that is reached from here: one already shown has nothing to focus.
-  if (result === 'done') store.removed = true
+  if (result === 'done') {
+    store.removed = true
+    toasts.notify({ kind: 'done', text: t('set.delete.done', { name: set.value!.name }) })
+  }
   // Without going back to a set that is gone.
   await (result === 'expired' ? router.push('/entrar') : router.replace('/'))
 }
@@ -600,6 +651,11 @@ onMounted(async () => {
             {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
           </p>
         </div>
+        <SetLine
+          v-if="set.missingArtists.length"
+          :title="t('set.incomplete.line')"
+          :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
+        />
         <SetCurve :phases="set.phases" :bpm="set.bpm" />
         <p v-if="warnings || noData" class="text-sm">
           <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
@@ -632,55 +688,14 @@ onMounted(async () => {
           <p v-if="!free" id="nothing-to-regenerate" class="text-sm">
             {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
           </p>
-          <div role="status" class="flex flex-col gap-1">
-            <template v-if="regenerating">
-              <strong>{{ t('set.regenerate.searching') }}</strong>
-              <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.regenerate.searching')" />
-              <span class="text-sm">{{ t('set.regenerate.pinnedStay') }}</span>
-            </template>
-          </div>
         </div>
-        <AppNotice
-          v-if="set.missingArtists.length"
-          kind="warning"
-          :title="t('set.incomplete.title')"
-          :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
-        />
         <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
       </section>
 
-      <!-- The controls of the rows are brought into view below the notices, not under them. -->
-      <section
-        class="flex min-w-0 flex-col [&_li_:is(a,button)]:scroll-mt-(--below-notices)"
-        :style="{ '--below-notices': noticesHeight ? `${noticesHeight + 24}px` : '0px' }"
-        :aria-label="t('set.list')"
-      >
+      <section class="flex min-w-0 flex-col" :aria-label="t('set.list')">
         <h2 class="sr-only">{{ t('set.list') }}</h2>
-        <div v-if="problem || lastRemoved || lastBan" v-height data-notices class="sticky top-2 z-10 flex flex-col gap-2">
-          <div v-if="problem" ref="problemBox" tabindex="-1">
-            <AppNotice
-              :kind="problem === 'stale' ? 'warning' : 'error'"
-              :title="t(`set.edit.${problem}.title`)"
-              :text="t(`set.edit.${problem}.text`)"
-            />
-          </div>
-          <div v-if="lastBan" ref="banNotice" tabindex="-1">
-            <AppNotice kind="success" :title="lastBan.title" :text="lastBan.text">
-              <div><RouterLink to="/cuenta" class="btn">{{ t('set.ban.toAccount') }}</RouterLink></div>
-            </AppNotice>
-          </div>
-          <AppNotice
-            v-if="lastRemoved"
-            kind="success"
-            :title="lastRemoved.title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title: lastRemoved.title })"
-            :text="t('set.edit.recalculated')"
-          >
-            <div>
-              <button ref="undoButton" type="button" class="btn" :aria-disabled="editing" @click="undo">
-                {{ t('set.edit.undo') }}
-              </button>
-            </div>
-          </AppNotice>
+        <div v-if="unread" ref="unreadBox" tabindex="-1">
+          <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
         </div>
         <p id="move-hint" class="sr-only">{{ t('set.edit.moveHint') }}</p>
         <template v-for="(phase, phaseIndex) in shown" :key="phase.key">

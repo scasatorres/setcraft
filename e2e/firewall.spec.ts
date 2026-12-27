@@ -2,7 +2,7 @@
 // in production, so its answer is simulated here, on the creation of a set.
 import type { Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, origin, signIn, sql, test } from './helpers'
+import { count, expect, live, origin, signIn, sql, test } from './helpers'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -14,7 +14,7 @@ const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión',
 const duration = (page: Page) => page.getByLabel('Duración (min)')
 const bpm = (page: Page) => page.getByRole('textbox', { name: 'BPM central' })
 const limitNotice = (page: Page) => page.getByText(/Has llegado al límite de hoy|Puedes crear 20 sesiones/)
-const failedText = (page: Page) => page.getByText('Algo ha fallado. Tus ajustes siguen aquí.')
+const failedText = (page: Page) => live(page, page.getByText('Algo ha fallado. Tus ajustes siguen aquí.'))
 
 async function openCreate(page: Page) {
   await signIn(page.request)
@@ -68,7 +68,8 @@ for (const [kind, answer] of Object.entries(ANSWERS)) {
       await submit(page).click()
       await expect.poll(() => wall.posts).toBe(attempt)
       await expect(failedText(page)).toBeVisible()
-      await expect(page.getByRole('status')).toHaveCount(0)
+      // The wait is over. The notifications, outside `main`, keep their live region.
+      await expect(page.getByRole('main').getByRole('status')).toHaveCount(0)
       await expect(limitNotice(page)).toHaveCount(0)
       await expect(submit(page)).toHaveAttribute('aria-disabled', 'false')
       await expectKept(page)
@@ -85,7 +86,7 @@ for (const [kind, answer] of Object.entries(ANSWERS)) {
   })
 }
 
-test('the failure after a 429 takes the focus and the retry works with the keyboard', async ({ page }) => {
+test('the failure after a 429 is told, the focus stays on the button and the retry works with the keyboard', async ({ page }) => {
   await openCreate(page)
   const wall = await firewall(page, ANSWERS['plain text'])
   await fillForm(page)
@@ -93,7 +94,8 @@ test('the failure after a 429 takes the focus and the retry works with the keybo
   await page.keyboard.press('Enter')
 
   await expect(failedText(page)).toBeVisible()
-  await expect(page.locator(':focus')).toContainText('No se ha podido crear la sesión')
+  await expect(page.getByRole('alert')).toContainText('No se ha podido crear la sesión')
+  await expect(submit(page)).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (test.info().project.name === 'desktop') {
     const size = page.viewportSize()!
@@ -105,8 +107,6 @@ test('the failure after a 429 takes the focus and the retry works with the keybo
   }
 
   wall.on = false
-  await page.keyboard.press('Tab')
-  await expect(submit(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/sesiones\//)
   expect(wall.posts).toBe(2)
@@ -129,15 +129,15 @@ test('too_many_sets after a firewall 429 still shows the daily limit and blocks 
 
   wall.on = false
   await submit(page).click()
-  await expect(page.getByText('Has llegado al límite de hoy')).toBeVisible()
-  await expect(page.getByText('Puedes crear 20 sesiones al día. Vuelve mañana.')).toBeVisible()
+  await expect(live(page, page.getByText('Has llegado al límite de hoy'))).toBeVisible()
+  await expect(live(page, page.getByText('Puedes crear 20 sesiones al día. Vuelve mañana.'))).toBeVisible()
   await expect(failedText(page)).toHaveCount(0)
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
   await expectKept(page)
 
   await submit(page).click({ force: true })
   await bpm(page).press('Enter')
-  await expect(page.getByText('Has llegado al límite de hoy')).toBeVisible()
+  await expect(live(page, page.getByText('Has llegado al límite de hoy'))).toBeVisible()
   expect(wall.posts).toBe(2)
   expect(await count('sets')).toBe(20)
 })
