@@ -109,6 +109,26 @@ describe('a failed action on the invitations screen', () => {
   })
 })
 
+describe('an answer that arrives after leaving the invitations screen', () => {
+  it('says nothing and leaves the focus where it is', async () => {
+    let fail: () => void = () => {}
+    network((method) =>
+      method === 'GET' ? Response.json(list) : new Promise<Response>((resolve) => (fail = () => resolve(new Response(null, { status: 500 })))),
+    )
+    const { view, submit } = await open()
+    await submit('Lucía')
+    view.unmount()
+    document.body.insertAdjacentHTML('beforeend', '<input id="elsewhere">')
+    document.getElementById('elsewhere')!.focus()
+
+    fail()
+    await flushPromises()
+
+    expect(document.querySelector('[data-toast]')).toBeNull()
+    expect(document.activeElement?.id).toBe('elsewhere')
+  })
+})
+
 describe('the invitations screen', () => {
   const entry = list.invitations[0]!
 

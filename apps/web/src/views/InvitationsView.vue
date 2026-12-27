@@ -63,6 +63,10 @@ function when(invitation: Invitation) {
   return t(`invitations.when.${status}`, { date: day(expiresAt) })
 }
 
+// An answer that arrives after leaving must not move whoever is elsewhere.
+let here = true
+onUnmounted(() => (here = false))
+
 /** Runs one action at a time, and says if it could not be done. */
 async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
@@ -71,6 +75,7 @@ async function run(action: () => Promise<ActionResult>) {
   store.dismissWithdrawn()
   const result = await action()
   busy.value = false
+  if (!here) return null
   if (result === 'expired') await router.push('/entrar')
   return result
 }
