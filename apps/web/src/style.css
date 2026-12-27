@@ -176,6 +176,14 @@ body {
   @apply bg-canvas text-ink antialiased;
 }
 
+/* Utilities such as the grab cursor still win. */
+@layer base {
+  button:not(:disabled, [aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+}
+
 /* Background rings: one fixed layer behind everything, painted once. */
 body::before {
   content: '';
@@ -224,10 +232,17 @@ input[type='search']::-webkit-search-cancel-button {
 /* Buttons: soft pills by default; an icon alone adds `w-11 px-0`. */
 @utility btn {
   @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-transparent bg-soft px-4 py-2 font-strong tracking-title transition-transform duration-(--dur-240) ease-spring active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+  /* Hover: a soft veil over whatever fill the button has. */
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      background-image: linear-gradient(var(--soft), var(--soft));
+    }
+  }
 }
 
+/* The veil does not show on a solid fill: it lets the ground through instead. */
 @utility btn-primary {
-  @apply bg-solid text-on-solid;
+  @apply bg-solid text-on-solid [&:not(:disabled,[aria-disabled=true])]:hover:bg-solid/85;
 }
 
 @utility btn-line {
@@ -241,7 +256,7 @@ input[type='search']::-webkit-search-cancel-button {
 
 /* Only to confirm inside a dialog. */
 @utility btn-danger-solid {
-  @apply bg-danger text-surface;
+  @apply bg-danger text-surface [&:not(:disabled,[aria-disabled=true])]:hover:bg-danger/85;
 }
 
 /* One level of glass only: dialogs and the menu. Without transparencies, solid and no blur. */

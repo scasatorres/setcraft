@@ -24,10 +24,19 @@ async function show(target: HTMLElement) {
   anchor = target
   text.value = target.dataset.tip!
   await nextTick()
-  const box = tip.value
-  if (!box || anchor !== target) return
+  // A dialog still coming in has not put its buttons in place yet: the X it focuses.
+  const entry = target.closest('dialog')?.getAnimations?.() ?? []
+  await Promise.allSettled(entry.map((animation) => animation.finished))
+  if (anchor !== target) return
   // In the top layer: above the glass, which would hide a label drawn by CSS.
-  box.showPopover?.()
+  tip.value?.showPopover?.()
+  place()
+}
+
+function place() {
+  const box = tip.value
+  const target = anchor
+  if (!box || !target) return
   const at = target.getBoundingClientRect()
   const gap = 8
   const beside = target.dataset.tipSide === 'right'
@@ -38,13 +47,16 @@ async function show(target: HTMLElement) {
   box.style.top = `${top}px`
 }
 
+const keyboardHeld = () => !!anchor && anchor === document.activeElement && anchor.matches(':focus-visible')
+
 const holder = (event: Event) => (event.target as Element).closest?.<HTMLElement>('[data-tip]')
 
 function over(event: PointerEvent) {
   if (event.pointerType !== 'mouse') return
   const target = holder(event)
   if (target) void show(target)
-  else hide()
+  // A dialog that opens under a resting mouse is not the mouse leaving the focused button.
+  else if (!keyboardHeld()) hide()
 }
 
 function focused(event: FocusEvent) {
@@ -53,12 +65,18 @@ function focused(event: FocusEvent) {
   else hide()
 }
 
+// Focusing by keyboard what is off the screen scrolls to it: the label goes along.
+function scrolled() {
+  if (keyboardHeld()) place()
+  else hide()
+}
+
 function out(event: PointerEvent) {
   // Out of the window: no other element will say it.
   if (!event.relatedTarget) hide()
 }
 
-const listeners = { pointerover: over, pointerout: out, focusin: focused, focusout: hide, pointerdown: hide, click: hide, keydown: hide, scroll: hide }
+const listeners = { pointerover: over, pointerout: out, focusin: focused, focusout: hide, pointerdown: hide, click: hide, keydown: hide, scroll: scrolled }
 onMounted(() => {
   for (const [type, listener] of Object.entries(listeners)) document.addEventListener(type, listener as (event: Event) => void, true)
 })

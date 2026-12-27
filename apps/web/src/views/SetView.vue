@@ -791,7 +791,7 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="remove"
-                    class="btn hidden w-11 px-0 text-muted lg:inline-flex"
+                    class="btn btn-danger hidden w-11 px-0 lg:inline-flex"
                     :aria-label="t('set.edit.remove', { title: entry.title })"
                     :data-tip="t('tips.remove')"
                     :aria-disabled="editing"
@@ -839,7 +839,7 @@ onMounted(async () => {
                   <button
                     type="button"
                     data-action="remove"
-                    class="btn text-muted"
+                    class="btn btn-danger"
                     :aria-disabled="editing"
                     @click="removeEntry(entry)"
                   >
@@ -887,12 +887,12 @@ onMounted(async () => {
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start" @click="removeFromMenu">
+              <button type="button" class="btn btn-danger w-full justify-start" @click="removeFromMenu">
                 {{ t('set.edit.removeHere') }}
               </button>
             </li>
             <li>
-              <button type="button" class="btn w-full justify-start text-down" data-ban @click="banFromMenu">
+              <button type="button" class="btn btn-danger w-full justify-start" data-ban @click="banFromMenu">
                 {{ t('set.ban.open') }}
               </button>
             </li>

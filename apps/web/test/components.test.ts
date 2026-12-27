@@ -159,6 +159,60 @@ describe('tooltip', () => {
     expect(tip()).toBe('')
   })
 
+  // happy-dom lays nothing out: the places are given by hand.
+  const at = (element: Element, top: () => number) =>
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(100, top(), 44, 44))
+  const label = () => document.querySelector<HTMLElement>('[data-tooltip]')!
+
+  it('waits for the dialog to come in before placing the label', async () => {
+    const { icon } = setup()
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    dialog.append(icon)
+    let arrive!: () => void
+    const finished = new Promise<void>((resolve) => (arrive = resolve))
+    dialog.getAnimations = () => [{ finished } as unknown as Animation]
+    let top = 124
+    at(icon, () => top)
+
+    await pointer(icon, 'mouse')
+    top = 100
+    arrive()
+    await flushPromises()
+
+    expect(label().style.top).toBe('152px')
+  })
+
+  it('follows a button focused by keyboard when that scrolls the page', async () => {
+    const { tip, icon } = setup()
+    // happy-dom does not tell how the focus arrived.
+    const matches = icon.matches.bind(icon)
+    vi.spyOn(icon, 'matches').mockImplementation((selector) => selector === ':focus-visible' || matches(selector))
+    let top = 900
+    at(icon, () => top)
+    icon.focus()
+    await flushPromises()
+
+    top = 300
+    document.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+
+    expect(tip()).toBe('Quitar')
+    expect(label().style.top).toBe('352px')
+  })
+
+  it('keeps the label of the focused button when the mouse is over something else', async () => {
+    const { tip, icon, text } = setup()
+    const matches = icon.matches.bind(icon)
+    vi.spyOn(icon, 'matches').mockImplementation((selector) => selector === ':focus-visible' || matches(selector))
+    icon.focus()
+    await flushPromises()
+
+    await pointer(text, 'mouse')
+
+    expect(tip()).toBe('Quitar')
+  })
+
   it('never shows under a finger', async () => {
     const { tip, icon } = setup()
 

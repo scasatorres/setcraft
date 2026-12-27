@@ -51,8 +51,9 @@ function keydown(event: KeyboardEvent) {
   if (event.key !== 'Tab') return
   // A modal dialog still lets Tab out to the browser: the focus goes round instead.
   const controls = [...dialog.value!.querySelectorAll<HTMLElement>('button, a[href]')]
-  const edge = event.shiftKey ? controls[0] : controls.at(-1)
-  if (document.activeElement !== edge) return
+  // -1 is the panel itself, where a click on its empty part leaves the focus.
+  const at = controls.indexOf(document.activeElement as HTMLElement)
+  if (event.shiftKey ? at > 0 : at >= 0 && at < controls.length - 1) return
   event.preventDefault()
   ;(event.shiftKey ? controls.at(-1) : controls[0])?.focus()
 }
@@ -67,6 +68,7 @@ function keydown(event: KeyboardEvent) {
       aria-haspopup="dialog"
       :aria-expanded="shown"
       :aria-label="waiting ? `${t('nav.menu')}, ${t('nav.waiting', waiting)}` : t('nav.menu')"
+      :data-tip="t('nav.menu')"
       @click="open"
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -83,7 +85,8 @@ function keydown(event: KeyboardEvent) {
       @pointerdown="backdrop.down"
       @click="backdrop.click"
     >
-      <div v-if="shown" class="flex min-h-full flex-col gap-4 px-3 pt-2 pb-6">
+      <!-- Focusable, so that a click on its empty part keeps the focus, and the keys, inside. -->
+      <div v-if="shown" tabindex="-1" class="flex min-h-full flex-col gap-4 px-3 pt-2 pb-6 outline-none">
         <div class="flex items-center justify-between gap-2">
           <span class="pl-4 text-17 font-heavy tracking-display">setcraft</span>
           <button type="button" class="btn btn-line w-11 px-0" :aria-label="t('nav.closeMenu')" :data-tip="t('nav.closeMenu')" @click="close">

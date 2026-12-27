@@ -58,7 +58,13 @@ export const section = (page: Page, name: string) =>
 
 export async function goTo(page: Page, name: string) {
   await openSections(page)
-  await section(page, name).click()
+  const link = section(page, name)
+  const to = await link.getAttribute('href')
+  const from = new URL(page.url()).pathname
+  await link.click()
+  // The screen arrives after asking who is there, and closes a menu opened meanwhile: wait for it.
+  // By leaving, not by arriving: an access that ended lands elsewhere.
+  if (to !== from) await page.waitForURL((url) => url.pathname !== from)
 }
 
 export const origin = { origin: WEB }

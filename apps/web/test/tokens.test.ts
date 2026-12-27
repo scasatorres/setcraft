@@ -46,9 +46,9 @@ describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
 
   // With the strength of their hover, the weakest of the two states.
   it.each([
-    ['neon', 0.8],
+    ['neon', 0.85],
     ['warn', 0.8],
-    ['down', 0.9],
+    ['down', 0.85],
   ])('reads the text on a %s fill, also on hover', (fill, hover) => {
     for (const ground of grounds) {
       expect(contrast(color('booth'), mix(color(fill), color(ground), hover))).toBeGreaterThanOrEqual(4.5)

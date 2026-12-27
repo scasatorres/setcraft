@@ -85,6 +85,30 @@ describe('the menu', () => {
     expect(document.activeElement).toBe(menuLinks().at(-1))
   })
 
+  // A click on the empty part of the menu leaves the focus on what can take it there.
+  it.each([
+    ['Tab', false, () => menu().querySelector('button[aria-label="Cerrar el menú"]')],
+    ['Shift+Tab', true, () => menuLinks().at(-1)],
+  ])('takes %s from the empty part of the menu back to a control', async (_, shift, expected) => {
+    await open('/', 'member')
+    await openMenu()
+    const panel = menu().firstElementChild as HTMLElement
+    expect(panel.getAttribute('tabindex')).toBe('-1')
+    panel.focus()
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true })
+
+    document.activeElement!.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(expected())
+  })
+
+  it('names its button for the tooltip, without the number', async () => {
+    await open('/', 'owner', 2)
+
+    expect(menuButton().dataset.tip).toBe('Menú')
+  })
+
   it.each([
     ['Escape', () => press('Escape')],
     ['its button', () => menu().querySelector<HTMLButtonElement>('button[aria-label="Cerrar el menú"]')!.click()],
