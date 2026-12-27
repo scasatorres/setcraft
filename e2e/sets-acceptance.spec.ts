@@ -1,7 +1,7 @@
 // Acceptance criteria of "create a set", in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
+import { closeControl, count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
 import { createSet } from './set-edit'
 
@@ -20,7 +20,7 @@ test.afterAll(() => catalog(false))
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión', exact: true })
 const duration = (page: Page) => page.getByLabel('Duración (min)')
-const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true })
+const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true }).and(page.locator('input'))
 
 async function openCreate(page: Page) {
   await signIn(page.request)
@@ -83,9 +83,11 @@ test('1, 5, 8: from an empty list to a set that stays after reloading, then in E
   await page.getByRole('link', { name: 'Crear tu primera sesión' }).click()
   await expect(duration(page)).toHaveValue('60')
   await expect(bpm(page)).toHaveValue('126')
+  await openControl(page, 'duration')
   await expect(page.getByText('Unas 15 canciones.')).toBeVisible()
   await noOverflow(page)
   await shot(page, 'crear-normal')
+  await closeControl(page)
   await submit(page).focus()
   await page.keyboard.press('Enter')
 
@@ -166,6 +168,7 @@ test('7: with the catalog down it says so, keeps the settings, counts nothing an
   await openControl(page, 'bpm')
   await bpm(page).fill('130')
   await catalog(true)
+  await closeControl(page)
   await submit(page).click()
 
   await expect(page.getByText('El catálogo de canciones no responde. Tus ajustes siguen aquí.')).toBeVisible()
@@ -189,6 +192,7 @@ test('7: with the catalog down it says so, keeps the settings, counts nothing an
   await bpm(page).fill('130')
 
   await catalog(false)
+  await closeControl(page)
   await submit(page).click()
   await expect(page).toHaveURL(/\/sesiones\//)
   await expect(page.locator('main')).toContainText('Techno, 90 min, 130 BPM')
@@ -197,7 +201,9 @@ test('7: with the catalog down it says so, keeps the settings, counts nothing an
 test('7: the 21st generation is refused and explained, with the settings kept', async ({ page }) => {
   await openCreate(page)
   for (let i = 0; i < 20; i++) await createByApi(page, { duration: 20 })
+  await openControl(page, 'duration')
   await duration(page).fill('45')
+  await closeControl(page)
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/api/sets') && r.request().method() === 'POST'),
     submit(page).click(),
@@ -225,8 +231,10 @@ test('a second submit while creating sends nothing, and the wait is announced', 
     await held
     await route.continue()
   })
+  await closeControl(page)
   await submit(page).dblclick()
   await expect(page.getByRole('status').filter({ hasText: 'Creando tu sesión…' })).toBeVisible()
+  await closeControl(page)
   await submit(page).click({ force: true })
   await openControl(page, 'bpm')
   await bpm(page).press('Enter')
@@ -246,6 +254,7 @@ for (const [field, value] of [['duration', '19'], ['duration', '241'], ['duratio
     await openControl(page, field)
     await input.fill(value)
     await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await closeControl(page)
     await submit(page).click({ force: true })
     await expect(page.getByText(field === 'duration' ? 'Entre 20 y 240 minutos.' : 'Entre 80 y 180 BPM.')).toBeVisible()
     await expect(page).toHaveURL(/\/crear$/)
@@ -260,6 +269,7 @@ test('7: artists that fail are named, also after reloading and in English', asyn
   await sql(`delete from sets; delete from artists where spotify_id in (${gone.map((a) => `'${a.spotify_id}'`).join(',')})`)
   await catalog(true)
   await page.goto('/crear')
+  await closeControl(page)
   await submit(page).click()
   await expect(page).toHaveURL(/\/sesiones\//)
   const notice = page.getByText('Esta sesión se hizo sin canciones de:')
@@ -291,6 +301,7 @@ test('8: titles, artists and set names without spaces do not overflow', async ({
 test('access that expires while creating sends to sign in again, with no set made', async ({ page }) => {
   await openCreate(page)
   await sql("update web_sessions set expires_at = now() - interval '1 second'")
+  await closeControl(page)
   await submit(page).click()
   await expect(page.getByText('Tu acceso ha caducado')).toBeVisible()
   await expect(page).toHaveURL(/\/entrar/)

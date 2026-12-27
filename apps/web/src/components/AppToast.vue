@@ -164,62 +164,64 @@ const actionClass = 'btn shrink-0 bg-on-solid text-13 text-solid focus-visible:o
 </script>
 
 <template>
-  <!-- Always there, so that what comes is announced. -->
-  <div
-    ref="zone"
-    data-toasts
-    role="status"
-    aria-live="polite"
-    class="pointer-events-none fixed inset-x-0 top-[calc(0.5rem+env(safe-area-inset-top))] z-40 grid justify-items-center px-2 lg:top-0.5"
-  >
-    <Transition name="toast" @before-leave="inert">
-      <div
-        v-if="shown"
-        :key="shown.id"
-        data-toast
-        tabindex="-1"
-        :role="shown.kind === 'error' ? 'alert' : undefined"
-        class="pointer-events-auto col-start-1 row-start-1 flex min-h-13 w-full max-w-lg touch-none items-center gap-2.5 rounded-card bg-solid py-1 pr-1 pl-4 text-on-solid shadow-float select-none lg:w-[min(32rem,100vw_-_42rem)]"
-        @focusin="focusin"
-        @focusout="focusout"
-        @pointerenter="over($event, true)"
-        @pointerleave="over($event, false)"
-        @pointerdown="down"
-        @pointermove="move"
-      >
-        <span v-if="shown.kind === 'progress'" aria-hidden="true" class="size-4.5 shrink-0 animate-spin rounded-full border-3 border-current border-r-transparent" />
-        <span v-else-if="shown.kind !== 'done'" aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert text-on-alert">
-          <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 7v6M12 17h.01" /></svg>
-        </span>
-        <svg v-else aria-hidden="true" viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 text-13 leading-tight wrap-anywhere">
-          <strong v-if="shown.title" class="font-strong">{{ shown.title }}</strong>
-          <p :class="shown.title ? '' : 'font-strong'">
-            <template v-if="shown.short">
-              <span class="max-[75rem]:hidden">{{ shown.text }}</span><span class="min-[75rem]:hidden">{{ shown.short }}</span>
-            </template>
-            <template v-else>{{ shown.text }}</template>
-          </p>
-        </div>
-        <RouterLink v-if="shown.action?.to" :to="shown.action.to" draggable="false" data-toast-action :class="actionClass" @click="act">
-          {{ shown.action.label }}
-        </RouterLink>
-        <button
-          v-else-if="shown.action"
-          type="button"
-          data-toast-action
-          :class="[actionClass, shown.action.undo && 'max-lg:w-11 max-lg:px-0']"
-          :aria-label="shown.action.label"
-          @click="act"
+  <Teleport :to="toasts.host ?? 'body'" :disabled="!toasts.host">
+    <!-- Always there, so that what comes is announced. -->
+    <div
+      ref="zone"
+      data-toasts
+      role="status"
+      aria-live="polite"
+      class="pointer-events-none fixed inset-x-0 top-[calc(0.5rem+env(safe-area-inset-top))] z-40 grid justify-items-center px-2 lg:top-0.5"
+    >
+      <Transition name="toast" @before-leave="inert">
+        <div
+          v-if="shown"
+          :key="shown.id"
+          data-toast
+          tabindex="-1"
+          :role="shown.kind === 'error' ? 'alert' : undefined"
+          class="pointer-events-auto col-start-1 row-start-1 flex min-h-13 w-full max-w-lg touch-none items-center gap-2.5 rounded-card bg-solid py-1 pr-1 pl-4 text-on-solid shadow-float select-none lg:w-[min(32rem,100vw_-_42rem)]"
+          @focusin="focusin"
+          @focusout="focusout"
+          @pointerenter="over($event, true)"
+          @pointerleave="over($event, false)"
+          @pointerdown="down"
+          @pointermove="move"
         >
-          <svg v-if="shown.action.undo" aria-hidden="true" viewBox="0 0 24 24" class="size-5 lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6" />
+          <span v-if="shown.kind === 'progress'" aria-hidden="true" class="size-4.5 shrink-0 animate-spin rounded-full border-3 border-current border-r-transparent" />
+          <span v-else-if="shown.kind !== 'done'" aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert text-on-alert">
+            <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 7v6M12 17h.01" /></svg>
+          </span>
+          <svg v-else aria-hidden="true" viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
           </svg>
-          <span :class="shown.action.undo && 'max-lg:hidden'">{{ shown.action.label }}</span>
-        </button>
-      </div>
-    </Transition>
-  </div>
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 text-13 leading-tight wrap-anywhere">
+            <strong v-if="shown.title" class="font-strong">{{ shown.title }}</strong>
+            <p :class="shown.title ? '' : 'font-strong'">
+              <template v-if="shown.short">
+                <span class="max-[75rem]:hidden">{{ shown.text }}</span><span class="min-[75rem]:hidden">{{ shown.short }}</span>
+              </template>
+              <template v-else>{{ shown.text }}</template>
+            </p>
+          </div>
+          <RouterLink v-if="shown.action?.to" :to="shown.action.to" draggable="false" data-toast-action :class="actionClass" @click="act">
+            {{ shown.action.label }}
+          </RouterLink>
+          <button
+            v-else-if="shown.action"
+            type="button"
+            data-toast-action
+            :class="[actionClass, shown.action.undo && 'max-lg:w-11 max-lg:px-0']"
+            :aria-label="shown.action.label"
+            @click="act"
+          >
+            <svg v-if="shown.action.undo" aria-hidden="true" viewBox="0 0 24 24" class="size-5 lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6" />
+            </svg>
+            <span :class="shown.action.undo && 'max-lg:hidden'">{{ shown.action.label }}</span>
+          </button>
+        </div>
+      </Transition>
+    </div>
+  </Teleport>
 </template>

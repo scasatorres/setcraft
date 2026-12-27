@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, openControl, origin, signIn, spotifyMode, sql, test } from './helpers'
+import { closeControl, count, expect, openControl, origin, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -35,7 +35,7 @@ const chosen = async (page: Page) =>
   (await removers(page).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!))).map((l) =>
     l.replace(/^Quitar a /, ''),
   )
-const heading = (page: Page, n: number) => page.getByRole('heading', { name: new RegExp(`^${n} artistas? elegidos?$`) })
+const heading = (page: Page, n: number) => panel(page).getByText(new RegExp(`^${n} elegidos?, entre 3 y 20$`))
 const addButton = (page: Page, name: string) => panel(page).getByRole('button', { name: `Añadir a ${name}`, exact: true })
 const restore = (page: Page) => panel(page).getByRole('button', { name: 'Restaurar los iniciales' })
 
@@ -67,8 +67,14 @@ async function removeAllBut(page: Page, keep: number) {
   while ((await removers(page).count()) > keep) await removers(page).last().click()
 }
 
+/** Creating is under the sheet of a narrow screen. */
+async function create(page: Page, options?: { force: boolean }) {
+  await closeControl(page)
+  await submit(page).click(options)
+}
+
 async function makeSet(page: Page) {
-  await submit(page).click()
+  await create(page)
   await expect(page).toHaveURL(/\/sesiones\/[0-9a-f-]{36}$/)
   return page.url().split('/').at(-1)!
 }
@@ -193,7 +199,7 @@ test('3: with 2 artists it cannot be created and it says why, with 3 it can', as
   await expect(page.getByText('Elige al menos 3 para crear la sesión.')).toBeVisible()
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
   await expect(submit(page)).toHaveAccessibleDescription(/Elige al menos 3/)
-  await submit(page).click({ force: true })
+  await create(page, { force: true })
   await openControl(page, 'duration')
   await page.getByLabel('Duración (min)').press('Enter')
   await expect(page).toHaveURL(/\/crear$/)
@@ -245,7 +251,7 @@ test('3: with 20 artists it can be created, with 21 it cannot and it says why', 
   await expect(heading(page, 21)).toBeVisible()
   await expect(page.getByText('Deja 20 como máximo para crear la sesión.')).toBeVisible()
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
-  await submit(page).click({ force: true })
+  await create(page, { force: true })
   await openControl(page, 'duration')
   await page.getByLabel('Duración (min)').press('Enter')
   expect(posts).toBe(0)
@@ -313,6 +319,8 @@ test('1: the search works with the keyboard, adds once and says when there is no
 
   // Removed, it can be added again from the same results.
   await panel(page).getByRole('button', { name: `Quitar a ${catalogName(found('tres', 1))}` }).click()
+  // On a phone the results leave with the focus, as they float over the chips: search again.
+  if (page.viewportSize()!.width < 1024) await searchFor(page, 'tres')
   await expect(addButton(page, 'tres 1')).not.toHaveAttribute('aria-disabled', 'true')
 
   await field(page).fill('')

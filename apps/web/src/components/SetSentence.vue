@@ -9,17 +9,22 @@ export interface Token {
 }
 const slots = ['duration', 'profile', 'bpm', 'artists'] as const
 
-defineProps<{ tokens: Record<(typeof slots)[number] | 'popularity', Token>; open: string }>()
+defineProps<{
+  tokens: Record<(typeof slots)[number], Token> & { popularity: Token & { word: string } }
+  open: string
+  /** Each word opens a sheet, and popularity goes in a sentence of its own. */
+  phone: boolean
+}>()
 const emit = defineEmits<{ open: [id: (typeof slots)[number] | 'popularity'] }>()
 
 const { t } = useI18n()
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col lg:gap-3">
     <!-- A sentence of each language with its holes: the order of the words is its own. -->
     <div class="flex flex-1 items-center">
-      <i18n-t keypath="create.sentence" tag="p" scope="global" data-sentence class="text-44 leading-(--lh-sentence-wide) font-strong tracking-title wrap-anywhere">
+      <i18n-t keypath="create.sentence" tag="p" scope="global" data-sentence class="text-24 leading-(--lh-sentence) font-strong tracking-title wrap-anywhere lg:text-44 lg:leading-(--lh-sentence-wide)">
         <template v-for="slot in slots" :key="slot" #[slot]>
           <button
             type="button"
@@ -27,6 +32,7 @@ const { t } = useI18n()
             :data-token="slot"
             :aria-expanded="open === slot"
             :aria-controls="`editor-${slot}`"
+            :aria-haspopup="phone ? 'dialog' : undefined"
             @click="emit('open', slot)"
           >
             {{ tokens[slot].text }}
@@ -38,7 +44,23 @@ const { t } = useI18n()
         </template>
       </i18n-t>
     </div>
+    <i18n-t v-if="phone" keypath="create.popularitySentence" tag="p" scope="global" class="text-17 leading-(--lh-sentence) font-strong tracking-title">
+      <template #popularity>
+        <button
+          type="button"
+          class="token mx-0 px-2 text-15"
+          data-token="popularity"
+          :aria-expanded="open === 'popularity'"
+          aria-controls="editor-popularity"
+          aria-haspopup="dialog"
+          @click="emit('open', 'popularity')"
+        >
+          <span class="sr-only">{{ t('create.popularity') }}: </span>{{ tokens.popularity.word }}
+        </button>
+      </template>
+    </i18n-t>
     <button
+      v-else
       type="button"
       class="token mx-0 min-h-11 self-start px-3 text-13"
       data-token="popularity"

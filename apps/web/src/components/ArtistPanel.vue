@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ARTIST_LIMITS, type Artist } from '@setcraft/shared'
-import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Addition } from '../additions'
@@ -27,8 +27,9 @@ const state = ref<'idle' | 'searching' | 'done' | Exclude<SearchFailure, 'expire
 const results = ref<Artist[]>([])
 const loginFailed = ref(false)
 const announcement = ref('')
-const root = useTemplateRef<HTMLFieldSetElement>('root')
+const root = useTemplateRef<HTMLDivElement>('root')
 const field = useTemplateRef<HTMLInputElement>('field')
+const titleId = useId()
 
 defineExpose({ focus: () => field.value?.focus() })
 
@@ -74,6 +75,39 @@ watch(query, () => {
   timer = setTimeout(search, PAUSE)
 })
 
+/** Below 64rem the results float over the chips, and the panel is in a sheet. */
+const narrow = () => !matchMedia('(min-width: 64rem)').matches
+
+/** Takes the results away, leaving the field empty. */
+function clear() {
+  query.value = ''
+  return search()
+}
+
+/** With something to clear, Escape is for that and not for the sheet around it. */
+function escape(event: KeyboardEvent) {
+  if (!query.value) return
+  event.preventDefault()
+  clear()
+}
+
+/**
+ * What the floating results cover is not to be focused under them. Only for the chips: taking the
+ * results away while something else is being tapped would move it from under the finger.
+ */
+function leave(event: FocusEvent) {
+  const to = event.relatedTarget as Element | null
+  if (!to?.closest('[data-chips]') || !narrow()) return
+  if (state.value === 'searching' || state.value === 'done') clear()
+}
+
+/** With the keyboard of the phone up, the field goes to the top of its sheet. */
+function raise() {
+  // The pill around it, so that its focus ring stays in sight; its margin is the gap above, so that
+  // nothing of the line before it peeks out.
+  if (narrow()) field.value?.parentElement?.scrollIntoView?.({ block: 'start' })
+}
+
 function searchAgain() {
   // The button goes away with the notice.
   field.value?.focus()
@@ -109,13 +143,19 @@ function reload() {
   emit('reload')
 }
 
-const row = 'flex items-center justify-between gap-2'
+const row = 'flex min-h-13 items-center justify-between gap-2'
 const link = 'inline-flex min-h-11 items-center text-13 text-muted underline underline-offset-3'
 </script>
 
 <template>
-  <fieldset ref="root" tabindex="-1" class="flex min-w-0 flex-col gap-2">
-    <legend class="mb-2 text-17 font-strong tracking-title">{{ t('artists.title') }}</legend>
+  <div ref="root" role="group" tabindex="-1" :aria-labelledby="titleId" class="flex min-w-0 flex-col gap-2">
+    <!-- Below 64rem the sheet already shows the title. -->
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+      <h2 :id="titleId" class="text-17 font-strong tracking-title max-lg:sr-only">{{ t('artists.title') }}</h2>
+      <p v-if="artists && !failed" data-chosen class="text-13 text-muted tabular-nums">
+        {{ t('artists.chosen', { n: count, ...ARTIST_LIMITS }, count) }}
+      </p>
+    </div>
 
     <AppNotice v-if="failed" kind="error" :title="t('artists.loadFailed.title')" :text="t('artists.loadFailed.text')">
       <div><button type="button" class="btn" @click="reload">{{ t('artists.loadFailed.reload') }}</button></div>
@@ -126,103 +166,115 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
     </div>
 
     <template v-else>
-      <p class="text-13 text-muted">{{ t('artists.hint', ARTIST_LIMITS) }}</p>
-      <label for="artist-search" class="font-strong">
-        {{ t('artists.search') }}<span class="sr-only"> {{ t('artists.searchWhat') }}</span>
-      </label>
-      <!-- Enter searches: it must not send the form around it. -->
-      <div class="flex items-center gap-2 rounded-full border border-line bg-surface px-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink has-focus-visible:outline-solid">
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-4-4" />
-        </svg>
-        <input
-          id="artist-search"
-          ref="field"
-          v-model="query"
-          type="search"
-          maxlength="100"
-          autocomplete="off"
-          class="min-h-11 w-full min-w-0 bg-transparent focus-visible:outline-hidden!"
-          :placeholder="t('artists.placeholder')"
-          @keydown.enter.prevent="search"
+      <div class="flex flex-col gap-2" @focusout="leave">
+        <!-- Enter searches: it must not send the form around it. -->
+        <div class="flex scroll-mt-2 items-center gap-2 rounded-full border border-line bg-surface px-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink has-focus-visible:outline-solid">
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
+          <input
+            id="artist-search"
+            ref="field"
+            v-model="query"
+            type="search"
+            maxlength="100"
+            autocomplete="off"
+            class="min-h-11 w-full min-w-0 bg-transparent focus-visible:outline-hidden!"
+            :placeholder="t('artists.search')"
+            :aria-label="`${t('artists.search')} ${t('artists.searchWhat')}`"
+            @focus="raise"
+            @keydown.enter.prevent="search"
+            @keydown.esc="escape"
+          />
+          <span v-if="state === 'searching'" aria-hidden="true" class="size-5 shrink-0 rounded-full border-2 border-line border-t-ink motion-safe:animate-spin" />
+        </div>
+
+        <AppNotice
+          v-if="state === 'failed' || state === 'limit'"
+          :kind="state === 'limit' ? 'warning' : 'error'"
+          :title="t(`artists.failures.${state}.title`)"
+          :text="t(`artists.failures.${state}.text`)"
+        >
+          <div><button type="button" class="btn" @click="searchAgain">{{ t('artists.again') }}</button></div>
+        </AppNotice>
+        <AppNotice
+          v-else-if="state === 'permission'"
+          kind="warning"
+          :title="t('artists.failures.permission.title')"
+          :text="t('artists.failures.permission.text')"
+        >
+          <div><button type="button" class="btn" @click="signInAgain">{{ t('access.enter') }}</button></div>
+          <p v-if="loginFailed" class="text-13 text-danger">{{ t('access.states.no-disponible.text') }}</p>
+        </AppNotice>
+
+        <AppNotice
+          v-if="addition.failure"
+          :kind="addition.failure.reason === 'limit' ? 'warning' : 'error'"
+          :title="t(`artists.addFailures.${addition.failure.reason}.title`, { name: addition.failure.name })"
+          :text="t(`artists.addFailures.${addition.failure.reason}.text`)"
         />
-        <span v-if="state === 'searching'" aria-hidden="true" class="size-5 shrink-0 rounded-full border-2 border-line border-t-ink motion-safe:animate-spin" />
-      </div>
-      <!-- Always there, to announce what comes; without the role, which says something is under way. -->
-      <p aria-live="polite" class="text-13" :class="{ 'sr-only': !status }">{{ status }}</p>
 
-      <template v-if="state === 'done' && results.length">
-        <ul class="flex flex-col divide-y divide-hair">
-          <li v-for="artist in results" :key="artist.id" :class="row">
-            <div class="min-w-0">
-              <div class="font-strong wrap-anywhere">{{ artist.name }}</div>
-              <a
-                :href="`https://open.spotify.com/artist/${artist.id}`"
-                rel="noreferrer"
-                :class="link"
-                :aria-label="t('set.openOf', { title: artist.name })"
+        <!--
+          Below 64rem the results and the chips share one cell: the results float over them, and the
+          sheet only grows when they are taller than the chips. On a desktop they take their own room.
+        -->
+        <div class="grid grid-cols-[minmax(0,1fr)] lg:flex lg:flex-col lg:gap-2">
+          <!-- Always there, to announce what comes; without the role, which says something is under way. -->
+          <div
+            data-results
+            :class="
+              status
+                ? 'z-1 col-start-1 row-start-1 flex flex-col gap-1 self-start rounded-card border border-line bg-surface p-2 shadow-float lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none'
+                : 'sr-only'
+            "
+          >
+            <p aria-live="polite" class="px-1 text-13">{{ status }}</p>
+            <ul v-if="state === 'done' && results.length" class="flex flex-col divide-y divide-hair max-lg:max-h-[min(13.75rem,34dvh)] max-lg:overflow-y-auto">
+              <li v-for="artist in results" :key="artist.id" :class="row" class="px-1">
+                <div class="min-w-0">
+                  <div class="font-strong wrap-anywhere">{{ artist.name }}</div>
+                  <a
+                    :href="`https://open.spotify.com/artist/${artist.id}`"
+                    rel="noreferrer"
+                    :class="link"
+                    :aria-label="t('set.openOf', { title: artist.name })"
+                  >
+                    {{ t('set.open') }}
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  class="btn shrink-0"
+                  :class="chosen.has(artist.id) ? 'btn-line' : 'btn-primary'"
+                  :aria-label="t(chosen.has(artist.id) ? 'artists.alreadyOf' : addition.adding === artist.id ? 'artists.checkingOf' : 'artists.addOf', { name: artist.name })"
+                  :aria-disabled="chosen.has(artist.id) || addition.adding !== null"
+                  @click="add(artist)"
+                >
+                  {{ t(chosen.has(artist.id) ? 'artists.already' : addition.adding === artist.id ? 'artists.checking' : 'artists.add') }}
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <ul data-chips class="col-start-1 row-start-1 flex flex-wrap content-start gap-1.5">
+            <li v-for="(artist, index) in artists" :key="artist.id" class="flex max-w-full items-center gap-1 self-start rounded-full bg-soft pl-3">
+              <span class="min-w-0 py-1 leading-tight font-strong wrap-anywhere">{{ artist.name }}</span>
+              <button
+                type="button"
+                data-remove
+                class="btn w-11 shrink-0 bg-transparent px-0"
+                :aria-label="t('artists.removeOf', { name: artist.name })"
+                :data-tip="t('tips.remove')"
+                @click="remove(artist, index)"
               >
-                {{ t('set.open') }}
-              </a>
-            </div>
-            <button
-              type="button"
-              class="btn shrink-0"
-              :aria-label="t(chosen.has(artist.id) ? 'artists.alreadyOf' : addition.adding === artist.id ? 'artists.checkingOf' : 'artists.addOf', { name: artist.name })"
-              :aria-disabled="chosen.has(artist.id) || addition.adding !== null"
-              @click="add(artist)"
-            >
-              {{ t(chosen.has(artist.id) ? 'artists.already' : addition.adding === artist.id ? 'artists.checking' : 'artists.add') }}
-            </button>
-          </li>
-        </ul>
-      </template>
-
-      <AppNotice
-        v-if="state === 'failed' || state === 'limit'"
-        :kind="state === 'limit' ? 'warning' : 'error'"
-        :title="t(`artists.failures.${state}.title`)"
-        :text="t(`artists.failures.${state}.text`)"
-      >
-        <div><button type="button" class="btn" @click="searchAgain">{{ t('artists.again') }}</button></div>
-      </AppNotice>
-      <AppNotice
-        v-else-if="state === 'permission'"
-        kind="warning"
-        :title="t('artists.failures.permission.title')"
-        :text="t('artists.failures.permission.text')"
-      >
-        <div><button type="button" class="btn" @click="signInAgain">{{ t('access.enter') }}</button></div>
-        <p v-if="loginFailed" class="text-13 text-danger">{{ t('access.states.no-disponible.text') }}</p>
-      </AppNotice>
-
-      <AppNotice
-        v-if="addition.failure"
-        :kind="addition.failure.reason === 'limit' ? 'warning' : 'error'"
-        :title="t(`artists.addFailures.${addition.failure.reason}.title`, { name: addition.failure.name })"
-        :text="t(`artists.addFailures.${addition.failure.reason}.text`)"
-      />
-
-      <div class="mt-2 flex flex-col gap-2">
-        <h3 class="font-strong">{{ t('artists.chosen', count) }}</h3>
-        <ul class="flex flex-wrap gap-1.5">
-          <li v-for="(artist, index) in artists" :key="artist.id" class="flex max-w-full items-center gap-1 rounded-full bg-soft pl-3">
-            <span class="min-w-0 py-1 leading-tight font-strong wrap-anywhere">{{ artist.name }}</span>
-            <button
-              type="button"
-              data-remove
-              class="btn w-11 shrink-0 bg-transparent px-0"
-              :aria-label="t('artists.removeOf', { name: artist.name })"
-              :data-tip="t('tips.remove')"
-              @click="remove(artist, index)"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </li>
-        </ul>
+                <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </li>
+          </ul>
+        </div>
       </div>
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
@@ -241,5 +293,5 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
         </button>
       </div>
     </template>
-  </fieldset>
+  </div>
 </template>

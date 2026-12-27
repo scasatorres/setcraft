@@ -42,12 +42,21 @@ export async function spotifyMode(mode: {
 }
 
 /**
- * From 64rem «Crear» shows one control at a time: opens one by its token in the sentence, or a phase
- * by its part of the column. Narrower, all of them are already there.
+ * «Crear» shows one control at a time, opened by its token in the sentence or by its phase: beside
+ * them from 64rem, and narrower in a sheet, which is closed before opening another.
  */
 export async function openControl(page: Page, id: string) {
-  if ((page.viewportSize()?.width ?? 0) < 1024) return
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    if (await page.locator(`dialog[open] [data-editor="${id}"]`).isVisible()) return
+    await closeControl(page)
+  }
   await page.locator(`[data-token="${id}"], [data-tape="${id}"]`).click()
+}
+
+/** Closes the sheet of a narrow screen, if there is one: it covers the rest of «Crear». */
+export async function closeControl(page: Page) {
+  const close = page.locator('dialog[open] [data-sheet-close]')
+  if (await close.count()) await close.click()
 }
 
 /** Leaves out the notification on its way out, which stays drawn while it leaves. */

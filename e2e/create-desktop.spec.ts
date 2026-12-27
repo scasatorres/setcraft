@@ -1,7 +1,7 @@
 // Acceptance criteria of the visual refresh, slice 8: «Crear» on a desktop.
 import type { Locator, Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
+import { closeControl, count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
 import { createSet } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -101,15 +101,12 @@ for (const locale of ['es', 'en'] as const) {
       }
     }
     await openControl(page, 'warm')
-    if (!desktop) await warm.locator('summary').click()
     const told = (word: string) => (es ? `popularidad ${word}.` : `${word} popularity.`)
     for (const [value, word] of WORDS[locale]) {
       await own.fill(String(value))
       await expect(own, String(value)).toHaveAttribute('aria-valuetext', word)
-      await expect(warm.locator('summary'), String(value)).toContainText(told(word))
-      if (desktop) {
-        await expect(page.locator('[data-tape="warm"]')).toHaveAccessibleName(new RegExp(`${told(word).replace('.', '\\.')}$`))
-      }
+      await expect(page.locator('[data-tape="warm"]'), String(value))
+        .toHaveAccessibleName(new RegExp(`${told(word).replace('.', '\\.')}$`))
     }
     expect(await page.locator('form').innerText()).not.toMatch(/(popularidad|popularity):? \d/i)
   })
@@ -191,6 +188,7 @@ test('the request is exactly the one sent before, with everything left or put ba
   await openControl(page, 'duration')
   await page.getByRole('button', { name: 'Alargar cada canción' }).click()
   await page.getByRole('button', { name: 'Acortar cada canción' }).click()
+  await closeControl(page)
   await submit(page).click()
   await expect(page).toHaveURL(/\/sesiones\//)
   expect(bodies).toEqual([{ profile: 'house', duration: 60, bpm: 126, name: `House, ${today()}`, artistIds }])
@@ -212,16 +210,15 @@ test('the new steppers and shortcuts send what they show, in the same shape', as
   await page.getByRole('button', { name: 'Subir BPM' }).click()
   await openControl(page, 'warm')
   const warm = page.locator('li[data-phase="warm"]')
-  if (page.viewportSize()!.width < 1024) await warm.locator('summary').click()
   await warm.getByRole('button', { name: 'Subir la parte de Calentamiento' }).click()
   const share = Number(await warm.getByLabel('Parte de la sesión (%)').inputValue())
   expect(share).toBeGreaterThan(20)
   await openControl(page, 'rise')
   const rise = page.locator('li[data-phase="rise"]')
-  if (page.viewportSize()!.width < 1024) await rise.locator('summary').click()
   await rise.getByRole('button', { name: 'Bajar la parte de Subida' }).click()
   const other = Number(await rise.getByLabel('Parte de la sesión (%)').inputValue())
   expect(share + other).toBe(40)
+  await closeControl(page)
   await submit(page).click()
   await expect(page).toHaveURL(/\/sesiones\//)
   expect(bodies).toEqual([{
@@ -372,7 +369,7 @@ test('emptying a box returns it to its place: errors, removed artists and remove
   await expect(page.locator('[data-tape="peak"]')).toHaveAccessibleName(/30 % de la sesión, 126 a 129 BPM/)
 })
 
-test('narrowed from a desktop, as a tablet turned upright, the stacked cards keep their own size', async ({ page }) => {
+test('narrowed from a desktop, as a tablet turned upright, the cards in their sheet keep their own size', async ({ page }) => {
   test.skip(page.viewportSize()!.width < 1024, 'starts on a desktop')
   await openCreate(page)
   for (const id of [...CONTROLS, ...PHASE_KEYS]) {
@@ -380,16 +377,19 @@ test('narrowed from a desktop, as a tablet turned upright, the stacked cards kee
     await middle(page, id)
   }
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const id of [...CONTROLS, ...PHASE_KEYS]) await expect(card(page, id)).toBeVisible()
-  await page.screenshot({ path: `${SHOTS}/crear-narrowed-390.png`, fullPage: true })
-  // Nothing of the desktop placement may stay on a card: it cuts or stretches it.
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('[data-editor]')]
-          .filter((el) => el.style.marginTop || el.style.minHeight || el.style.maxHeight || el.scrollHeight > el.clientHeight + 1)
-          .map((el) => `${el.dataset.editor}: ${el.getAttribute('style')} ${el.scrollHeight}/${el.clientHeight}`)))
-    .toEqual([])
+  for (const id of [...CONTROLS, ...PHASE_KEYS]) {
+    await openControl(page, id)
+    await expect(card(page, id)).toBeVisible()
+    // Nothing of the desktop placement may stay on a card: it cuts or stretches it.
+    await expect
+      .poll(() =>
+        card(page, id).evaluate((el: HTMLElement) =>
+          el.style.marginTop || el.style.minHeight || el.style.maxHeight || el.scrollHeight > el.clientHeight + 1
+            ? `${el.getAttribute('style')} ${el.scrollHeight}/${el.clientHeight}`
+            : ''), id)
+      .toBe('')
+  }
+  await page.screenshot({ path: `${SHOTS}/crear-narrowed-390.png` })
 })
 
 // ---------- Artists: long, many, failing ----------
@@ -465,6 +465,7 @@ for (const [name, reaches] of [['the answer is lost', true], ['the request never
       if (reaches) expect((await route.fetch()).status()).toBe(201)
       return route.abort()
     })
+    await closeControl(page)
     await submit(page).click()
     await expect(page.getByText('No sabemos si se ha creado')).toBeInViewport()
     await expect(page.getByText('Se ha cortado la conexión. Mira en tus sesiones antes de repetir.')).toBeInViewport()

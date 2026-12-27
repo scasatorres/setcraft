@@ -28,6 +28,8 @@ export const useToastsStore = defineStore('toasts', () => {
   /** An operation under way: it lasts as long as it does, under the others. */
   const progress = ref<{ title: string; text: string } | null>(null)
   let last = 0
+  /** The open modal that shows them: outside of it they would be inert. */
+  const host = shallowRef<HTMLElement | null>(null)
 
   /** The id, to take back this one and not one that replaced it. */
   function notify(toast: Toast) {
@@ -44,5 +46,5 @@ export const useToastsStore = defineStore('toasts', () => {
     if (current.value?.id === id) current.value = { ...current.value!, action: undefined }
   }
 
-  return { current: computed(() => current.value), progress, notify, dismiss, withdraw }
+  return { current: computed(() => current.value), progress, host, notify, dismiss, withdraw }
 })

@@ -195,12 +195,11 @@ describe('tuning a set', () => {
       return Response.json({ error: 'catalog_unavailable' }, { status: 503 })
     })
   }
-  const phase = (view: View, key: string) => view.get(`[data-phase="${key}"]`)
   const click = async (view: View, label: string) => {
     await view.findAll('button').find((b) => (b.attributes('aria-label') ?? b.text()) === label)!.trigger('click')
     await flushPromises()
   }
-  const summaries = (view: View) => view.findAll('summary').map((s) => s.text().replace(/\s+/g, ' '))
+  const shares = (view: View) => view.findAll('input[id^="share-"]').map((s) => (s.element as HTMLInputElement).value)
   const value = (view: View, selector: string) => (view.get(selector).element as HTMLInputElement).value
 
   it('spreads the time of a removed phase, and brings it back, moving the focus', async () => {
@@ -208,14 +207,14 @@ describe('tuning a set', () => {
 
     await click(view, 'Quitar la fase Reconocibles')
 
-    expect(summaries(view).map((s) => s.split(' de la')[0])).toEqual(['25 %', '25 %', '38 %', '12 %'])
+    expect(shares(view)).toEqual(['25', '25', '38', '12'])
     expect(view.text()).toContain('Has quitado Reconocibles. Su tiempo se reparte entre las demás.')
     expect(document.activeElement?.textContent?.trim()).toBe('Recuperar Reconocibles')
 
     await click(view, 'Recuperar Reconocibles')
 
-    expect(summaries(view)).toHaveLength(5)
-    expect(document.activeElement).toBe(phase(view, 'known').get('summary').element)
+    expect(shares(view)).toHaveLength(5)
+    expect(document.activeElement).toBe(view.get('[data-tape="known"]').element)
   })
 
   it('does not remove the last phase', async () => {
@@ -262,7 +261,7 @@ describe('tuning a set', () => {
 
     expect(sent).toEqual([])
     expect(view.get('#bpm-rise-error').text()).toBe('Escríbelo como «121 a 123», entre 70 y 190.')
-    expect((phase(view, 'rise').get('details').element as HTMLDetailsElement).open).toBe(true)
+    expect(view.get('[data-tape="rise"]').attributes('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(view.get('#bpm-rise').element)
   })
 

@@ -17,9 +17,10 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { noAddition } from '../additions'
 import ArtistPanel from '../components/ArtistPanel.vue'
+import ControlSheet from '../components/ControlSheet.vue'
+import ProgressButton from '../components/ProgressButton.vue'
 import PhaseSettings from '../components/PhaseSettings.vue'
 import { fieldError } from '../components/fields'
-import PhaseStrip from '../components/PhaseStrip.vue'
 import PhaseTape from '../components/PhaseTape.vue'
 import PopularitySlider from '../components/PopularitySlider.vue'
 import ProfileChoice from '../components/ProfileChoice.vue'
@@ -83,14 +84,37 @@ const perTrackField = useTemplateRef<HTMLInputElement>('perTrackField')
 const panel = useTemplateRef('panel')
 const form = useTemplateRef<HTMLFormElement>('form')
 
-/** The control on show on a desktop; a phone shows them all. */
+/** Below 64rem each control opens in a sheet. */
+const wide = matchMedia('(min-width: 64rem)')
+const phone = ref(!wide.matches)
+const resized = () => (phone.value = !wide.matches)
+wide.addEventListener('change', resized)
+
+const sheet = useTemplateRef('sheet')
+const sheetOpen = ref(false)
+/** The control on show: beside the sentence on a desktop, in the sheet on a phone. */
 const open = ref<'duration' | 'profile' | 'bpm' | 'artists' | 'popularity' | PhaseKey>('duration')
 useCenteredCard(form, open)
-/** Opens a control to take the focus into it. */
+/** Opens a control, so that the focus can go into it. */
 async function reveal(id: typeof open.value) {
   open.value = id
   await nextTick()
+  if (!phone.value) return
+  sheetOpen.value = true
+  await sheet.value!.show(form.value!.querySelector<HTMLElement>(`[data-token="${id}"], [data-tape="${id}"]`))
 }
+/** The word or the part that shows as open: on a phone, only while its sheet is. */
+const expanded = computed(() => (phone.value && !sheetOpen.value ? '' : open.value))
+const sheetTitle = computed(() => {
+  const titles = {
+    duration: 'create.durationShort',
+    profile: 'create.profile',
+    bpm: 'create.bpm',
+    artists: 'artists.title',
+    popularity: 'create.popularity',
+  }
+  return t(open.value in titles ? titles[open.value as keyof typeof titles] : `phases.${open.value}`)
+})
 
 /** Each profile keeps its own list, with the changes not yet used. */
 const lists = reactive<Record<ProfileId, ReferenceArtists | null>>({ house: null, techno: null })
@@ -193,7 +217,7 @@ const setShare = (key: PhaseKey, text: string) => {
  */
 function tabThroughPhase(event: KeyboardEvent) {
   const card = phaseForm(open.value as PhaseKey)
-  if (!card || !matchMedia('(min-width: 64rem)').matches) return
+  if (!card || phone.value) return
   const all = (selector: string) => [...form.value!.querySelectorAll<HTMLElement>(selector)]
   const column = all('[data-token="popularity"], [data-tape], [data-restore], [data-notices] a, button[type="submit"]')
   const part = column.findIndex((element) => element.dataset.tape === open.value)
@@ -219,6 +243,7 @@ function stepPerTrack(by: number) {
   perTrack.value = new Intl.NumberFormat(locale.value).format(next)
 }
 
+const popularityName = computed(() => t(`create.popularityWords.${popularityWord(popularity.value)}`))
 const tokens = computed(() => {
   const written = (value: number | null, text: string) => value ?? (text.trim() || '—')
   const count = artists.value?.length
@@ -234,7 +259,8 @@ const tokens = computed(() => {
       invalid: badArtists.value || !!additions[profile.value].failure,
     },
     popularity: {
-      text: t('create.token.popularity', { word: t(`create.popularityWords.${popularityWord(popularity.value)}`) }),
+      text: t('create.token.popularity', { word: popularityName.value }),
+      word: popularityName.value,
       invalid: false,
     },
   }
@@ -246,20 +272,20 @@ watch(profile, () => (news.value = ''))
 
 async function remove(key: PhaseKey) {
   removePhase(profile.value, tuning.value, key)
-  news.value = t('create.removed', { phase: t(`phases.${key}`) })
   // The button goes away with the phase: the one that undoes it takes its place.
-  await reveal('duration')
+  sheet.value?.close(false)
+  open.value = 'duration'
+  news.value = t('create.removed', { phase: t(`phases.${key}`) })
+  await nextTick()
   form.value?.querySelector<HTMLElement>(`[data-restore="${key}"]`)?.focus()
 }
 
 async function restore(key: PhaseKey) {
   restorePhase(profile.value, tuning.value, key)
   news.value = t('create.restored', { phase: t(`phases.${key}`) })
-  await reveal(key)
-  // On a phone, its summary; a desktop shows none to focus, so its part of the column takes it.
-  const summary = phaseForm(key)?.querySelector('summary')
-  summary?.focus()
-  if (document.activeElement !== summary) form.value?.querySelector<HTMLElement>(`[data-tape="${key}"]`)?.focus()
+  open.value = key
+  await nextTick()
+  form.value?.querySelector<HTMLElement>(`[data-tape="${key}"]`)?.focus()
 }
 
 const phaseForm = (key: PhaseKey) => form.value?.querySelector<HTMLElement>(`[data-phase="${key}"]`)
@@ -269,6 +295,7 @@ let left = false
 /** The notification of why it could not be created. */
 let said: number | undefined
 onUnmounted(() => {
+  wide.removeEventListener('change', resized)
   left = true
   toasts.dismiss(said)
 })
@@ -291,14 +318,22 @@ async function create() {
   if (badPhases.value) {
     const wrong = phases.value.find((phase) => phase.shareValue === null || !phase.bpm || total.value !== null)!.key
     await reveal(wrong)
-    // Opens what hides the wrong field before going to it.
-    phaseForm(wrong)!.querySelector('details')!.open = true
     return phaseForm(wrong)!.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus()
   }
-  if (badArtists.value) return reveal('artists').then(() => panel.value?.focus())
+  if (badArtists.value) {
+    await reveal('artists')
+    panel.value?.focus()
+    // The sheet covers the button: it is told why it opened.
+    if (phone.value && artists.value!.length < ARTIST_LIMITS.min) {
+      said = toasts.notify({ kind: 'warning', text: t('create.chooseArtists', ARTIST_LIMITS) })
+    }
+    return
+  }
   // The limit is said again to whoever presses again.
   if (failure.value === 'limit') return sayFailure()
   if (blocked.value) return
+  // A sheet would hide the progress, and Enter in one of its fields sends from it.
+  sheet.value?.close(false)
   busy.value = true
   failure.value = null
   toasts.dismiss(said)
@@ -316,169 +351,171 @@ async function create() {
   if (result === 'expired') return router.push('/entrar')
   if (typeof result !== 'string') return router.push(`/sesiones/${result.id}`)
   failure.value = result
+  // One opened while waiting would leave the notice behind a modal.
+  sheet.value?.close(false)
   sayFailure()
   await nextTick()
   unconfirmed.value?.focus()
 }
 
-const card = 'glass-card justify-center-safe lg:gap-4 lg:overflow-y-auto lg:p-7 *:shrink-0'
-const shown = (id: typeof open.value) => (open.value === id ? '' : 'lg:hidden')
+const card = 'flex min-w-0 flex-col gap-3 *:shrink-0 lg:glass-card lg:justify-center-safe lg:gap-4 lg:overflow-y-auto lg:p-7'
+const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidden lg:hidden')
 </script>
 
 <template>
-  <main class="flex flex-col gap-4 fit:min-h-0 fit:flex-1">
-    <h1 class="text-28 leading-tight font-strong tracking-display lg:sr-only">{{ t('create.title') }}</h1>
-    <!-- A phone shows every control one under the other; a desktop, the sentence, the open one and the phases. -->
+  <main class="flex flex-col max-lg:flex-1 fit:min-h-0 fit:flex-1">
+    <h1 class="sr-only">{{ t('create.title') }}</h1>
+    <!-- The sentence and the phases; the open control, in a sheet below 64rem and beside them from there. -->
     <form
       ref="form"
-      class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-5 fit:min-h-0 fit:flex-1"
+      class="flex flex-col gap-1 max-lg:flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-5 fit:min-h-0 fit:flex-1"
       novalidate
       @submit.prevent="create"
       @keydown.tab="tabThroughPhase"
     >
       <!-- The padding leaves room for the focus ring, which a scrolling box would cut. -->
       <SetSentence
-        class="-m-1.5 hidden p-1.5 lg:col-start-1 lg:row-start-1 lg:flex lg:min-h-0 lg:overflow-y-auto"
+        class="lg:col-start-1 lg:row-start-1 lg:-m-1.5 lg:min-h-0 lg:overflow-y-auto lg:p-1.5"
         :tokens="tokens"
-        :open="open"
-        @open="(id) => (open = id)"
+        :open="expanded"
+        :phone="phone"
+        @open="reveal"
       />
 
-      <!-- On a desktop the cards share one place, with the column of phases beside it. -->
-      <div data-editors class="flex min-w-0 flex-col gap-3 lg:col-span-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:*:col-start-1 lg:*:row-start-1">
-        <ProfileChoice id="editor-profile" v-model="profile" data-editor="profile" :class="[card, shown('profile')]" />
+      <!-- On a desktop the cards share one place. -->
+      <ControlSheet ref="sheet" :phone="phone" :title="sheetTitle" :tall="open === 'artists'" @close="sheetOpen = false">
+        <div data-editors class="flex min-w-0 flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:*:col-start-1 lg:*:row-start-1">
+          <ProfileChoice id="editor-profile" v-model="profile" data-editor="profile" :class="[card, shown('profile')]" />
 
-        <div id="editor-duration" data-editor="duration" :class="[card, shown('duration')]">
-          <ValueDial
-            id="duration"
-            ref="durationDial"
-            v-model="duration"
-            :label="t('create.duration')"
-            :name="t('create.durationShort')"
-            unit="min"
-            :limits="SET_LIMITS.duration"
-            :step="5"
-            :value="minutes"
-            :fallback="60"
-            :lower="t('create.shorter')"
-            :raise="t('create.longer')"
-            :error="t('create.durationError', SET_LIMITS.duration)"
-          />
-          <div class="grid grid-cols-5 gap-1">
-            <button
-              v-for="preset in PRESETS"
-              :key="preset"
-              type="button"
-              class="btn px-0 text-13 tabular-nums"
-              :class="minutes === preset ? 'btn-primary' : 'btn-line'"
-              :aria-pressed="minutes === preset"
-              @click="duration = String(preset)"
-            >
-              {{ t('minutes', { n: preset }) }}
-            </button>
-          </div>
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <label for="per-track" class="mr-auto font-strong">{{ t('create.perTrack') }}</label>
-            <div class="flex items-center gap-2">
-              <StepButton :label="t('create.perTrackLess')" @click="stepPerTrack(-0.5)" />
-              <input
-                id="per-track"
-                ref="perTrackField"
-                v-model="perTrack"
-                inputmode="decimal"
-                autocomplete="off"
-                class="min-h-11 w-20 rounded-full border border-line bg-glass-in text-center font-heavy tabular-nums aria-invalid:border-2 aria-invalid:border-danger"
-                :aria-invalid="badPerTrack"
-                :aria-describedby="badPerTrack ? 'per-track-error' : undefined"
-              />
-              <StepButton up :label="t('create.perTrackMore')" @click="stepPerTrack(0.5)" />
+          <div id="editor-duration" data-editor="duration" :class="[card, shown('duration')]">
+            <ValueDial
+              id="duration"
+              ref="durationDial"
+              v-model="duration"
+              :label="t('create.duration')"
+              :name="t('create.durationShort')"
+              unit="min"
+              :limits="SET_LIMITS.duration"
+              :step="5"
+              :value="minutes"
+              :fallback="60"
+              :lower="t('create.shorter')"
+              :raise="t('create.longer')"
+              :error="t('create.durationError', SET_LIMITS.duration)"
+            />
+            <div class="grid grid-cols-5 gap-1">
+              <button
+                v-for="preset in PRESETS"
+                :key="preset"
+                type="button"
+                class="btn px-0 text-13 tabular-nums"
+                :class="minutes === preset ? 'btn-primary' : 'btn-line'"
+                :aria-pressed="minutes === preset"
+                @click="duration = String(preset)"
+              >
+                {{ t('minutes', { n: preset }) }}
+              </button>
             </div>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <label for="per-track" class="mr-auto font-strong">{{ t('create.perTrack') }}</label>
+              <div class="flex items-center gap-2">
+                <StepButton :label="t('create.perTrackLess')" @click="stepPerTrack(-0.5)" />
+                <input
+                  id="per-track"
+                  ref="perTrackField"
+                  v-model="perTrack"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  class="min-h-11 w-20 rounded-full border border-line bg-glass-in text-center font-heavy tabular-nums aria-invalid:border-2 aria-invalid:border-danger"
+                  :aria-invalid="badPerTrack"
+                  :aria-describedby="badPerTrack ? 'per-track-error' : undefined"
+                />
+                <StepButton up :label="t('create.perTrackMore')" @click="stepPerTrack(0.5)" />
+              </div>
+            </div>
+            <span v-if="badPerTrack" id="per-track-error" :class="fieldError">
+              {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
+            </span>
+            <p v-if="minutes !== null && !badPerTrack" class="text-13 text-muted">{{ t('create.about', count) }}</p>
           </div>
-          <span v-if="badPerTrack" id="per-track-error" :class="fieldError">
-            {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
-          </span>
-          <p v-if="minutes !== null && !badPerTrack" class="text-13 text-muted">{{ t('create.about', count) }}</p>
-        </div>
 
-        <div id="editor-bpm" data-editor="bpm" :class="[card, shown('bpm')]">
-          <ValueDial
-            id="bpm"
-            ref="bpmDial"
-            v-model="bpms[profile]"
-            :label="t('create.bpm')"
-            :name="t('create.bpm')"
-            unit="BPM"
-            :limits="SET_LIMITS.bpm"
-            :step="1"
-            :value="bpm"
-            :fallback="PROFILES[profile].bpm"
-            :lower="t('create.lower')"
-            :raise="t('create.raise')"
-            :error="t('create.bpmError', SET_LIMITS.bpm)"
-          />
-          <p class="text-13 text-muted">{{ t('create.split') }} <span class="max-lg:hidden">{{ t('create.splitTap') }}</span></p>
-        </div>
+          <div id="editor-bpm" data-editor="bpm" :class="[card, shown('bpm')]">
+            <ValueDial
+              id="bpm"
+              ref="bpmDial"
+              v-model="bpms[profile]"
+              :label="t('create.bpm')"
+              :name="t('create.bpm')"
+              unit="BPM"
+              :limits="SET_LIMITS.bpm"
+              :step="1"
+              :value="bpm"
+              :fallback="PROFILES[profile].bpm"
+              :lower="t('create.lower')"
+              :raise="t('create.raise')"
+              :error="t('create.bpmError', SET_LIMITS.bpm)"
+            />
+            <p class="text-13 text-muted">{{ t('create.split') }} <span class="max-lg:hidden">{{ t('create.splitTap') }}</span></p>
+          </div>
 
-        <div id="editor-artists" data-editor="artists" :class="[card, shown('artists'), 'lg:justify-start']">
-          <ArtistPanel
-            :key="profile"
-            ref="panel"
-            class="lg:grow"
-            :artists="artists"
-            :initial="lists[profile]?.initial ?? []"
-            :failed="listFailed[profile]"
-            :addition="additions[profile]"
-            @add="addArtist"
-            @dismiss="additions[profile].failure = null"
-            @remove="(id) => change((list) => list.filter((a) => a.id !== id))"
-            @restore="change(() => [...lists[profile]!.initial])"
-            @reload="loadArtists(profile)"
-          />
-        </div>
+          <div id="editor-artists" data-editor="artists" :class="[card, shown('artists'), 'lg:justify-start']">
+            <ArtistPanel
+              :key="profile"
+              ref="panel"
+              class="lg:grow"
+              :artists="artists"
+              :initial="lists[profile]?.initial ?? []"
+              :failed="listFailed[profile]"
+              :addition="additions[profile]"
+              @add="addArtist"
+              @dismiss="additions[profile].failure = null"
+              @remove="(id) => change((list) => list.filter((a) => a.id !== id))"
+              @restore="change(() => [...lists[profile]!.initial])"
+              @reload="loadArtists(profile)"
+            />
+          </div>
 
-        <div id="editor-popularity" data-editor="popularity" :class="[card, shown('popularity')]">
-          <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
-          <p class="text-13 text-muted max-lg:hidden">{{ t('create.split') }}</p>
-          <SwitchControl v-model="allowRepeated" class="self-start" :label="t('create.allowRepeated')" aria-describedby="repeated-hint" />
-          <p id="repeated-hint" class="text-13 text-muted">{{ t('create.allowRepeatedHint') }}</p>
-        </div>
+          <div id="editor-popularity" data-editor="popularity" :class="[card, shown('popularity'), 'max-lg:[&>div>label]:sr-only']">
+            <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
+            <p class="text-13 text-muted max-lg:hidden">{{ t('create.split') }}</p>
+            <SwitchControl v-model="allowRepeated" class="self-start" :label="t('create.allowRepeated')" aria-describedby="repeated-hint" />
+            <p id="repeated-hint" class="text-13 text-muted">{{ t('create.allowRepeatedHint') }}</p>
+          </div>
 
-        <div class="flex flex-col gap-2 lg:hidden">
-          <h2 class="text-20 font-strong tracking-title">{{ t('create.phases') }}</h2>
-          <PhaseStrip :phases="phases" />
+          <ul :key="profile" class="flex flex-col lg:contents">
+            <PhaseSettings
+              v-for="phase in phases"
+              :key="phase.key"
+              :data-editor="phase.key"
+              class="*:shrink-0 lg:col-start-1 lg:row-start-1 lg:justify-center-safe lg:overflow-y-auto lg:p-7"
+              :class="shown(phase.key)"
+              :phase="phase"
+              :total="total"
+              :last="phases.length === 1"
+              :phone="phone"
+              @share="(text) => setShare(phase.key, text)"
+              @bpm="(text) => (tuning.bpm[phase.key] = text)"
+              @popularity="(value) => (tuning.popularity[phase.key] = value)"
+              @remove="remove(phase.key)"
+            />
+          </ul>
         </div>
-        <ul :key="profile" class="flex flex-col gap-2 lg:contents">
-          <PhaseSettings
-            v-for="phase in phases"
-            :key="phase.key"
-            :data-editor="phase.key"
-            class="*:shrink-0 lg:col-start-1 lg:row-start-1 lg:justify-center-safe lg:overflow-y-auto lg:p-7"
-            :class="shown(phase.key)"
-            :phase="phase"
-            :total="total"
-            :last="phases.length === 1"
-            :selected="open === phase.key"
-            @share="(text) => setShare(phase.key, text)"
-            @bpm="(text) => (tuning.bpm[phase.key] = text)"
-            @popularity="(value) => (tuning.popularity[phase.key] = value)"
-            @remove="remove(phase.key)"
-          />
-        </ul>
+      </ControlSheet>
 
-        <section :aria-label="t('create.phases')" class="-m-1.5 flex min-w-0 flex-col gap-2 p-1.5 lg:col-start-2! lg:h-[calc(100%+var(--spacing)*3)] lg:overflow-y-auto">
-          <PhaseTape :phases="phases" :removed="tuning.removed" :total="total" :open="open" @open="(key) => (open = key)" @restore="restore" />
-          <p v-if="phases.length === 1" id="last-phase" class="text-13">{{ t('create.lastPhase') }}</p>
-          <!-- Always there, so that what appears in them is announced. On a desktop the open phase shows it. -->
-          <p id="shares-error" aria-live="polite" :class="[fieldError, total === null ? 'sr-only' : 'lg:sr-only']">
-            {{ total === null ? '' : t('create.totalError', { total }) }}
-          </p>
-          <p aria-live="polite" class="text-13" :class="{ 'sr-only': !news }">{{ news }}</p>
-          <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="text-13">{{ t('create.breather') }}</p>
-        </section>
-      </div>
+      <section :aria-label="t('create.phases')" class="flex min-w-0 flex-1 flex-col gap-2 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:-m-1.5 lg:min-h-0 lg:overflow-y-auto lg:p-1.5">
+        <PhaseTape :phases="phases" :removed="tuning.removed" :total="total" :open="expanded" :phone="phone" @open="reveal" @restore="restore" />
+        <p v-if="phases.length === 1 && !phone" id="last-phase" class="text-13">{{ t('create.lastPhase') }}</p>
+        <!-- Always there, so that what appears in them is announced. On a desktop the open phase shows it. -->
+        <p id="shares-error" aria-live="polite" :class="[fieldError, total === null ? 'sr-only' : 'lg:sr-only']">
+          {{ total === null ? '' : t('create.totalError', { total }) }}
+        </p>
+        <p aria-live="polite" class="text-13" :class="{ 'sr-only': !news }">{{ news }}</p>
+        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="text-13">{{ t('create.breather') }}</p>
+      </section>
 
       <!-- A desktop keeps room for the notices: whatever they say, the sentence and the open card do not move. -->
-      <div class="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-2 lg:h-44">
+      <!-- On a phone it stays at the foot of the screen, with the phases giving up the room of its notices. -->
+      <div data-foot class="flex min-w-0 flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-2 max-lg:-mx-2 max-lg:bg-canvas max-lg:px-2 max-lg:pt-1 max-lg:pb-[max(var(--sp-8),env(safe-area-inset-bottom))] max-lg:xs:-mx-4 max-lg:xs:px-4 lg:col-start-1 lg:row-start-2 lg:h-44 lg:gap-3">
         <div data-notices class="flex flex-col gap-3 empty:hidden lg:-m-1.5 lg:flex! lg:min-h-0 lg:flex-1 lg:justify-end-safe lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0">
           <div
             v-if="failure === 'unconfirmed'"
@@ -493,14 +530,12 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'lg:hidden')
             </p>
             <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
           </div>
-          <div v-if="busy" role="status" class="flex flex-col gap-2">
-            <strong class="font-strong">{{ t('create.creating') }}</strong>
-            <progress class="h-2.5 w-full accent-ink" />
-            <p class="text-13">{{ t('create.wait') }}</p>
-          </div>
+          <p v-if="busy" role="status" class="text-center text-13">
+            <strong class="font-strong">{{ t('create.creating') }}</strong> {{ t('create.wait') }}
+          </p>
           <p v-if="additions[profile].adding" id="artists-checking" class="text-13" aria-live="polite">{{ t('create.checkingArtist') }}</p>
         </div>
-        <button type="submit" class="btn btn-primary min-h-13 w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
+        <ProgressButton :label="t('create.submit')" :busy="busy" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined" />
       </div>
     </form>
   </main>
