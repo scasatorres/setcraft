@@ -378,6 +378,33 @@ describe('withdrawing an access', () => {
     view.unmount()
   })
 
+  it('leaves the focus on the title when loading again with a line already shown', async () => {
+    let left: { id: string }[] = [used(ids[0]!), list.invitations[1]!]
+    let failRead = false
+    network((method, path) => {
+      if (method === 'GET') {
+        if (failRead) {
+          failRead = false
+          return new Response(null, { status: 500 })
+        }
+        return Response.json({ seats: { people: 1, pending: 0, max: 5 }, invitations: left })
+      }
+      failRead = method === 'DELETE'
+      left = left.filter(({ id }) => !path.includes(id))
+      return new Response(null, { status: 204 })
+    })
+    const { view, press } = await open()
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+    await press('Quitar de la lista')
+
+    await press('Volver a cargar')
+
+    expect(view.text()).toContain('Acceso de «Noa» retirado')
+    expect(document.activeElement?.tagName).toBe('H1')
+    view.unmount()
+  })
+
   it('keeps the earlier line and says the failure when the next withdrawal fails', async () => {
     let left = ids.map(used)
     let sends = 0

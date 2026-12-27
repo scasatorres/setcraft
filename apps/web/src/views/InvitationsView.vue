@@ -158,18 +158,19 @@ async function registered(id: string) {
   await follow(await run(() => store.registered(id)))
 }
 
-async function load() {
+/** Reminders already on screen do not take the focus again. */
+async function load(seen = new Set<string>()) {
   if ((await store.load()) === 'expired') await router.push('/entrar')
-  else await focusWithdrawn()
+  else if (store.withdrawn.some((person) => !seen.has(person.id))) await focusWithdrawn()
 }
 
 async function reload() {
   // The button goes away with the notice, so the focus goes to the title.
   title.value?.focus()
-  await load()
+  await load(new Set(store.withdrawn.map((person) => person.id)))
 }
 
-onMounted(load)
+onMounted(() => load())
 onUnmounted(() => {
   store.forgetLink()
   store.dismissWithdrawn()
