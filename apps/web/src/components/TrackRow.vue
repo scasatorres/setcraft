@@ -53,13 +53,14 @@ function onEscape(event: KeyboardEvent, open: boolean) {
         data-action="open"
         class="flex min-h-11 min-w-0 cursor-pointer flex-col justify-center text-left after:absolute after:inset-0"
         :aria-label="t('set.detail.open', { title: entry.title })"
+        :aria-describedby="`artists-${entry.id}`"
         :aria-expanded="open"
         :aria-current="open ? 'true' : undefined"
         @click="emit('toggle')"
         @keydown.esc="onEscape($event, open)"
       >
         <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
-        <span class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
+        <span :id="`artists-${entry.id}`" class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
       </button>
       <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">

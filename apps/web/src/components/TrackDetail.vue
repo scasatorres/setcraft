@@ -64,6 +64,8 @@ const from = computed(() => {
 })
 
 function onKey(event: KeyboardEvent) {
+  // With a modifier the key belongs to the browser: Cmd or Alt with an arrow goes back.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (event.key === 'Escape') {
     // A notification goes first: it listens further out.
     if (toasts.current) return

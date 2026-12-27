@@ -712,6 +712,18 @@ describe('editing a set', () => {
     expect(heading()).toEqual(['Second'])
     expect(document.activeElement?.textContent).toBe('Second')
 
+    // With a modifier the arrow belongs to the browser.
+    for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey']) {
+      const press = new KeyboardEvent('keydown', { key: 'ArrowLeft', [modifier]: true, bubbles: true, cancelable: true })
+      view.get('article').element.dispatchEvent(press)
+      await flushPromises()
+      expect(press.defaultPrevented, modifier).toBe(false)
+      expect(heading(), modifier).toEqual(['Second'])
+    }
+    // The button names the track and is described by who plays it.
+    const open = view.get('button[aria-label="Ver la ficha de First"]')
+    expect(view.get(`#${open.attributes('aria-describedby')}`).text()).toBe(open.findAll('span')[1]!.text())
+
     await view.get('article').trigger('keydown', { key: 'Escape' })
     await flushPromises()
     expect(heading()).toEqual([])
