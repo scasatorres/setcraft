@@ -146,6 +146,7 @@
   --shadow-float: var(--shadow-float);
   --font-weight-strong: var(--fw-strong);
   --font-weight-heavy: var(--fw-heavy);
+  --leading-tight: var(--lh-tight);
   --tracking-title: var(--ls-title);
   --tracking-display: var(--ls-display);
   --ease-spring: var(--spring);
