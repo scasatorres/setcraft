@@ -16,6 +16,10 @@
       "down": "Caída",
       "unknown": "Sin datos"
     },
+    "failed": {
+      "api": "La API no responde",
+      "database": "La base de datos no responde"
+    },
     "error": "Algo no responde. Vuelve a intentarlo en unos segundos.",
     "retry": "Comprobar de nuevo"
   },
@@ -35,7 +39,7 @@
     "enter": "Entrar con Spotify",
     "other": "Entrar con otra cuenta",
     "retry": "Intentar otra vez",
-    "privacy": "setcraft guarda tu identificador de Spotify, no tu nombre ni tu correo.",
+    "privacy": "setcraft guarda tu identificador de Spotify, no tu nombre ni tu correo. Si cambias la apariencia, también la guarda.",
     "states": {
       "sin-invitacion": {
         "title": "Necesitas una invitación",
@@ -107,6 +111,21 @@
       "title": "Idioma cambiado",
       "text": "La interfaz se muestra en el idioma elegido en este dispositivo."
     },
+    "appearance": {
+      "title": "Apariencia",
+      "text": "Se guarda en tu cuenta y te sigue en móvil y ordenador.",
+      "theme": "Tema",
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Sistema",
+      "glass": "Transparencias",
+      "glassHint": "Desactívalas si notas la app lenta.",
+      "glassUnsupported": "Este navegador no puede mostrarlas.",
+      "failed": {
+        "title": "No se ha guardado en tu cuenta",
+        "text": "La apariencia se aplica solo en este dispositivo. Cambia la opción otra vez para reintentarlo."
+      }
+    },
     "device": {
       "title": "Este dispositivo",
       "text": "El acceso se cierra solo tras 30 días sin usarlo. Salir aquí no afecta a tus otros dispositivos.",
@@ -116,14 +135,14 @@
     },
     "data": {
       "title": "Tus datos",
-      "text": "Desconecta Spotify y borra tus sesiones, vetos, correcciones y accesos.",
+      "text": "Desconecta Spotify y borra tus sesiones, vetos, correcciones, apariencia y accesos.",
       "open": "Desconectar y borrar mis datos",
       "failedTitle": "No se ha confirmado el borrado",
       "failedText": "Ha fallado la conexión. Comprueba si tus datos siguen ahí y vuelve a intentarlo."
     },
     "dialog": {
       "title": "¿Borrar todos tus datos?",
-      "text": "Se borran ahora tus sesiones, tus vetos, tus correcciones y el permiso guardado de Spotify. No se puede deshacer.",
+      "text": "Se borran ahora tus sesiones, tus vetos, tus correcciones, tu apariencia y el permiso guardado de Spotify. No se puede deshacer.",
       "kept": "Las listas que ya exportaste siguen en tu Spotify.",
       "deleting": "Borrando tus datos…",
       "understood": "Entiendo que no se puede deshacer",

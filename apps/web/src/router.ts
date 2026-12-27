@@ -25,7 +25,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       },
       // Never shown: the guard keeps the code and moves on.
       { path: '/invitacion', component: AccessView },
-      { path: '/entrar', component: AccessView, meta: { title: 'access.tab' } },
+      { path: '/entrar', component: AccessView, meta: { title: 'access.tab', bare: true } },
       { path: '/estado', component: StatusView, meta: { title: 'status.title' } },
       { path: '/:path(.*)*', redirect: '/' },
     ],

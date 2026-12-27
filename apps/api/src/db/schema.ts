@@ -31,6 +31,9 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   spotifyId: text('spotify_id').notNull().unique(),
   role: text('role', { enum: ['owner', 'member'] }).notNull(),
+  /** Appearance chosen by the person. Null follows the system. */
+  theme: text('theme', { enum: ['light', 'dark'] }),
+  glass: boolean('glass'),
 })
 
 /** Both tokens are stored encrypted with AES-256-GCM. */

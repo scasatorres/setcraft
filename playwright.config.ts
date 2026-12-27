@@ -43,6 +43,14 @@ export default defineConfig({
     { name: 'api', testMatch: apiSpecs },
     { name: 'mobile', testIgnore: apiSpecs, use: { ...devices['Pixel 7'] } },
     { name: 'desktop', testIgnore: apiSpecs, use: { ...devices['Desktop Chrome'] } },
+    // Other engines, on demand and only locally: CI installs Chromium alone.
+    ...(process.env.E2E_ENGINES
+      ? (['Desktop Safari', 'Desktop Firefox'] as const).map((device) => ({
+          name: device === 'Desktop Safari' ? 'webkit' : 'firefox',
+          testMatch: /simple-screens\.spec\.ts/,
+          use: { ...devices[device] },
+        }))
+      : []),
   ],
   webServer: [
     { command: 'node e2e/fake-spotify.mjs', url: `${SPOTIFY}/_mode` },

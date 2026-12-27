@@ -1,4 +1,5 @@
 import {
+  appearanceChangeSchema,
   checkInvitationSchema,
   startLoginSchema,
   type LinkCheck,
@@ -69,6 +70,7 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
     '/auth/callback',
     '/auth/logout',
     '/me',
+    '/me/appearance',
     '/invitations{/*rest}',
   ]
   router.use(paths, (_request, response, next) => {
@@ -260,8 +262,22 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
     const body: Me = {
       role: user.role,
       ...(user.role === 'owner' && { waiting: await countWaiting(db) }),
+      ...(user.theme && { theme: user.theme }),
+      ...(user.glass !== null && { glass: user.glass }),
     }
     response.json(body)
+  })
+
+  router.patch('/me/appearance', jsonBody, async (request, response) => {
+    const user = await authenticate(request, response)
+    if (!user) return
+    const input = appearanceChangeSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    await db.update(users).set(input.data).where(eq(users.id, user.id))
+    response.status(204).end()
   })
 
   router.post('/auth/logout', async (request, response) => {

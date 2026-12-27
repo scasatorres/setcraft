@@ -41,7 +41,7 @@ export function sessionAuthenticator(db: NodePgDatabase, auth: AuthConfig) {
           sql`${webSessions.idHash} = ${vault.hashSession(id)} and ${webSessions.expiresAt} > now() and ${users.id} = ${webSessions.userId}
             and (${users.role} <> 'owner' or ${users.spotifyId} = ${auth.ownerSpotifyId})`,
         )
-        .returning({ id: users.id, role: users.role })
+        .returning({ id: users.id, role: users.role, theme: users.theme, glass: users.glass })
       if (user) {
         response.cookie(SESSION_COOKIE, id, { ...cookie, maxAge: SESSION_COOKIE_AGE })
         return user
