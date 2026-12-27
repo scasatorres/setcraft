@@ -1,3 +1,8 @@
+<script lang="ts">
+/** The notification of the last failure, to take it back once saved, also after coming back. */
+let failure: number | undefined
+</script>
+
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -19,8 +24,6 @@ const root = document.documentElement
 const glass = ref(root.dataset.glass === 'on')
 const painted = new MutationObserver(() => (glass.value = root.dataset.glass === 'on'))
 
-/** The notification of the last failure, to take it back once saved. */
-let failure: number | undefined
 // An answer that arrives after leaving must not move whoever is elsewhere.
 let here = true
 
