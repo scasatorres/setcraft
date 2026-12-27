@@ -6,8 +6,8 @@ Fuente de verdad del diseño. Sale de la guía y la maqueta v23 del lavado de ca
 
 El diseño llega por cortes y hasta el final conviven pantallas nuevas y antiguas.
 
-- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), elección de apariencia en la cuenta (tarjeta «Apariencia», aún con la superficie opaca hasta el corte de Cuenta), esqueletos, rótulo de los botones de icono, movimiento reducido, notificaciones (`AppToast`), estados en la página (`.nbox` en `AppNotice`, línea fija en `SetLine` y el «No sabemos si se ha creado» de Crear). El interruptor (`SwitchControl`) se usa en «Apariencia».
-- **Pendiente:** todo lo demás de este documento (botón con progreso, pantallas, cristal de las tarjetas, movimiento).
+- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), elección de apariencia en la cuenta (tarjeta «Apariencia»), cristal de las tarjetas (`glass-card`), pantallas de Acceso, Mis sesiones, Cuenta y Estado, esqueletos, rótulo de los botones de icono, movimiento reducido, notificaciones (`AppToast`), estados en la página (`.nbox` en `AppNotice`, línea fija en `SetLine` y el «No sabemos si se ha creado» de Crear). El interruptor (`SwitchControl`) se usa en «Apariencia».
+- **Pendiente:** todo lo demás de este documento (botón con progreso, pantallas de Crear, Sesión e Invitaciones y el cristal de sus tarjetas, movimiento).
 - **De las notificaciones, pendiente con su pantalla:** «Movida a {fase}. Queda fijada.» y deshacerla (mover), «Elige al menos 3 artistas» (Crear en móvil), «Acceso retirado» como línea fija (Invitaciones), «Vetado» con «Deshacer» (hoy lleva «Ver vetos») y la línea de estado de la sesión en su sitio definitivo (cabecera de la sesión).
 - **Se quedan en la página**, porque llevan una acción o un dato que no puede irse a los 5s: los fallos de exportación (también la exportación a medias, que además avisa), permiso y límite de Spotify, los fallos del buscador de artistas, lo que falla dentro de un diálogo y «la sesión había cambiado» cuando no se puede volver a cargar.
 
@@ -493,7 +493,7 @@ Tuteo, frases cortas, mayúscula solo inicial. La misma acción conserva su nomb
 - `apps/web/src/style.css` tiene las variables y las expone con `@theme inline`: colores (`bg-surface`, `text-muted`, `border-hair`, `bg-phase-peak`), `text-11` a `text-44`, `rounded-row|card|sheet`, `shadow-card|float`, `ease-spring` y `xs:` (26rem). `md:` y `lg:` de Tailwind ya son 48 y 64rem.
 - Variantes `dark:` y `opaque:` sobre los atributos de `<html>`.
 - `apps/web/public/theme.js`, archivo externo cargado en `<head>`, pone `data-theme` y `data-glass` antes de pintar, con la elección guardada en el navegador (`window.appearance`) o siguiendo al sistema y sus cambios.
-- Por crear con los componentes: `@utility glass`, `glass-inner`, `glass-strip`, `phase-edge` y los botones.
+- `@utility glass-card` (tarjeta de cristal de un solo nivel: dentro, solo rellenos planos), `glass-strip` y los botones. Por crear con los componentes: `glass-inner` y `phase-edge`.
 - `guia/componentes.css` es referencia, no para copiar.
 
 ### Vue

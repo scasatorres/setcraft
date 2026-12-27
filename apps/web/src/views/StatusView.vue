@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppNotice from '../components/AppNotice.vue'
 import { useHealthStore, type Status } from '../stores/health'
 
 const { t } = useI18n()
@@ -10,14 +11,16 @@ const services = computed(() => [
   { id: 'api', status: health.api },
   { id: 'database', status: health.database },
 ])
-const failed = computed(() => services.value.some((service) => service.status === 'down'))
+// Without an answer of the API nothing is known about the database.
+const failed = computed(() => services.value.find((service) => service.status === 'down')?.id)
 const checking = computed(() => health.api === 'checking')
 
-const dot: Record<Status, string> = {
-  checking: 'bg-muted motion-safe:animate-pulse',
-  up: 'bg-up',
-  down: 'bg-down',
-  unknown: 'bg-muted',
+// Each state has its own shape, so it does not rely on colour: ring, disc, square and dash.
+const mark: Record<Status, string> = {
+  checking: 'size-2 rounded-full border-2 border-current',
+  up: 'size-2 rounded-full bg-current',
+  down: 'size-2 border-2 border-current',
+  unknown: 'h-0 w-2 border-t-2 border-current',
 }
 
 function retry() {
@@ -28,25 +31,26 @@ onMounted(health.check)
 </script>
 
 <template>
-  <main class="flex flex-col gap-4">
-    <h1 class="text-2xl font-semibold">{{ t('status.title') }}</h1>
-    <ul aria-live="polite" class="divide-y divide-edge rounded-xl border border-edge bg-deck">
+  <main class="flex flex-col gap-3">
+    <h1 class="text-28 leading-tight font-heavy tracking-display">{{ t('status.title') }}</h1>
+    <ul aria-live="polite" class="glass-card">
       <li
         v-for="service in services"
         :key="service.id"
         :data-testid="`status-${service.id}`"
-        class="flex items-center justify-between px-4 py-4"
+        class="flex min-h-11 flex-wrap items-center justify-between gap-2"
       >
         <span>{{ t(`status.services.${service.id}`) }}</span>
-        <span class="flex items-center gap-2 text-sm">
-          <span aria-hidden="true" class="size-2.5 rounded-full" :class="dot[service.status]" />
+        <span
+          class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-12 font-strong whitespace-nowrap"
+          :class="service.status === 'down' ? 'border-danger text-danger' : 'border-line'"
+        >
+          <span aria-hidden="true" :data-mark="service.status" :class="mark[service.status]" />
           {{ t(`status.values.${service.status}`) }}
         </span>
       </li>
     </ul>
-    <p v-if="failed" role="alert" class="rounded-xl border border-down bg-surface px-4 py-3 text-down">
-      {{ t('status.error') }}
-    </p>
+    <AppNotice v-if="failed" kind="error" :title="t(`status.failed.${failed}`)" :text="t('status.error')" />
     <button
       type="button"
       :aria-disabled="checking"

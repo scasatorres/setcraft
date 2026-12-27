@@ -28,7 +28,7 @@ const thumb = computed(() => {
 
 <template>
   <fieldset class="min-w-0">
-    <legend :class="hideLabel ? 'sr-only' : 'mb-3 text-20 font-strong tracking-title'">{{ label }}</legend>
+    <legend :class="hideLabel ? 'sr-only' : 'mb-2 text-17 font-strong tracking-title'">{{ label }}</legend>
     <div class="relative grid auto-cols-fr grid-flow-col rounded-full bg-soft p-0.5">
       <span
         aria-hidden="true"

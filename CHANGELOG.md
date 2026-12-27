@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Pantallas de acceso, «Mis sesiones», «Cuenta» y «Estado del sistema» con el diseño nuevo: tarjetas translúcidas (opacas sin transparencias), cada apartado de «Cuenta» en la suya, cada estado de servicio con su forma además del color y el fallo con el nombre de lo que no responde. Los vetos y las correcciones muestran un esqueleto mientras cargan.
 - Apariencia: en «Cuenta» eliges tema (Claro, Oscuro o Sistema) y si hay transparencias. Se guarda en tu cuenta y te sigue en todos tus dispositivos; sin elegir, sigue al sistema, igual que sin haber entrado. El aviso de datos lo menciona.
 - Notificaciones: lo que acaba de pasar (quitar, vetar, cambiar, regenerar, borrar, exportar, idioma y los fallos) se avisa arriba, de una en una, durante 5 segundos y sin botón de cerrar: Escape o deslizar hacia arriba la quita antes, y el tiempo se para con el puntero encima o con el foco dentro. «Deshacer» va en la propia notificación. Lo que sigue siendo cierto se queda en la página: catálogo incompleto, lista borrada en Spotify y «No sabemos si se ha creado».
 - Cabecera y piezas nuevas: en pantallas estrechas las secciones van en un menú lateral (botón «Menú», con un punto si quedan cuentas por añadir); la sección actual se marca también en «Cuenta» e «Invitaciones». Botones en píldora, diálogos con el aspa en la esquina que se cierran también tocando fuera, idioma en un selector segmentado, esqueletos de carga, rótulo al pasar el puntero o enfocar los botones de icono y anillos de color en el fondo. Con «reducir movimiento» no hay animaciones.

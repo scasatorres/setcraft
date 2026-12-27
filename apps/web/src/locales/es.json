@@ -16,6 +16,10 @@
       "down": "Caída",
       "unknown": "Sin datos"
     },
+    "failed": {
+      "api": "La API no responde",
+      "database": "La base de datos no responde"
+    },
     "error": "Algo no responde. Vuelve a intentarlo en unos segundos.",
     "retry": "Comprobar de nuevo"
   },
