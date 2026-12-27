@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 4d (corrected BPM and key), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, signIn, sql, test } from './helpers'
-import { change, createSet, entries, flatten, read, type SetDetail } from './set-edit'
+import { expect, sql, test } from './helpers'
+import { change, entries, fromMenu, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
 
 let problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -13,7 +13,6 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => expect(problems).toEqual([]))
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const more = (page: Page, title: string) => button(page, `Más acciones para ${title}`)
 const write = (page: Page, title: string) => button(page, `Escribir los datos de ${title}`)
 const dialog = (page: Page) => page.getByRole('dialog')
 const bpm = (page: Page) => dialog(page).getByLabel('BPM', { exact: true })
@@ -24,28 +23,20 @@ const mark = (page: Page) => page.getByText('Corregido por ti', { exact: true })
 const unchecked = (page: Page) => page.getByText('Transición sin comprobar: faltan datos')
 const noData = (page: Page) => page.getByText('Sin datos de BPM ni tonalidad')
 const warnings = (page: Page) => page.getByText(/transici(ón|ones) con aviso/)
-const marks = (page: Page) =>
-  page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
 const marksFor = (warned: number[] = []) => Array.from({ length: 15 }, (_, i) => (warned.includes(i) ? '!' : ''))
 const line = (page: Page) =>
   page.locator('figure polyline').evaluateAll((all) => all.map((p) => p.getAttribute('points')).join(' | '))
-const row = (page: Page, title: string) => page.locator('li[data-entry]').filter({ has: more(page, title) })
+const row = (page: Page, title: string) => page.locator('li[data-entry]').filter({ has: moreActions(page, title) })
 
 async function open(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
-  await signIn(page.request)
-  const id = await createSet(page.request)
-  await flatten(id)
-  await prepare(id)
-  const set = await read(page.request, id)
-  await page.goto(`/sesiones/${id}`)
+  const { id, set } = await openSet(page, prepare)
   const t = entries(set).map((e) => e.title!)
-  await expect(more(page, t[0]!)).toBeVisible()
+  await expect(moreActions(page, t[0]!)).toBeVisible()
   return { id, set, t }
 }
 
 async function askToCorrect(page: Page, title: string) {
-  await more(page, title).click()
-  await button(page, 'Corregir BPM y tonalidad').click()
+  await fromMenu(page, title, button(page, 'Corregir BPM y tonalidad'))
   await expect(dialog(page).getByRole('heading', { name: 'Corregir BPM y tonalidad' })).toBeVisible()
   await expect(dialog(page)).toHaveCount(1)
 }
@@ -86,7 +77,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(mark(page)).toHaveCount(0)
   const flat = await line(page)
 
-  await more(page, t[2]!).focus()
+  await moreActions(page, t[2]!).focus()
   await page.keyboard.press('Enter')
   await button(page, 'Corregir BPM y tonalidad').focus()
   await page.keyboard.press('Enter')
@@ -100,7 +91,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await bpm(page).press('Enter')
 
   await expect(dialog(page)).toHaveCount(0)
-  await expect(more(page, t[2]!)).toBeFocused()
+  await expect(moreActions(page, t[2]!)).toBeFocused()
   await expect(mark(page)).toHaveCount(1)
   await expect(row(page, t[2]!).getByText('Corregido por ti')).toBeVisible()
   await expect(row(page, t[2]!)).toContainText('3B')
@@ -122,7 +113,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await restore(page).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(more(page, t[2]!)).toBeFocused()
+  await expect(moreActions(page, t[2]!)).toBeFocused()
   await expect(mark(page)).toHaveCount(0)
   await expect.poll(() => marks(page)).toEqual(marksFor())
   await expect(warnings(page)).toHaveCount(0)
@@ -156,7 +147,7 @@ test('3: invalid values are explained next to the field, and nothing is sent unt
     await expect(bpm(page)).toHaveValue(value)
   }
   await dialog(page).getByRole('button', { name: 'Cancelar' }).click()
-  await expect(more(page, t[2]!)).toBeFocused()
+  await expect(moreActions(page, t[2]!)).toBeFocused()
 
   // What was discarded is not there the next time.
   await askToCorrect(page, t[2]!)

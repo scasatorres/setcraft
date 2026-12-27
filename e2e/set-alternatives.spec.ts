@@ -1,8 +1,11 @@
 // Acceptance criteria of slice 4b, in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, signIn, sql, test } from './helpers'
+import { expect, sql, test } from './helpers'
 import { alternatives, catalogDown, generations, loseCatalog, pool, regenerate } from './set-alternatives'
-import { createSet, edit, entries, flatten, makeGap, read, warned, type SetDetail } from './set-edit'
+import {
+  createSet, edit, entries, fromMenu, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read, removeSong,
+  titles, titlesOf, warned, type SetDetail,
+} from './set-edit'
 
 /** Each test collects CSP violations and page errors, and ends with none. */
 let problems: string[] = []
@@ -23,31 +26,18 @@ test.afterEach(async () => {
 
 const PLACE = 7
 const mobile = () => test.info().project.name === 'mobile'
-const list = (page: Page) => page.getByRole('region', { name: 'Canciones por fase' })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const uses = (page: Page) => dialog(page).getByRole('button', { name: /^Usar / })
 const moreThree = (page: Page) => dialog(page).getByRole('button', { name: 'Ver otras tres', exact: true })
 const regenerateOpen = (page: Page) => button(page, 'Regenerar lo no fijado')
 const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Regenerar', exact: true })
-const marks = (page: Page) =>
-  page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
-const titles = (page: Page) =>
-  list(page)
-    .getByRole('button', { name: /^Mover / })
-    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!.replace('Mover ', '')))
-const titlesOf = (set: SetDetail) => entries(set).flatMap((e) => (e.type === 'track' ? [e.title!] : []))
 const shows = async (page: Page, set: SetDetail) => expect.poll(() => titles(page)).toEqual(titlesOf(set))
 const focusKept = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/^(BODY|HTML)$/)
 
 async function open(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
-  await signIn(page.request)
-  const id = await createSet(page.request)
-  await flatten(id)
-  await prepare(id)
-  const set = await read(page.request, id)
-  await page.goto(`/sesiones/${id}`)
+  const { id, set } = await openSet(page, prepare)
   await shows(page, set)
   return { id, set, t: titlesOf(set) }
 }
@@ -55,8 +45,7 @@ async function open(page: Page, prepare: (id: string) => Promise<unknown> = asyn
 /** Asks for the alternatives of a song the way the screen size offers. */
 async function ask(page: Page, title: string) {
   if (mobile()) {
-    await button(page, `Más acciones para ${title}`).click()
-    await button(page, 'Pedir alternativas').click()
+    await fromMenu(page, title, button(page, 'Pedir alternativas'))
   } else {
     await button(page, `Alternativas a ${title}`).click()
   }
@@ -147,7 +136,7 @@ test('2: an empty slot offers candidates and is filled with one', async ({ page 
   await uses(page).first().click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(button(page, 'Ver candidatas cercanas')).toHaveCount(0)
-  await expect(button(page, `Mover ${title}`)).toBeVisible()
+  await expect(moveHandle(page, title)).toBeVisible()
   await expect.poll(async () => (await titles(page))[PLACE]).toBe(title)
   await expect.poll(async () => (await marks(page))[PLACE]).not.toBe('?')
   await focusKept(page)
@@ -156,7 +145,7 @@ test('2: an empty slot offers candidates and is filled with one', async ({ page 
 
 test('2: no candidates says so; Escape closes and the focus goes back', async ({ page }) => {
   const { id, set, t } = await open(page, (id) => pool(id, PLACE, 0))
-  const opener = button(page, mobile() ? `Más acciones para ${t[PLACE]}` : `Alternativas a ${t[PLACE]}`)
+  const opener = mobile() ? moreActions(page, t[PLACE]!) : button(page, `Alternativas a ${t[PLACE]}`)
   await ask(page, t[PLACE]!)
   await expect(dialog(page).getByText('No hay candidatas para este sitio entre los artistas de la sesión.')).toBeVisible()
   await expect(uses(page)).toHaveCount(0)
@@ -313,8 +302,8 @@ test('a set changed elsewhere is reloaded before alternatives or regeneration', 
 
 test('1: regenerating asks first; cancelling does nothing', async ({ page }) => {
   const { id, t } = await open(page)
-  await button(page, `Fijar ${t[2]}`).click()
-  await expect(button(page, `Fijar ${t[2]}`)).toHaveAttribute('aria-pressed', 'true')
+  await pinButton(page, t[2]!).click()
+  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
   const set = await read(page.request, id)
   const posts: string[] = []
   page.on('request', (r) => void (r.method() === 'POST' && posts.push(r.url())))
@@ -338,8 +327,8 @@ test('1: regenerating asks first; cancelling does nothing', async ({ page }) => 
 
 test('1: regenerating shows progress, sends once and keeps the pinned song in its place', async ({ page }) => {
   const { id, t } = await open(page)
-  await button(page, `Fijar ${t[2]}`).click()
-  await expect(button(page, `Fijar ${t[2]}`)).toHaveAttribute('aria-pressed', 'true')
+  await pinButton(page, t[2]!).click()
+  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
   const set = await read(page.request, id)
   const { sent, release } = await hold(page, `**/api/sets/${id}/regenerate`)
   await regenerateOpen(page).click()
@@ -359,7 +348,7 @@ test('1: regenerating shows progress, sends once and keeps the pinned song in it
   await shows(page, now)
   expect((await titles(page))[2]).toBe(t[2])
   expect(await titles(page)).not.toEqual(t)
-  await expect(button(page, `Fijar ${t[2]}`)).toHaveAttribute('aria-pressed', 'true')
+  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('Fijada', { exact: true })).toHaveCount(1)
   await expect(page.locator('[aria-live]').filter({ hasText: 'Sesión regenerada.' })).toHaveCount(1)
   await focusKept(page)
@@ -368,10 +357,7 @@ test('1: regenerating shows progress, sends once and keeps the pinned song in it
 
 test('1: a removal can no longer be undone after regenerating', async ({ page }) => {
   const { id, t } = await open(page)
-  if (mobile()) {
-    await button(page, `Más acciones para ${t[1]}`).click()
-    await button(page, 'Quitar de esta sesión').click()
-  } else await button(page, `Quitar ${t[1]}`).click()
+  await removeSong(page, t[1]!)
   await expect(button(page, 'Deshacer')).toBeVisible()
   await regenerateOpen(page).click()
   await confirm(page).click()
@@ -404,7 +390,7 @@ test('in English: the alternatives and the confirmation', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
   if (mobile()) {
-    await button(page, `More actions for ${t[PLACE]}`).click()
+    await moreActions(page, t[PLACE]!, 'en').click()
     await dialog(page).getByRole('button', { name: /alternatives/i }).click()
   } else await button(page, `Alternatives to ${t[PLACE]}`).click()
   await expect(dialog(page).getByRole('button', { name: /^Use / })).toHaveCount(3)
