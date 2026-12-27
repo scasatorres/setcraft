@@ -1,13 +1,17 @@
 // Moving a track, with the keyboard or by dragging, and what the list says meanwhile.
 import type { SetDetail, SetEntry } from '@setcraft/shared'
-import { computed } from 'vue'
+import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { placeOf, step, type Place } from './entries'
+import { entryPlace, placeOf, step, type Place } from './entries'
 import type { useSetEditing } from './useSetEditing'
+
+/** How long over a closed phase opens it, and how far to move before another one does. */
+const DWELL = 600
+const SLACK = 24
 
 export function useTrackMoves(
   set: () => SetDetail,
-  { tracks, editing, moving, grabbed, shown, announcement, edit, focusOn }: ReturnType<typeof useSetEditing>,
+  { tracks, editing, moving, grabbed, shown, openPhase, showPhase, announcement, edit, focusOn }: ReturnType<typeof useSetEditing>,
 ) {
   const { t } = useI18n()
 
@@ -89,10 +93,65 @@ export function useTrackMoves(
     if (!shifting) cancelMove()
   }
 
-  async function onDrop(id: string, place: Place) {
-    if (editing.value || staysPut(id, place)) return
-    await move(id, place, 'move')
+  // Dragging: a closed phase takes what is dropped on it, and opens if held over it a moment.
+
+  /** The phase under what is being dragged. */
+  const over = ref<number | null>(null)
+  let dwell: ReturnType<typeof setTimeout> | undefined
+  let dwellOn: number | null = null
+  let at = { x: 0, y: 0 }
+  /** Where the last one was opened: another one needs the pointer to move on. */
+  let openedAt: { x: number; y: number } | null = null
+  /** Native dragging with a mouse says `dragover`; a finger, the other two. */
+  const following = ['dragover', 'pointermove', 'touchmove'] as const
+
+  function wait(phase: number | null) {
+    if (phase === dwellOn) return
+    clearTimeout(dwell)
+    dwellOn = phase
+    if (phase !== null) dwell = setTimeout(() => open(phase), DWELL)
   }
 
-  return { transitionOf, move, onHandleKey, onHandleBlur, onDrop }
+  async function open(phase: number) {
+    const card = () => document.querySelector(`[data-phase-card="${phase}"]`)?.getBoundingClientRect().top ?? 0
+    const before = card()
+    openedAt = { ...at }
+    dwellOn = null
+    showPhase(phase)
+    await nextTick()
+    // The one above closed: the card stays under the pointer.
+    window.scrollBy?.(0, card() - before)
+  }
+
+  function follow(event: Event) {
+    const { clientX: x, clientY: y } = (event as TouchEvent).touches?.[0] ?? (event as PointerEvent)
+    at = { x, y }
+    const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-phase-card]')
+    over.value = card ? Number(card.dataset.phaseCard) : null
+    const moved = !openedAt || Math.hypot(x - openedAt.x, y - openedAt.y) > SLACK
+    wait(over.value === openPhase.value || !moved ? null : over.value)
+  }
+
+  function endDrag() {
+    for (const type of following) document.removeEventListener(type, follow, true)
+    wait(null)
+    openedAt = null
+    over.value = null
+  }
+  onUnmounted(endDrag)
+
+  function onDragStart() {
+    for (const type of following) document.addEventListener(type, follow, { capture: true, passive: true })
+  }
+
+  /** `place` is where the list left it; over another phase, that one wins. */
+  async function onDrop(id: string, place: Place) {
+    const target = over.value
+    endDrag()
+    if (editing.value) return
+    const to = target === null || target === place.phase ? place : entryPlace(set().phases, id, target)
+    if (!staysPut(id, to)) await move(id, to, 'move')
+  }
+
+  return { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over }
 }

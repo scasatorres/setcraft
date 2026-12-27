@@ -38,3 +38,31 @@ export function step(phases: Phases, id: string, direction: -1 | 1): Place | nul
   // After the first one of the phase below.
   return phase < phases.length - 1 ? { phase: phase + 1, index: Math.min(1, others(phase + 1)) } : null
 }
+
+/** Which phase has that entry; -1 if none. */
+export const phaseOf = (phases: Phases, id: string) => phases.findIndex((p) => p.entries.some((entry) => entry.id === id))
+
+/**
+ * Where an entry goes when dropped on a closed phase: the end it comes in by, the start going down
+ * and the end going up. Over its own phase, nowhere else.
+ */
+export function entryPlace(phases: Phases, id: string, phase: number): Place {
+  const from = placeOf(phases, id)
+  if (from.phase === phase) return from
+  return { phase, index: phase > from.phase ? 0 : phases[phase]!.entries.length }
+}
+
+/** What a phase says of itself when closed: how it is entered and left, by the songs with BPM. */
+export function phaseSummary(entries: SetEntry[]) {
+  const songs = entries.filter((entry): entry is TrackEntry => entry.type === 'track')
+  const known = songs.filter((song) => song.bpm !== null)
+  const energies = songs.flatMap((song) => (song.energy === null ? [] : [Math.round(song.energy * 10)]))
+  return {
+    songs: songs.length,
+    gaps: entries.length - songs.length,
+    warnings: songs.filter((song) => song.transition?.warnings.length).length,
+    first: known[0] ?? null,
+    last: known.at(-1) ?? null,
+    energy: energies.length ? { from: energies[0]!, to: energies.at(-1)! } : null,
+  }
+}

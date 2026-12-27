@@ -24,6 +24,8 @@ const emit = defineEmits<{
   alternatives: []
   menu: []
   close: []
+  /** To write the BPM and the key that are missing. */
+  write: []
   /** To the track before or after it. */
   step: [by: -1 | 1]
 }>()
@@ -83,7 +85,7 @@ function onKey(event: KeyboardEvent) {
     ref="root"
     :data-detail="entry.id"
     :aria-label="t('set.detail.of', { title: entry.title })"
-    class="glass-card gap-4! [@media(height<46rem)]:gap-2!"
+    class="gap-4! [@media(height<46rem)]:gap-2!"
     @keydown="onKey"
   >
     <div class="flex items-center justify-between gap-2">
@@ -138,6 +140,18 @@ function onKey(event: KeyboardEvent) {
         </dd>
       </div>
     </dl>
+    <button
+      v-if="entry.bpm === null"
+      type="button"
+      data-action="write"
+      class="btn btn-line self-start"
+      aria-haspopup="dialog"
+      :aria-label="t('set.correct.writeOf', { title: entry.title })"
+      :aria-disabled="editing"
+      @click="emit('write')"
+    >
+      {{ t('set.correct.write') }}
+    </button>
 
     <p data-from class="flex items-start gap-2 rounded-row border border-hair px-2.5 py-1.5 text-13 leading-tight wrap-anywhere" :class="from.warn && 'border-l-3 border-l-ink'">
       <span v-if="from.warn" aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>

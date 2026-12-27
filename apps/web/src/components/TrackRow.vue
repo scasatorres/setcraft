@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import type { PhaseKey } from '@setcraft/shared'
+import type { Transition } from '@setcraft/shared'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
-import { phaseColor } from '../phases'
 import { useToastsStore } from '../stores/toasts'
+import { useTransitionText } from '../useTransitionText'
 
-defineProps<{
+/** A track as a card with two controls: the one that opens it and the handle that moves it. */
+const props = defineProps<{
   entry: TrackEntry
-  phase: PhaseKey
+  /** Its place in the whole set, from 1. */
+  position: number
+  /** Into it from the entry before. Null if there is none to tell of. */
+  transition: Transition | null
   /** It is the one being moved. */
   moved: boolean
   /** A move was started with the keyboard. */
@@ -21,17 +26,28 @@ defineProps<{
 const emit = defineEmits<{
   toggle: []
   close: []
-  write: []
   handleKey: [event: KeyboardEvent]
   handleBlur: []
 }>()
 
 const { t } = useI18n()
 const toasts = useToastsStore()
+const transitionText = useTransitionText()
+const id = useId()
 
-function onEscape(event: KeyboardEvent, open: boolean) {
+const change = computed(() => {
+  const { transition } = props
+  if (!transition) return null
+  return {
+    short: transitionText.short(transition),
+    full: transitionText(transition),
+    warn: !!transition.warnings.length,
+  }
+})
+
+function onEscape(event: KeyboardEvent) {
   // A notification goes first: it listens further out.
-  if (!open || toasts.current) return
+  if (!props.open || toasts.current) return
   event.preventDefault()
   emit('close')
 }
@@ -39,82 +55,77 @@ function onEscape(event: KeyboardEvent, open: boolean) {
 
 <template>
   <div
-    class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-l-4 py-2.5 pl-3"
+    class="flex items-stretch rounded-row"
     :class="[
-      phaseColor[phase].border,
-      moved ? 'bg-raise outline-2 outline-neon outline-dashed' : entry.pinned && 'bg-linear-to-r from-neon/10 to-transparent',
-      open && !moved && 'bg-soft',
+      open ? 'bg-solid text-on-solid [--muted:var(--on-solid)]' : 'bg-glass-in ring-1 ring-rim ring-inset',
+      moved && 'outline-2 outline-ink outline-dashed',
     ]"
   >
-    <!-- The whole block opens the detail: the button stretches over it, under its other controls. -->
-    <div class="relative flex min-w-0 flex-col gap-1">
-      <button
-        type="button"
-        data-action="open"
-        class="flex min-h-11 min-w-0 cursor-pointer flex-col justify-center text-left after:absolute after:inset-0"
-        :aria-label="t('set.detail.open', { title: entry.title })"
-        :aria-describedby="`artists-${entry.id}`"
-        :aria-expanded="open"
-        :aria-current="open ? 'true' : undefined"
-        @click="emit('toggle')"
-        @keydown.esc="onEscape($event, open)"
-      >
-        <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
-        <span :id="`artists-${entry.id}`" class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
-      </button>
-      <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">
-          {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium">BPM</span>
+    <button
+      type="button"
+      data-action="open"
+      class="grid min-h-11 min-w-0 flex-1 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_2rem] items-center gap-x-1.5 rounded-row py-1.5 pr-1 pl-1.5 text-left -outline-offset-3"
+      :class="open && 'focus-visible:outline-on-solid'"
+      :aria-label="t('set.detail.open', { title: entry.title })"
+      :aria-describedby="`${id}-position ${id}-artists ${id}-change ${id}-bpm ${id}-key`"
+      :aria-expanded="open"
+      :aria-current="open ? 'true' : undefined"
+      @click="emit('toggle')"
+      @keydown.esc="onEscape"
+    >
+      <span :id="`${id}-position`" class="text-12 text-muted tabular-nums">{{ position }}</span>
+      <span class="flex min-w-0 flex-col gap-0.5">
+        <span data-title class="text-13 font-strong leading-tight wrap-anywhere lg:text-15">{{ entry.title }}</span>
+        <span :id="`${id}-artists`" class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-12 leading-tight text-muted wrap-anywhere">
+          <span class="min-w-0">{{ entry.artists.join(', ') }}</span>
+          <span
+            v-if="entry.pinned"
+            class="rounded-full px-1.5 font-strong"
+            :class="open ? 'bg-on-solid text-solid' : 'bg-solid text-on-solid'"
+          >{{ t('set.edit.pinned') }}</span>
+          <span v-if="entry.correction" class="rounded-full border border-line px-1.5 font-strong">{{ t('set.correct.mark') }}</span>
         </span>
-        <span v-if="entry.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
-          <span class="sr-only">{{ t('set.key') }} </span>{{ entry.camelot }}
-        </span>
-        <span v-if="entry.bpm === null" class="text-[0.8125rem] font-semibold text-warn">
-          <span aria-hidden="true">! </span>{{ t(entry.camelot ? 'set.noBpm' : 'set.noData') }}
-        </span>
-        <button
-          v-if="entry.bpm === null"
-          type="button"
-          data-action="write"
-          class="btn relative z-(--z-local) text-sm"
-          aria-haspopup="dialog"
-          :aria-label="t('set.correct.writeOf', { title: entry.title })"
-          :aria-disabled="editing"
-          @click="emit('write')"
-        >
-          {{ t('set.correct.write') }}
-        </button>
-        <span v-if="entry.correction" class="text-[0.8125rem] font-semibold">{{ t('set.correct.mark') }}</span>
-        <span v-if="entry.pinned" class="text-[0.8125rem] font-semibold text-neon">{{ t('set.edit.pinned') }}</span>
       </span>
-      <a
-        :href="entry.url"
-        rel="noreferrer"
-        class="relative z-(--z-local) inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
-        :aria-label="t('set.openOf', { title: entry.title })"
-      >
-        {{ t('set.open') }}
-      </a>
-    </div>
-    <div class="flex gap-1">
-      <button
-        type="button"
-        data-handle
-        data-action="move"
-        class="btn w-11 cursor-grab touch-none px-0 text-muted"
-        :aria-label="t('set.edit.move', { title: entry.title })"
-        :data-tip="t('tips.move')"
-        data-tip-side="right"
-        aria-describedby="move-hint"
-        :aria-pressed="grabbed && moved"
-        :aria-disabled="editing"
-        @keydown="emit('handleKey', $event)"
-        @blur="emit('handleBlur')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-          <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
-        </svg>
-      </button>
-    </div>
+      <span :id="`${id}-change`" class="justify-self-end text-12 leading-tight tabular-nums">
+        <template v-if="change">
+          <span
+            aria-hidden="true"
+            class="inline-block"
+            :class="change.warn ? 'rounded-full bg-warn px-1.5 py-0.5 font-strong text-on-warn ring-1 ring-on-solid' : 'text-muted'"
+          ><template v-if="change.warn">! </template>{{ change.short ?? '?' }}</span>
+          <span class="sr-only">{{ change.full }}</span>
+        </template>
+      </span>
+      <span :id="`${id}-bpm`" class="text-right text-17 font-heavy leading-tight tabular-nums">
+        <template v-if="entry.bpm !== null">{{ Math.round(entry.bpm) }}<span class="sr-only"> BPM</span></template>
+        <template v-else>
+          <span aria-hidden="true">?</span>
+          <span class="sr-only">{{ t(entry.camelot ? 'set.noBpm' : 'set.noData') }}</span>
+        </template>
+      </span>
+      <span :id="`${id}-key`" class="text-right text-13 font-strong tabular-nums">
+        <template v-if="entry.camelot"><span class="sr-only">{{ `${t('set.key')} ` }}</span>{{ entry.camelot }}</template>
+        <span v-else aria-hidden="true">?</span>
+      </span>
+    </button>
+    <button
+      type="button"
+      data-handle
+      data-action="move"
+      class="grid min-h-11 w-11 shrink-0 cursor-grab touch-none place-items-center rounded-row text-muted -outline-offset-3 select-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      :class="open ? 'focus-visible:outline-on-solid' : '[@media(hover:hover)]:hover:bg-soft [@media(hover:hover)]:hover:text-ink'"
+      :aria-label="t('set.edit.move', { title: entry.title })"
+      :data-tip="t('tips.move')"
+      data-tip-side="right"
+      aria-describedby="move-hint"
+      :aria-pressed="grabbed && moved"
+      :aria-disabled="editing"
+      @keydown="emit('handleKey', $event)"
+      @blur="emit('handleBlur')"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" class="pointer-events-none size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      </svg>
+    </button>
   </div>
 </template>
