@@ -90,3 +90,10 @@ describe.each(Object.entries(themes))('%s theme over the rings', (_, tokens) => 
     for (const ground of grounds) expect(contrast(colorOf(tokens, 'ink'), ground)).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// The veil is painted over the fill: opaque, it would hide the text.
+it('hovers buttons with a veil that stays translucent without transparencies', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  expect(css).toMatch(/--veil: color-mix\(in srgb, var\(--ink\) \d%, transparent\)/)
+  expect(css).toContain('background-image: linear-gradient(var(--veil), var(--veil))')
+})
