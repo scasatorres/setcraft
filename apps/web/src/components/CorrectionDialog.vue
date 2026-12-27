@@ -90,7 +90,7 @@ async function save() {
       </div>
       <div class="flex flex-col gap-1">
         <label :for="`${id}-key`" class="font-semibold">{{ t('set.correct.camelot') }}</label>
-        <select :id="`${id}-key`" v-model="camelot" name="camelot" class="min-h-11 w-full rounded-lg border border-line bg-booth px-3">
+        <select :id="`${id}-key`" v-model="camelot" name="camelot" class="h-11 w-full [-webkit-appearance:menulist-button] rounded-lg border border-line bg-booth px-3">
           <option value="">
             {{ original?.camelot ? t('set.correct.originalKey', { camelot: original.camelot }) : t('set.correct.noKey') }}
           </option>

@@ -912,7 +912,7 @@ onMounted(async () => {
             </label>
           </fieldset>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn border-down bg-down text-booth hover:bg-down/80" data-confirm @click="ban">
+            <button type="button" class="btn border-down bg-down text-booth hover:bg-down/90" data-confirm @click="ban">
               {{ t('set.ban.confirm') }}
             </button>
             <button type="button" class="btn" @click="banDialog?.close()">{{ t('set.ban.cancel') }}</button>
@@ -971,7 +971,7 @@ onMounted(async () => {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="btn border-down bg-down text-booth hover:bg-down/80"
+            class="btn border-down bg-down text-booth hover:bg-down/90"
             :aria-disabled="pending"
             @click="remove"
           >

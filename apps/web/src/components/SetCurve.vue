@@ -51,7 +51,7 @@ const description = computed(() => {
           :key="bar.position"
           data-curve="bar"
           :class="phaseColor[bar.phase].svg"
-          opacity=".72"
+          opacity=".75"
           :x="bar.x"
           :y="bar.y"
           :width="bar.width"

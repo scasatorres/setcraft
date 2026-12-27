@@ -128,7 +128,7 @@ async function deleteData() {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="btn border-down bg-down text-booth hover:bg-down/80"
+            class="btn border-down bg-down text-booth hover:bg-down/90"
             :aria-disabled="!understood"
             @click="deleteData"
           >

@@ -22,7 +22,7 @@ function cancel(event: Event) {
   <dialog
     ref="dialog"
     :aria-labelledby="titleId"
-    class="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-full overscroll-contain rounded-t-2xl border border-line bg-deck px-4 py-5 text-ink backdrop:bg-black/75 md:my-auto md:max-w-[30rem] md:rounded-xl motion-safe:open:animate-rise"
+    class="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-full overscroll-contain rounded-t-2xl border border-line bg-deck px-4 py-5 text-ink backdrop:bg-scrim md:my-auto md:max-w-[30rem] md:rounded-xl motion-safe:open:animate-rise"
     @cancel="cancel"
   >
     <div class="flex flex-col gap-4">
