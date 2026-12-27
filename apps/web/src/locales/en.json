@@ -342,13 +342,12 @@
       }
     },
     "popularity": "Popularity",
-    "littleKnown": "Little known",
-    "veryKnown": "Very well known",
+    "littleKnown": "Low",
+    "veryKnown": "High",
     "popularityWords": {
-      "little": "little known",
-      "some": "somewhat known",
-      "mix": "a mix",
-      "very": "very well known"
+      "low": "low",
+      "mid": "medium",
+      "high": "high"
     },
     "perTrack": "Minutes per song",
     "perTrackError": "Between {min} and {max} minutes.",
@@ -359,7 +358,7 @@
     "restore": "Restore {phase}",
     "restored": "You restored {phase}.",
     "lastPhase": "The last phase cannot be removed.",
-    "phaseSummary": "{share}% of the set, {bpm} BPM, {popularity}.",
+    "phaseSummary": "{share}% of the set, {bpm} BPM, {popularity} popularity.",
     "adjust": "Adjust",
     "check": "Check the values",
     "share": "Share of the set (%)",
@@ -370,7 +369,29 @@
     "phaseBpmError": "Write it as “121 to 123”, between {min} and {max}.",
     "phasePopularity": "Phase popularity",
     "allowRepeated": "Allow repeated songs",
-    "allowRepeatedHint": "Songs that are already in your other sets."
+    "allowRepeatedHint": "Songs that are already in your other sets.",
+    "midKnown": "Medium",
+    "sentence": "A set of {duration} of {profile} at {bpm} with {artists}",
+    "token": {
+      "house": "house",
+      "techno": "techno",
+      "bpm": "{n} BPM",
+      "artists": "{n} artists | {n} artist | {n} artists",
+      "ownArtists": "your artists",
+      "popularity": "Popularity: {word}"
+    },
+    "startsAt": "Starts at {bpm} BPM",
+    "slider": "{name}, slider",
+    "durationShort": "Length",
+    "shorter": "Make the set shorter",
+    "longer": "Make the set longer",
+    "perTrackLess": "Shorter songs",
+    "perTrackMore": "Longer songs",
+    "shareLess": "Lower the share of {phase}",
+    "shareMore": "Raise the share of {phase}",
+    "adjustOf": "Adjust {phase}. {summary}",
+    "removePhase": "Remove the phase",
+    "splitTap": "Tap a phase to adjust it."
   },
   "set": {
     "tab": "Set",

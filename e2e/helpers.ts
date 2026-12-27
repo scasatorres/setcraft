@@ -41,6 +41,15 @@ export async function spotifyMode(mode: {
   expect(response.ok).toBe(true)
 }
 
+/**
+ * From 64rem «Crear» shows one control at a time: opens one by its token in the sentence, or a phase
+ * by its part of the column. Narrower, all of them are already there.
+ */
+export async function openControl(page: Page, id: string) {
+  if ((page.viewportSize()?.width ?? 0) < 1024) return
+  await page.locator(`[data-token="${id}"], [data-tape="${id}"]`).click()
+}
+
 /** Leaves out the notification on its way out, which stays drawn while it leaves. */
 export const live = (page: Page, locator: Locator) => locator.and(page.locator(':not([inert], [inert] *)'))
 

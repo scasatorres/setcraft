@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 3d (tuning a set), in the browser on mobile and desktop.
 import type { Locator, Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, origin, signIn, sql, test } from './helpers'
+import { count, expect, openControl, origin, signIn, sql, test } from './helpers'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -32,25 +32,42 @@ const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión',
 const duration = (page: Page) => page.getByLabel('Duración (min)')
 const perTrack = (page: Page) => page.getByLabel('Minutos por canción')
 const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true })
-const popularity = (page: Page) => page.getByRole('slider', { name: 'Popularidad', exact: true })
-const repeated = (page: Page) => page.getByRole('checkbox', { name: /Permitir canciones repetidas/ })
+const popularity = (page: Page) => page.getByRole('slider', { name: 'Popularidad', exact: true, includeHidden: true })
+const repeated = (page: Page) => page.getByRole('switch', { name: /Permitir canciones repetidas/, includeHidden: true })
+// By its data attribute: a desktop hides all but the open one, and the column of phases has its own items.
 const phase = (page: Page, name: string) =>
-  page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  page.locator('li[data-phase]').filter({ has: page.getByRole('heading', { name, exact: true, includeHidden: true }) })
 const share = (item: Locator) => item.getByLabel('Parte de la sesión (%)')
 const range = (item: Locator) => item.getByLabel('BPM de la fase')
-const phasePopularity = (item: Locator) => item.getByRole('slider', { name: 'Popularidad de la fase' })
+const phasePopularity = (item: Locator) => item.getByRole('slider', { name: 'Popularidad de la fase', includeHidden: true })
 const toggle = (item: Locator) => item.locator('summary')
+/** Puts the fields of a phase on screen: its part of the column on a desktop, its summary on a phone. */
 async function open(item: Locator) {
+  await openControl(item.page(), (await item.getAttribute('data-phase'))!)
   if (!(await range(item).isVisible())) await toggle(item).click()
   await expect(range(item)).toBeVisible()
 }
-const remove = (page: Page, name: string) => page.getByRole('button', { name: `Quitar la fase ${name}` })
+const remove = (page: Page, name: string) =>
+  page.getByRole('button', { name: `Quitar la fase ${name}`, includeHidden: true })
+/** A desktop shows the button of a phase with the phase open. */
+async function removePhase(page: Page, name: string) {
+  await openControl(page, (await phase(page, name).getAttribute('data-phase'))!)
+  await remove(page, name).click()
+}
+/** Opens the control and writes in it. */
+async function set(page: Page, control: string, field: Locator, value: string) {
+  await openControl(page, control)
+  await field.fill(value)
+}
 
 async function openCreate(page: Page, query = '') {
   await signIn(page.request)
   await page.goto(`/crear${query}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Crear sesión')
+  // The artists, on screen: open their control on a desktop, and leave the first one open again.
+  await openControl(page, 'artists')
   await expect(page.getByRole('button', { name: /^Quitar a / }).first()).toBeVisible()
+  await openControl(page, 'duration')
 }
 
 function posts(page: Page) {
@@ -89,18 +106,20 @@ async function shot(page: Page, name: string) {
 
 /** Every setting of the screen, changed from its default. */
 async function tune(page: Page) {
-  await duration(page).fill('90')
-  await bpm(page).fill('124')
-  await perTrack(page).fill('5')
-  await popularity(page).fill('70')
+  await set(page, 'duration', duration(page), '90')
+  await set(page, 'duration', perTrack(page), '5')
+  await set(page, 'bpm', bpm(page), '124')
+  await set(page, 'popularity', popularity(page), '70')
   await repeated(page).check()
-  await remove(page, 'Reconocibles').click()
+  await removePhase(page, 'Reconocibles')
   const shares = { Calentamiento: '40', Subida: '20', Pico: '30', Cierre: '10' }
   for (const [name, value] of Object.entries(shares)) {
-    await toggle(phase(page, name)).click()
+    await open(phase(page, name))
     await share(phase(page, name)).fill(value)
   }
+  await open(phase(page, 'Subida'))
   await range(phase(page, 'Subida')).fill('122 a 125')
+  await open(phase(page, 'Pico'))
   await phasePopularity(phase(page, 'Pico')).fill('15')
 }
 const tuned = {
@@ -150,7 +169,10 @@ async function expectTunedSet(page: Page) {
 
 test('default screen', async ({ page }) => {
   await openCreate(page)
-  for (const name of PHASES) await expect(phase(page, name)).toBeVisible()
+  for (const name of PHASES) {
+    await openControl(page, (await phase(page, name).getAttribute('data-phase'))!)
+    await expect(phase(page, name)).toBeVisible()
+  }
   await expect(perTrack(page)).toHaveValue('4')
   await expect(popularity(page)).toHaveValue('50')
   await expect(repeated(page)).not.toBeChecked()
@@ -160,16 +182,18 @@ test('default screen', async ({ page }) => {
 
 test('1: removing phases by keyboard spreads their time, can be undone, and the last one stays', async ({ page }) => {
   await openCreate(page)
+  await openControl(page, 'known')
   await remove(page, 'Reconocibles').focus()
   await page.keyboard.press('Enter')
   await expect(phase(page, 'Reconocibles')).toHaveCount(0)
   for (const [name, minutes, percent] of [['Calentamiento', 15, 25], ['Subida', 15, 25], ['Pico', 23, 38], ['Cierre', 7, 12]] as const) {
+    await openControl(page, (await phase(page, name).getAttribute('data-phase'))!)
     await expect(phase(page, name).getByText(`${minutes} min`, { exact: true })).toBeVisible()
     await expect(toggle(phase(page, name))).toContainText(`${percent} % de la sesión`)
   }
   await expect(page.getByText('Has quitado Reconocibles. Su tiempo se reparte entre las demás.')).toBeVisible()
   expect(await page.evaluate(() => document.activeElement?.tagName), 'focus is not lost').not.toBe('BODY')
-  await toggle(phase(page, 'Subida')).click()
+  await open(phase(page, 'Subida'))
   await noOverflow(page)
   await shot(page, 'crear-ajuste')
 
@@ -179,7 +203,8 @@ test('1: removing phases by keyboard spreads their time, can be undone, and the 
   await expect(toggle(phase(page, 'Pico'))).toContainText('30 % de la sesión')
   expect(await page.evaluate(() => document.activeElement?.tagName), 'focus is not lost').not.toBe('BODY')
 
-  for (const name of PHASES.slice(0, 4)) await remove(page, name).click()
+  for (const name of PHASES.slice(0, 4)) await removePhase(page, name)
+  await openControl(page, 'close')
   await expect(phase(page, 'Cierre').getByText('60 min', { exact: true })).toBeVisible()
   // The last one: pressing its button, if it has one, leaves it there.
   if (await remove(page, 'Cierre').count()) await remove(page, 'Cierre').click({ force: true })
@@ -218,6 +243,8 @@ test('2: invalid values are explained next to their field and nothing is sent', 
   await openCreate(page)
   const bodies = posts(page)
   const explained = async (field: Locator, value: string, message: RegExp) => {
+    const control = await field.evaluate((el) => el.closest('[data-editor]')!.getAttribute('data-editor')!)
+    await openControl(page, control)
     const before = await field.inputValue()
     await field.fill(value)
     await expect(field, value).toHaveAttribute('aria-invalid', 'true')
@@ -232,7 +259,7 @@ test('2: invalid values are explained next to their field and nothing is sent', 
   await explained(bpm(page), '181', /Entre 80 y 180 BPM\./)
 
   const warm = phase(page, 'Calentamiento')
-  await toggle(warm).click()
+  await open(warm)
   for (const value of ['0', '101', '20.5', '', 'abc']) {
     await explained(share(warm), value, /Un número entero entre 1 y 100\./)
   }
@@ -243,7 +270,9 @@ test('2: invalid values are explained next to their field and nothing is sent', 
 
   // Shares that do not add up, with the phase closed again.
   await share(warm).fill('30')
-  await toggle(warm).click()
+  // Closed: by its summary on a phone, by opening another control on a desktop.
+  if (await toggle(warm).isVisible()) await toggle(warm).click()
+  else await openControl(page, 'duration')
   await expect(share(warm)).toBeHidden()
   await submit(page).click({ force: true })
   await expect(page.getByText('Las partes suman 110 %. Deben sumar 100 %.').filter({ visible: true }).first()).toBeVisible()
@@ -264,7 +293,8 @@ test('2: songs that do not reach one per phase are explained at minutes per song
   await submit(page).click({ force: true })
   expect(bodies).toEqual([])
   // Removing phases until there is room for each one lets it be created.
-  for (const name of PHASES.slice(0, 3)) await remove(page, name).click()
+  for (const name of PHASES.slice(0, 3)) await removePhase(page, name)
+  await openControl(page, 'duration')
   await expect(perTrack(page)).not.toHaveAttribute('aria-invalid', 'true')
   await submit(page).click()
   expect((await detail(page)).phases.map((p) => p.entries.length)).toEqual([1, 1])
@@ -272,8 +302,10 @@ test('2: songs that do not reach one per phase are explained at minutes per song
 
 test('techno, and the English screen', async ({ page }) => {
   await openCreate(page)
+  await openControl(page, 'profile')
   await page.getByLabel('Techno', { exact: true }).check()
   await expect(phase(page, 'Reconocibles')).toHaveCount(0)
+  await openControl(page, 'peak')
   await expect(phase(page, 'Pico').getByText('30 min', { exact: true })).toBeVisible()
   await expect(page.getByText('El pico incluye un respiro a mitad.')).toBeVisible()
   await noOverflow(page)
@@ -282,15 +314,26 @@ test('techno, and the English screen', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
   await expect(page.getByLabel('Minutes per song')).toBeVisible()
+  await openControl(page, 'popularity')
   await expect(page.getByRole('slider', { name: 'Popularity', exact: true })).toBeVisible()
+  await openControl(page, 'known')
   await page.getByRole('button', { name: 'Remove the Familiar phase' }).click()
   await expect(page.getByText('You removed Familiar. Its time is shared among the others.')).toBeVisible()
-  const warm = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Warm-up' }) })
-  await warm.locator('summary').click()
+  const warm = page.locator('li[data-phase="warm"]')
+  await openControl(page, 'warm')
+  if (await warm.locator('summary').isVisible()) await warm.locator('summary').click()
   await expect(warm.getByLabel('Phase BPM')).toHaveValue('121 to 123')
   await warm.getByLabel('Share of the set (%)').fill('0')
   await expect(warm.getByLabel('Share of the set (%)')).toHaveAccessibleDescription(/A whole number between 1 and 100\./)
-  expect(await page.locator('form').innerText()).not.toMatch(/Quitar|Ajustar|Popularidad|Minutos|conocidas|Permitir|Fases|sesión/)
+  // Each control and phase open in turn: a desktop only shows the open one.
+  for (const control of ['duration', 'profile', 'bpm', 'artists', 'popularity', 'warm', 'rise', 'peak', 'close']) {
+    await openControl(page, control)
+    const form = page.locator('form')
+    const names = await form.locator('[aria-label]').evaluateAll((all) =>
+      all.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('aria-label')))
+    expect(`${await form.innerText()} ${names.join(' ')}`, control)
+      .not.toMatch(/Quitar|Ajustar|Popularidad|Minutos|conocidas|Permitir|Fases|sesión/)
+  }
   await noOverflow(page)
   if (test.info().project.name === 'mobile') {
     await page.setViewportSize({ width: 375, height: 800 })
@@ -340,8 +383,9 @@ test('a carried BPM range is written as the screen writes it, in es and en', asy
   await expect(range(phase(page, 'Calentamiento'))).toHaveValue('119 a 122')
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
-  const warm = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Warm-up' }) })
-  await warm.locator('summary').click()
+  const warm = page.locator('li[data-phase="warm"]')
+  await openControl(page, 'warm')
+  if (await warm.locator('summary').isVisible()) await warm.locator('summary').click()
   await expect(warm.getByLabel('Phase BPM')).toHaveValue('119 to 122')
 })
 
@@ -379,7 +423,10 @@ test('?settings= malformed or hostile leaves a screen that works', async ({ page
     await expect(popularity(page), name).toHaveValue('50')
     await expect(perTrack(page), name).toHaveValue('4')
     await expect(repeated(page), name).not.toBeChecked()
-    for (const p of PHASES) await expect(phase(page, p), `${name}: ${p}`).toBeVisible()
+    for (const p of PHASES) {
+      await openControl(page, (await phase(page, p).getAttribute('data-phase'))!)
+      await expect(phase(page, p), `${name}: ${p}`).toBeVisible()
+    }
     await expect(page.locator('[aria-invalid="true"]'), name).toHaveCount(0)
     expect(problems, name).toEqual([])
   }

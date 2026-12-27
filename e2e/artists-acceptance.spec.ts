@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, origin, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, openControl, origin, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -41,7 +41,15 @@ const restore = (page: Page) => panel(page).getByRole('button', { name: 'Restaur
 
 async function openCreate(page: Page) {
   await page.goto('/crear')
+  await openControl(page, 'artists')
   await expect(removers(page).first()).toBeVisible()
+}
+
+/** Changes profile and goes back to its artists. */
+async function pick(page: Page, label: string | RegExp) {
+  await openControl(page, 'profile')
+  await page.getByLabel(label).check()
+  await openControl(page, 'artists')
 }
 
 async function searchFor(page: Page, q: string) {
@@ -113,11 +121,11 @@ test('1, 2: removing and adding changes where the tracks come from, and the list
   await noOverflow(page)
 
   // Changing profile and back keeps both lists as they were on screen.
-  await page.getByLabel('Techno').check()
+  await pick(page, 'Techno')
   await expect(panel(page).getByRole('button', { name: `Quitar a ${names[1]}` })).toHaveCount(0)
   await expect(removers(page).first()).toBeVisible()
   const techno = await chosen(page)
-  await page.getByLabel(/House/).check()
+  await pick(page, /House/)
   await expect.poll(() => chosen(page)).toEqual(names)
 
   const id = await makeSet(page)
@@ -132,7 +140,7 @@ test('1, 2: removing and adding changes where the tracks come from, and the list
   await openCreate(page)
   await expect(heading(page, 3)).toBeVisible()
   expect((await chosen(page)).slice(1)).toEqual(names.slice(1))
-  await page.getByLabel('Techno').check()
+  await pick(page, 'Techno')
   await expect.poll(() => chosen(page)).toEqual(techno)
 })
 
@@ -186,16 +194,17 @@ test('3: with 2 artists it cannot be created and it says why, with 3 it can', as
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
   await expect(submit(page)).toHaveAccessibleDescription(/Elige al menos 3/)
   await submit(page).click({ force: true })
+  await openControl(page, 'duration')
   await page.getByLabel('Duración (min)').press('Enter')
   await expect(page).toHaveURL(/\/crear$/)
   await shot(page, 'faltan')
   await noOverflow(page)
 
   // The other profile has its own count.
-  await page.getByLabel('Techno').check()
+  await pick(page, 'Techno')
   await expect(submit(page)).not.toHaveAttribute('aria-disabled', 'true')
   await expect(page.getByText('Faltan artistas')).toHaveCount(0)
-  await page.getByLabel(/House/).check()
+  await pick(page, /House/)
   await expect(page.getByText('Faltan artistas')).toBeVisible()
 
   // Down to none, one by one, the focus does not get lost.
@@ -237,6 +246,7 @@ test('3: with 20 artists it can be created, with 21 it cannot and it says why', 
   await expect(page.getByText('Deja 20 como máximo para crear la sesión.')).toBeVisible()
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
   await submit(page).click({ force: true })
+  await openControl(page, 'duration')
   await page.getByLabel('Duración (min)').press('Enter')
   expect(posts).toBe(0)
   await shot(page, 'sobran')
@@ -262,6 +272,7 @@ test('4: an artist without tracks is rejected with an explanation, also in Engli
 
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
+  await openControl(page, 'artists')
   await page.getByLabel(/Search Spotify/).fill('vacio')
   await page.getByRole('button', { name: 'Add vacio sin canciones' }).click()
   await expect(page.getByRole('alert')).toContainText('The catalog has no tracks of theirs to use. Choose another artist.')
@@ -339,14 +350,14 @@ test('1: an artist added just before changing profile is not lost', async ({ pag
   })
   await addButton(page, 'lento 1').click()
   await expect(panel(page).getByRole('button', { name: 'Comprobando a lento 1' })).toBeVisible()
-  await page.getByLabel('Techno').check()
+  await pick(page, 'Techno')
   await expect(removers(page).first()).toBeVisible()
   const techno = await removers(page).count()
   const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/artists'))
   release()
   expect((await answered).status()).toBe(200)
   await expect(removers(page)).toHaveCount(techno)
-  await page.getByLabel(/House/).check()
+  await pick(page, /House/)
   await expect(removers(page)).toHaveCount(before + 1)
 })
 
@@ -485,6 +496,7 @@ test('a list that cannot be read, or arrives late, does not stop the set', async
     return fail ? route.fulfill({ status: 500, json: {} }) : route.continue()
   })
   await page.goto('/crear')
+  await openControl(page, 'artists')
   await expect(page.getByRole('alert')).toContainText('No se han podido cargar tus artistas')
   await expect(submit(page)).not.toHaveAttribute('aria-disabled', 'true')
   fail = false
@@ -494,10 +506,10 @@ test('a list that cannot be read, or arrives late, does not stop the set', async
   await expect(panel(page)).toBeFocused()
   const house = await chosen(page)
 
-  await page.getByLabel('Techno').check()
+  await pick(page, 'Techno')
   await expect(panel(page).getByRole('status').filter({ hasText: 'Cargando tus artistas' })).toHaveCount(1)
   await expect(removers(page)).toHaveCount(0)
-  await page.getByLabel(/House/).check()
+  await pick(page, /House/)
   await expect.poll(() => chosen(page)).toEqual(house)
   const late = page.waitForResponse((r) => r.url().endsWith('/reference/techno'))
   release()

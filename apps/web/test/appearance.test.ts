@@ -167,6 +167,21 @@ it('says a choice was not saved, and sends it again with the next one', async ()
   expect(toast()).not.toContain(FAILED)
 })
 
+it('takes back the failure once saved after leaving the screen and coming back', async () => {
+  const router = await open()
+  await theme('dark').setValue()
+  await sent[0]!.answer(500)
+
+  await router.push('/sesiones')
+  await router.push('/cuenta')
+  await flushPromises()
+  await glass().trigger('click')
+  await flushPromises()
+  await sent[1]!.answer(204)
+
+  expect(toast()).not.toContain(FAILED)
+})
+
 it('does not let the account undo a choice that is only here', async () => {
   const router = await open()
   await theme('dark').setValue()

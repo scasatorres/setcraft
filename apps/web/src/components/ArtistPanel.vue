@@ -110,12 +110,12 @@ function reload() {
 }
 
 const row = 'flex items-center justify-between gap-2'
-const link = 'inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3'
+const link = 'inline-flex min-h-11 items-center text-13 text-muted underline underline-offset-3'
 </script>
 
 <template>
   <fieldset ref="root" tabindex="-1" class="flex min-w-0 flex-col gap-2">
-    <legend class="mb-3 text-xl font-semibold">{{ t('artists.title') }}</legend>
+    <legend class="mb-2 text-17 font-strong tracking-title">{{ t('artists.title') }}</legend>
 
     <AppNotice v-if="failed" kind="error" :title="t('artists.loadFailed.title')" :text="t('artists.loadFailed.text')">
       <div><button type="button" class="btn" @click="reload">{{ t('artists.loadFailed.reload') }}</button></div>
@@ -126,30 +126,37 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
     </div>
 
     <template v-else>
-      <p class="text-sm">{{ t('artists.hint', ARTIST_LIMITS) }}</p>
-      <label for="artist-search" class="text-[0.9375rem] font-semibold">
+      <p class="text-13 text-muted">{{ t('artists.hint', ARTIST_LIMITS) }}</p>
+      <label for="artist-search" class="font-strong">
         {{ t('artists.search') }}<span class="sr-only"> {{ t('artists.searchWhat') }}</span>
       </label>
       <!-- Enter searches: it must not send the form around it. -->
-      <input
-        id="artist-search"
-        ref="field"
-        v-model="query"
-        type="search"
-        maxlength="100"
-        autocomplete="off"
-        class="min-h-11 w-full rounded-lg border border-line bg-booth px-3"
-        :placeholder="t('artists.placeholder')"
-        @keydown.enter.prevent="search"
-      />
+      <div class="flex items-center gap-2 rounded-full border border-line bg-surface px-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink has-focus-visible:outline-solid">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+        <input
+          id="artist-search"
+          ref="field"
+          v-model="query"
+          type="search"
+          maxlength="100"
+          autocomplete="off"
+          class="min-h-11 w-full min-w-0 bg-transparent focus-visible:outline-hidden!"
+          :placeholder="t('artists.placeholder')"
+          @keydown.enter.prevent="search"
+        />
+        <span v-if="state === 'searching'" aria-hidden="true" class="size-5 shrink-0 rounded-full border-2 border-line border-t-ink motion-safe:animate-spin" />
+      </div>
       <!-- Always there, to announce what comes; without the role, which says something is under way. -->
-      <p aria-live="polite" class="text-sm">{{ status }}</p>
+      <p aria-live="polite" class="text-13" :class="{ 'sr-only': !status }">{{ status }}</p>
 
       <template v-if="state === 'done' && results.length">
-        <ul class="flex flex-col gap-2">
+        <ul class="flex flex-col divide-y divide-hair">
           <li v-for="artist in results" :key="artist.id" :class="row">
             <div class="min-w-0">
-              <div class="font-semibold wrap-anywhere">{{ artist.name }}</div>
+              <div class="font-strong wrap-anywhere">{{ artist.name }}</div>
               <a
                 :href="`https://open.spotify.com/artist/${artist.id}`"
                 rel="noreferrer"
@@ -170,7 +177,6 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
             </button>
           </li>
         </ul>
-        <p class="text-[0.8125rem]">{{ t('artists.attribution') }}</p>
       </template>
 
       <AppNotice
@@ -188,7 +194,7 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
         :text="t('artists.failures.permission.text')"
       >
         <div><button type="button" class="btn" @click="signInAgain">{{ t('access.enter') }}</button></div>
-        <p v-if="loginFailed" class="text-sm text-down">{{ t('access.states.no-disponible.text') }}</p>
+        <p v-if="loginFailed" class="text-13 text-danger">{{ t('access.states.no-disponible.text') }}</p>
       </AppNotice>
 
       <AppNotice
@@ -199,14 +205,14 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
       />
 
       <div class="mt-2 flex flex-col gap-2">
-        <h3 class="font-semibold">{{ t('artists.chosen', count) }}</h3>
-        <ul class="flex flex-col gap-2">
-          <li v-for="(artist, index) in artists" :key="artist.id" class="rounded-xl border border-edge bg-deck py-1 pr-1 pl-4" :class="row">
-            <span class="min-w-0 font-semibold wrap-anywhere">{{ artist.name }}</span>
+        <h3 class="font-strong">{{ t('artists.chosen', count) }}</h3>
+        <ul class="flex flex-wrap gap-1.5">
+          <li v-for="(artist, index) in artists" :key="artist.id" class="flex max-w-full items-center gap-1 rounded-full bg-soft pl-3">
+            <span class="min-w-0 py-1 leading-tight font-strong wrap-anywhere">{{ artist.name }}</span>
             <button
               type="button"
               data-remove
-              class="btn w-11 shrink-0 px-0 text-muted"
+              class="btn w-11 shrink-0 bg-transparent px-0"
               :aria-label="t('artists.removeOf', { name: artist.name })"
               :data-tip="t('tips.remove')"
               @click="remove(artist, index)"
@@ -217,22 +223,22 @@ const link = 'inline-flex min-h-11 items-center text-sm text-neon underline unde
             </button>
           </li>
         </ul>
-        <p class="text-[0.8125rem]">{{ t('artists.attribution') }}</p>
-        <div>
-          <button type="button" class="btn" :aria-disabled="unchanged" @click="unchanged || emit('restore')">
-            {{ t('artists.restore') }}
-          </button>
-        </div>
       </div>
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
-      <div id="artists-error">
+      <div id="artists-error" class="empty:hidden">
         <AppNotice
           v-if="count < ARTIST_LIMITS.min || count > ARTIST_LIMITS.max"
           kind="warning"
           :title="t(count < ARTIST_LIMITS.min ? 'artists.tooFew.title' : 'artists.tooMany.title')"
           :text="t(count < ARTIST_LIMITS.min ? 'artists.tooFew.text' : 'artists.tooMany.text', ARTIST_LIMITS)"
         />
+      </div>
+      <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
+        <p class="text-12 text-muted">{{ t('artists.attribution') }}</p>
+        <button type="button" class="btn btn-line" :aria-disabled="unchanged" @click="unchanged || emit('restore')">
+          {{ t('artists.restore') }}
+        </button>
       </div>
     </template>
   </fieldset>

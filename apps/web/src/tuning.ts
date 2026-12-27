@@ -127,8 +127,20 @@ export function phaseSettings(profile: ProfileId, tuning: Tuning): SetSettings['
   return changed ? phases : undefined
 }
 
+/** The only way popularity is told: the number is never shown. */
 export function popularityWord(popularity: number) {
-  if (popularity < 35) return 'little'
-  if (popularity < 55) return 'some'
-  return popularity < 75 ? 'mix' : 'very'
+  if (popularity <= 33) return 'low'
+  return popularity <= 66 ? 'mid' : 'high'
+}
+
+/** What a phase is, in a line. `t` is that of the screen, so it follows its language. */
+export function phaseSummary(
+  t: (key: string, values?: Record<string, unknown>) => string,
+  phase: ReturnType<typeof phaseForms>[number],
+) {
+  return t('create.phaseSummary', {
+    share: phase.shareValue ?? phase.share,
+    bpm: phase.bpm ? t('create.range', phase.bpm) : phase.bpmText,
+    popularity: t(`create.popularityWords.${popularityWord(phase.popularity)}`),
+  })
 }

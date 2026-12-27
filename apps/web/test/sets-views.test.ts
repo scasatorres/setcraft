@@ -235,7 +235,7 @@ describe('tuning a set', () => {
     await click(view, 'Quitar la fase Reconocibles')
     await view.get('#bpm-warm').setValue('120-122 BPM')
     await view.get('#popularity-peak').setValue('30')
-    await view.get('input[type="checkbox"]').setValue(true)
+    await view.get('button[role="switch"]').trigger('click')
 
     await submit(view)
 
