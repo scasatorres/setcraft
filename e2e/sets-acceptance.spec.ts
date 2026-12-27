@@ -1,7 +1,7 @@
 // Acceptance criteria of "create a set", in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
-import { count, expect, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
 import { createSet } from './set-edit'
 
@@ -20,7 +20,7 @@ test.afterAll(() => catalog(false))
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión', exact: true })
 const duration = (page: Page) => page.getByLabel('Duración (min)')
-const bpm = (page: Page) => page.getByRole('textbox', { name: 'BPM central' }).or(page.getByRole('spinbutton', { name: 'BPM central' }))
+const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true })
 
 async function openCreate(page: Page) {
   await signIn(page.request)
@@ -159,8 +159,11 @@ test('4: tracks without BPM are marked', async ({ page }) => {
 
 test('7: with the catalog down it says so, keeps the settings, counts nothing and works on retry', async ({ page }) => {
   await openCreate(page)
+  await openControl(page, 'profile')
   await page.getByLabel('Techno').check()
+  await openControl(page, 'duration')
   await duration(page).fill('90')
+  await openControl(page, 'bpm')
   await bpm(page).fill('130')
   await catalog(true)
   await submit(page).click()
@@ -178,8 +181,11 @@ test('7: with the catalog down it says so, keeps the settings, counts nothing an
   await expect(page.getByRole('alert')).toContainText(/catalog/i)
   await expect(page.locator('body')).not.toContainText('El catálogo')
   await language(page, 'es')
+  await openControl(page, 'profile')
   await page.getByLabel('Techno').check()
+  await openControl(page, 'duration')
   await duration(page).fill('90')
+  await openControl(page, 'bpm')
   await bpm(page).fill('130')
 
   await catalog(false)
@@ -222,6 +228,7 @@ test('a second submit while creating sends nothing, and the wait is announced', 
   await submit(page).dblclick()
   await expect(page.getByRole('status').filter({ hasText: 'Creando tu sesión…' })).toBeVisible()
   await submit(page).click({ force: true })
+  await openControl(page, 'bpm')
   await bpm(page).press('Enter')
   await shot(page, 'crear-cargando')
   release()
@@ -236,6 +243,7 @@ for (const [field, value] of [['duration', '19'], ['duration', '241'], ['duratio
     let posts = 0
     page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/sets') && posts++)
     const input = field === 'duration' ? duration(page) : bpm(page)
+    await openControl(page, field)
     await input.fill(value)
     await expect(input).toHaveAttribute('aria-invalid', 'true')
     await submit(page).click({ force: true })

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- «Crear sesión» en escritorio es ahora una frase: cada dato (duración, perfil, BPM, artistas y popularidad) es un botón que abre su control en una tarjeta al lado, y las fases van en una columna, cada una con sus ajustes al pulsarla. En el móvil los controles siguen uno debajo de otro. Hay atajos de duración y botones de más y menos. La popularidad se dice en tres palabras (baja, media, alta), sin número. El texto de toda la app pasa a 15px.
 - Pantalla «Invitaciones» con el diseño nuevo: plazas llenas, rayadas y vacías, cada persona en su tarjeta con el estado en forma y texto. Tras retirar un acceso, «Acceso de «{nombre}» retirado» queda en una línea fija bajo el título, aunque hagas otras cosas, hasta que sales de la pantalla o retiras otro.
 - Pantallas de acceso, «Mis sesiones», «Cuenta» y «Estado del sistema» con el diseño nuevo: tarjetas translúcidas (opacas sin transparencias), cada apartado de «Cuenta» en la suya, cada estado de servicio con su forma además del color y el fallo con el nombre de lo que no responde. Los vetos y las correcciones muestran un esqueleto mientras cargan.
 - Apariencia: en «Cuenta» eliges tema (Claro, Oscuro o Sistema) y si hay transparencias. Se guarda en tu cuenta y te sigue en todos tus dispositivos; sin elegir, sigue al sistema, igual que sin haber entrado. El aviso de datos lo menciona.

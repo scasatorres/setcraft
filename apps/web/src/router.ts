@@ -13,9 +13,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      // `wide`: uses the whole width. `nav`: the section marked in the navigation.
+      // `wide`: uses the whole width. `fit`: on a desktop it takes the height of the window. `nav`: the section marked in the navigation.
       { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title', wide: true, nav: 'sessions' } },
-      { path: '/crear', component: CreateView, meta: { signedIn: true, title: 'create.title', wide: true, nav: 'sessions' } },
+      { path: '/crear', component: CreateView, meta: { signedIn: true, title: 'create.title', wide: true, fit: true, nav: 'sessions' } },
       { path: '/sesiones/:id', component: SetView, meta: { signedIn: true, title: 'set.tab', wide: true, nav: 'sessions' } },
       { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title', nav: 'account' } },
       {

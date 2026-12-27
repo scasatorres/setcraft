@@ -1,0 +1,230 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../src/App.vue'
+import { cardTop } from '../src/components/useCenteredCard'
+import { createAppI18n } from '../src/i18n'
+import { createAppRouter } from '../src/router'
+import { popularityWord } from '../src/tuning'
+
+beforeEach(() => {
+  localStorage.setItem('setcraft.locale', 'es')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-25T12:00:00Z'))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  document.body.innerHTML = ''
+})
+
+const artistIds = ['a', 'b', 'c'].map((letter) => letter.repeat(22))
+let sent: unknown[] = []
+
+/** Only the network and the clock are replaced. */
+async function open(path = '/crear', listsFail = false) {
+  sent = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url === '/api/me') return Response.json({ role: 'member' })
+    if (url.startsWith('/api/artists/reference/') && listsFail) return Response.json({}, { status: 500 })
+    if (url.startsWith('/api/artists/reference/'))
+      return Response.json({ artists: artistIds.map((id) => ({ id, name: 'Same name' })), initial: [] })
+    if (url === '/api/sets' && init.method === 'POST') sent.push(JSON.parse(init.body as string))
+    return Response.json({ error: 'catalog_unavailable' }, { status: 503 })
+  })
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createAppRouter(createMemoryHistory())
+  await router.push(path)
+  const view = mount(App, { attachTo: document.body, global: { plugins: [pinia, router, createAppI18n()] } })
+  await flushPromises()
+  return view
+}
+type View = Awaited<ReturnType<typeof open>>
+
+/** The sentence as it reads: what only draws or only helps a screen reader is not part of it. */
+const sentence = (view: View) => view.get('[data-sentence]').text().replace(/\s+/g, ' ')
+const token = (view: View, id: string) => view.get(`[data-token="${id}"]`)
+const submit = async (view: View) => {
+  await view.get('form').trigger('submit')
+  await flushPromises()
+}
+
+describe('popularity', () => {
+  it.each([
+    [0, 'low'],
+    [33, 'low'],
+    [34, 'mid'],
+    [66, 'mid'],
+    [67, 'high'],
+    [100, 'high'],
+  ])('tells %i as %s', (popularity, word) => {
+    expect(popularityWord(popularity)).toBe(word)
+  })
+
+  it('says the same word in the token, the sliders and the phase summaries, and never the number', async () => {
+    const view = await open()
+
+    await view.get('#popularity').setValue('70')
+    await view.get('#popularity-warm').setValue('10')
+
+    expect(token(view, 'popularity').text()).toBe('Popularidad: alta')
+    expect(view.get('#popularity').attributes('aria-valuetext')).toBe('alta')
+    expect(view.get('#popularity-warm').attributes('aria-valuetext')).toBe('baja')
+    expect(view.get('[data-phase="warm"] summary').text()).toContain('popularidad baja.')
+    expect(view.get('[data-tape="warm"]').attributes('aria-label')).toContain('popularidad baja.')
+    expect(view.get('[data-editor="popularity"]').text()).not.toContain('70')
+  })
+})
+
+describe('the sentence', () => {
+  it.each([
+    ['es', 'Una sesión de 60 min de house a 126 BPM con 3 artistas', 'Popularidad: media'],
+    ['en', 'A set of 60 min of house at 126 BPM with 3 artists', 'Popularity: medium'],
+  ])('reads as one in %s', async (locale, text, popularity) => {
+    localStorage.setItem('setcraft.locale', locale)
+
+    const view = await open()
+
+    expect(sentence(view)).toBe(text)
+    expect(token(view, 'popularity').text()).toBe(popularity)
+  })
+
+  it('opens one control at a time, and follows what is set in them', async () => {
+    const view = await open()
+    const expanded = () => view.findAll('[data-token][aria-expanded="true"]').map((t) => t.attributes('data-token'))
+    expect(expanded()).toEqual(['duration'])
+
+    await token(view, 'profile').trigger('click')
+    await view.get('input[value="techno"]').setValue(true)
+    await flushPromises()
+
+    expect(expanded()).toEqual(['profile'])
+    expect(token(view, 'profile').attributes('aria-controls')).toBe('editor-profile')
+    expect(view.get('#editor-profile').classes()).not.toContain('lg:hidden')
+    expect(view.get('#editor-duration').classes()).toContain('lg:hidden')
+    expect(sentence(view)).toBe('Una sesión de 60 min de techno a 132 BPM con 3 artistas')
+  })
+
+  it('does not mark the artists whose list was not read: creating is still allowed', async () => {
+    const view = await open('/crear', true)
+
+    expect(token(view, 'artists').text()).toBe('tus artistas')
+    expect(view.get('button[type="submit"]').attributes('aria-disabled')).toBe('false')
+  })
+
+  it('marks the datum that cannot be read, and takes whoever creates to its control', async () => {
+    const view = await open()
+    await view.get('#bpm').setValue('fast')
+    expect(token(view, 'bpm').text()).toContain('Revisa los valores')
+
+    await submit(view)
+
+    expect(token(view, 'bpm').attributes('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(view.get('#bpm').element)
+    expect(sent).toEqual([])
+  })
+})
+
+describe('creating from the sentence', () => {
+  it('sends the same request whether a value is typed or picked with the new controls', async () => {
+    const view = await open()
+    await view.findAll('button').find((b) => b.text() === '90 min')!.trigger('click')
+    await view.get('input[aria-label="BPM central, deslizador"]').setValue('128')
+
+    await submit(view)
+
+    expect(sent).toEqual([{ profile: 'house', duration: 90, bpm: 128, name: 'House, 25 dic', artistIds }])
+  })
+
+  it('moves minutes per song half a minute at a time, and a share five points', async () => {
+    const view = await open()
+    const press = (label: string) => view.get(`button[aria-label="${label}"]`).trigger('click')
+
+    await press('Alargar cada canción')
+    await press('Subir la parte de Calentamiento')
+    await press('Bajar la parte de Subida')
+
+    await submit(view)
+
+    expect(sent[0]).toMatchObject({
+      trackMinutes: 4.5,
+      phases: [{ key: 'warm', share: 25 }, { key: 'rise', share: 15 }, { key: 'known' }, { key: 'peak' }, { key: 'close' }],
+    })
+  })
+
+  it('starts from the settings handed over by a gap', async () => {
+    const settings = { popularity: 20, allowRepeated: true }
+
+    const view = await open(`/crear?profile=techno&duration=120&bpm=134&settings=${encodeURIComponent(JSON.stringify(settings))}`)
+
+    expect(sentence(view)).toBe('Una sesión de 120 min de techno a 134 BPM con 3 artistas')
+    expect(token(view, 'popularity').text()).toBe('Popularidad: baja')
+    await submit(view)
+    expect(sent[0]).toMatchObject({ profile: 'techno', duration: 120, bpm: 134, ...settings })
+  })
+})
+
+describe('the keyboard in the column of phases', () => {
+  it('goes from the open part into its card, then on to the next part, and back the same way', async () => {
+    const view = await open()
+    const tape = (key: string) => view.get(`[data-tape="${key}"]`).element as HTMLElement
+    const fields = () => view.get('[data-phase="rise"]').findAll('button, input')
+    const tab = (shiftKey = false) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }))
+    await view.get('[data-tape="rise"]').trigger('click')
+
+    ;(token(view, 'popularity').element as HTMLElement).focus()
+    tab()
+    expect(document.activeElement).toBe(tape('warm'))
+
+    tape('rise').focus()
+    tab()
+    expect(document.activeElement).toBe(fields()[0]!.element)
+    tab(true)
+    expect(document.activeElement).toBe(tape('rise'))
+
+    ;(fields().at(-1)!.element as HTMLElement).focus()
+    tab()
+    expect(document.activeElement).toBe(tape('known'))
+    tab(true)
+    expect(document.activeElement).toBe(fields().at(-1)!.element)
+  })
+})
+
+describe('the place of the open control', () => {
+  it('leaves nothing on any card once the window is no longer a desktop', async () => {
+    const view = await open()
+    const cards = () => view.findAll('[data-editor]').map((card) => (card.element as HTMLElement).style.cssText)
+    await token(view, 'bpm').trigger('click')
+    await flushPromises()
+    expect(cards().filter(Boolean).length).toBeGreaterThan(0)
+
+    // happy-dom only reports a change of a media query after a first resize has told it where it stands.
+    window.dispatchEvent(new Event('resize'))
+    ;(window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({ width: 390, height: 844 })
+    window.dispatchEvent(new Event('resize'))
+    await new Promise((done) => requestAnimationFrame(done))
+    await new Promise((done) => requestAnimationFrame(done))
+
+    expect(cards().filter(Boolean)).toEqual([])
+    ;(window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({ width: 1024, height: 768 })
+  })
+
+
+  // A column 600 high and a line 250 down it.
+  it('keeps its middle on the line while it grows and when it shrinks back', () => {
+    expect([300, 420, 300].map((height) => cardTop(250, height, 600))).toEqual([100, 40, 100])
+  })
+
+  it('grows the other way once an end reaches the column', () => {
+    expect(cardTop(250, 560, 600)).toBe(0)
+    expect(cardTop(450, 400, 600)).toBe(200)
+  })
+
+  it('starts at the top when it is taller than the column', () => {
+    expect(cardTop(250, 700, 600)).toBe(0)
+  })
+})

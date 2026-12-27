@@ -2,7 +2,7 @@
 // in production, so its answer is simulated here, on the creation of a set.
 import type { Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, live, origin, signIn, sql, test } from './helpers'
+import { count, expect, live, openControl, origin, signIn, sql, test } from './helpers'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -12,7 +12,7 @@ test.beforeEach(async () => {
 
 const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión', exact: true })
 const duration = (page: Page) => page.getByLabel('Duración (min)')
-const bpm = (page: Page) => page.getByRole('textbox', { name: 'BPM central' })
+const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true })
 const limitNotice = (page: Page) => page.getByText(/Has llegado al límite de hoy|Puedes crear 20 sesiones/)
 const failedText = (page: Page) => live(page, page.getByText('Algo ha fallado. Tus ajustes siguen aquí.'))
 
@@ -35,8 +35,11 @@ async function firewall(page: Page, answer: { contentType: string; body: string 
 }
 
 async function fillForm(page: Page) {
+  await openControl(page, 'profile')
   await page.getByLabel('Techno').check()
+  await openControl(page, 'duration')
   await duration(page).fill('90')
+  await openControl(page, 'bpm')
   await bpm(page).fill('131')
 }
 

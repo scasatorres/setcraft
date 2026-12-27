@@ -1,6 +1,6 @@
 // Acceptance criteria of the visual refresh, slice 4: notifications and fixed lines.
 import type { Locator, Page } from '@playwright/test'
-import { expect, live, menuButton, signIn, spotifyMode, sql, test } from './helpers'
+import { expect, live, menuButton, signIn, spotifyMode, sql, test, openControl } from './helpers'
 import { createSet, fromMenu, moreActions, openSet, removeButton, titles } from './set-edit'
 import { deleteInSpotify, tracker } from './set-export'
 
@@ -224,6 +224,7 @@ test('Escape empties a search with text before it takes the notification away', 
   await page.route('**/api/sets', (route) =>
     route.request().method() === 'POST' ? route.fulfill({ status: 500, body: 'no' }) : route.continue(),
   )
+  await openControl(page, 'artists')
   const search = page.getByLabel('Buscar en Spotify')
   await expect(search).toBeVisible()
   await button(page, 'Crear sesión').click()

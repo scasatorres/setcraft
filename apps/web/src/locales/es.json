@@ -342,13 +342,12 @@
       }
     },
     "popularity": "Popularidad",
-    "littleKnown": "Poco conocidas",
-    "veryKnown": "Muy conocidas",
+    "littleKnown": "Baja",
+    "veryKnown": "Alta",
     "popularityWords": {
-      "little": "poco conocidas",
-      "some": "algo conocidas",
-      "mix": "mezcla",
-      "very": "muy conocidas"
+      "low": "baja",
+      "mid": "media",
+      "high": "alta"
     },
     "perTrack": "Minutos por canción",
     "perTrackError": "Entre {min} y {max} minutos.",
@@ -359,7 +358,7 @@
     "restore": "Recuperar {phase}",
     "restored": "Has recuperado {phase}.",
     "lastPhase": "La última fase no se puede quitar.",
-    "phaseSummary": "{share} % de la sesión, {bpm} BPM, {popularity}.",
+    "phaseSummary": "{share} % de la sesión, {bpm} BPM, popularidad {popularity}.",
     "adjust": "Ajustar",
     "check": "Revisa los valores",
     "share": "Parte de la sesión (%)",
@@ -370,7 +369,29 @@
     "phaseBpmError": "Escríbelo como «121 a 123», entre {min} y {max}.",
     "phasePopularity": "Popularidad de la fase",
     "allowRepeated": "Permitir canciones repetidas",
-    "allowRepeatedHint": "Canciones que ya están en otras sesiones tuyas."
+    "allowRepeatedHint": "Canciones que ya están en otras sesiones tuyas.",
+    "midKnown": "Media",
+    "sentence": "Una sesión de {duration} de {profile} a {bpm} con {artists}",
+    "token": {
+      "house": "house",
+      "techno": "techno",
+      "bpm": "{n} BPM",
+      "artists": "{n} artistas | {n} artista | {n} artistas",
+      "ownArtists": "tus artistas",
+      "popularity": "Popularidad: {word}"
+    },
+    "startsAt": "Empieza en {bpm} BPM",
+    "slider": "{name}, deslizador",
+    "durationShort": "Duración",
+    "shorter": "Acortar la sesión",
+    "longer": "Alargar la sesión",
+    "perTrackLess": "Acortar cada canción",
+    "perTrackMore": "Alargar cada canción",
+    "shareLess": "Bajar la parte de {phase}",
+    "shareMore": "Subir la parte de {phase}",
+    "adjustOf": "Ajustar {phase}. {summary}",
+    "removePhase": "Quitar la fase",
+    "splitTap": "Toca una fase para ajustarla."
   },
   "set": {
     "tab": "Sesión",

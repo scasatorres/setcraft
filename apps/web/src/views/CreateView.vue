@@ -18,13 +18,23 @@ import { useRoute, useRouter } from 'vue-router'
 import { noAddition } from '../additions'
 import ArtistPanel from '../components/ArtistPanel.vue'
 import PhaseSettings from '../components/PhaseSettings.vue'
+import { fieldError } from '../components/fields'
+import PhaseStrip from '../components/PhaseStrip.vue'
+import PhaseTape from '../components/PhaseTape.vue'
 import PopularitySlider from '../components/PopularitySlider.vue'
+import ProfileChoice from '../components/ProfileChoice.vue'
+import SetSentence from '../components/SetSentence.vue'
+import StepButton from '../components/StepButton.vue'
+import SwitchControl from '../components/SwitchControl.vue'
+import { useCenteredCard } from '../components/useCenteredCard'
+import ValueDial from '../components/ValueDial.vue'
 import { useArtistsStore } from '../stores/artists'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
 import { useToastsStore } from '../stores/toasts'
 import {
   phaseForms,
   phaseSettings,
+  popularityWord,
   readTrackMinutes,
   readWhole,
   removePhase,
@@ -66,12 +76,21 @@ const tunings = reactive({ house: fresh('house'), techno: fresh('techno') })
 tunings[profile.value] = tuningFrom(profile.value, given.phases, writeRange)
 const busy = ref(false)
 const failure = ref<Exclude<CreateFailure, 'expired'> | null>(null)
-const durationField = useTemplateRef<HTMLInputElement>('durationField')
-const bpmField = useTemplateRef<HTMLInputElement>('bpmField')
+const durationDial = useTemplateRef('durationDial')
+const bpmDial = useTemplateRef('bpmDial')
 const unconfirmed = useTemplateRef<HTMLDivElement>('unconfirmed')
 const perTrackField = useTemplateRef<HTMLInputElement>('perTrackField')
 const panel = useTemplateRef('panel')
-const phasePanel = useTemplateRef('phasePanel')
+const form = useTemplateRef<HTMLFormElement>('form')
+
+/** The control on show on a desktop; a phone shows them all. */
+const open = ref<'duration' | 'profile' | 'bpm' | 'artists' | 'popularity' | PhaseKey>('duration')
+useCenteredCard(form, open)
+/** Opens a control to take the focus into it. */
+async function reveal(id: typeof open.value) {
+  open.value = id
+  await nextTick()
+}
 
 /** Each profile keeps its own list, with the changes not yet used. */
 const lists = reactive<Record<ProfileId, ReferenceArtists | null>>({ house: null, techno: null })
@@ -168,11 +187,82 @@ const setShare = (key: PhaseKey, text: string) => {
   tuning.value.shares[key] = text
 }
 
-function step(by: number) {
-  const { min, max } = SET_LIMITS.bpm
-  const from = bpm.value ?? PROFILES[profile.value].bpm
-  bpms[profile.value] = String(Math.min(max, Math.max(min, from + by)))
+/**
+ * On a desktop the cards of the phases come before their column in the page. With a phase open, Tab
+ * goes along the column and into the card right after its part, and back the same way.
+ */
+function tabThroughPhase(event: KeyboardEvent) {
+  const card = phaseForm(open.value as PhaseKey)
+  if (!card || !matchMedia('(min-width: 64rem)').matches) return
+  const all = (selector: string) => [...form.value!.querySelectorAll<HTMLElement>(selector)]
+  const column = all('[data-token="popularity"], [data-tape], [data-restore], button[type="submit"]')
+  const part = column.findIndex((element) => element.dataset.tape === open.value)
+  const fields = [...card.querySelectorAll<HTMLElement>('button, input')]
+  // Each pair is a step of Tab; Shift+Tab takes it the other way.
+  const steps = [
+    [column[0], column[1]],
+    [column[part], fields[0]],
+    [fields.at(-1), column[part + 1]],
+  ]
+  const [from, to] = event.shiftKey ? [1, 0] : [0, 1]
+  const step = steps.find((step) => step[from] === event.target)
+  if (!step) return
+  event.preventDefault()
+  step[to]!.focus()
 }
+
+const PRESETS = [45, 60, 90, 120, 180]
+/** Minutes per song go half a minute at a time. */
+function stepPerTrack(by: number) {
+  const { min, max, default: usual } = SET_LIMITS.trackMinutes
+  const next = Math.min(max, Math.max(min, (trackMinutes.value ?? usual) + by))
+  perTrack.value = new Intl.NumberFormat(locale.value).format(next)
+}
+
+const tokens = computed(() => {
+  const written = (value: number | null, text: string) => value ?? (text.trim() || '—')
+  const count = artists.value?.length
+  return {
+    duration: {
+      text: t('minutes', { n: written(minutes.value, duration.value) }),
+      invalid: minutes.value === null || badPerTrack.value,
+    },
+    profile: { text: t(`create.token.${profile.value}`), invalid: false },
+    bpm: { text: t('create.token.bpm', { n: written(bpm.value, bpms[profile.value]) }), invalid: bpm.value === null },
+    artists: {
+      text: count === undefined ? t('create.token.ownArtists') : t('create.token.artists', count),
+      invalid: badArtists.value || !!additions[profile.value].failure,
+    },
+    popularity: {
+      text: t('create.token.popularity', { word: t(`create.popularityWords.${popularityWord(popularity.value)}`) }),
+      invalid: false,
+    },
+  }
+})
+
+/** What happened to a phase, to be announced. */
+const news = ref('')
+watch(profile, () => (news.value = ''))
+
+async function remove(key: PhaseKey) {
+  removePhase(profile.value, tuning.value, key)
+  news.value = t('create.removed', { phase: t(`phases.${key}`) })
+  // The button goes away with the phase: the one that undoes it takes its place.
+  await reveal('duration')
+  form.value?.querySelector<HTMLElement>(`[data-restore="${key}"]`)?.focus()
+}
+
+async function restore(key: PhaseKey) {
+  restorePhase(profile.value, tuning.value, key)
+  news.value = t('create.restored', { phase: t(`phases.${key}`) })
+  await reveal(key)
+  // On a phone, its summary; a desktop shows none to focus, so its part of the column takes it.
+  const summary = phaseForm(key)?.querySelector('summary')
+  summary?.focus()
+  if (document.activeElement !== summary) form.value?.querySelector<HTMLElement>(`[data-tape="${key}"]`)?.focus()
+}
+
+const phaseForm = (key: PhaseKey) => form.value?.querySelector<HTMLElement>(`[data-phase="${key}"]`)
 
 // Whoever leaves while it is being made is not dragged back.
 let left = false
@@ -195,11 +285,17 @@ function sayFailure() {
 }
 
 async function create() {
-  if (minutes.value === null) return durationField.value?.focus()
-  if (badPerTrack.value) return perTrackField.value?.focus()
-  if (bpm.value === null) return bpmField.value?.focus()
-  if (badPhases.value) return phasePanel.value?.focusInvalid()
-  if (badArtists.value) return panel.value?.focus()
+  if (minutes.value === null) return reveal('duration').then(() => durationDial.value?.focus())
+  if (badPerTrack.value) return reveal('duration').then(() => perTrackField.value?.focus())
+  if (bpm.value === null) return reveal('bpm').then(() => bpmDial.value?.focus())
+  if (badPhases.value) {
+    const wrong = phases.value.find((phase) => phase.shareValue === null || !phase.bpm || total.value !== null)!.key
+    await reveal(wrong)
+    // Opens what hides the wrong field before going to it.
+    phaseForm(wrong)!.querySelector('details')!.open = true
+    return phaseForm(wrong)!.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus()
+  }
+  if (badArtists.value) return reveal('artists').then(() => panel.value?.focus())
   // The limit is said again to whoever presses again.
   if (failure.value === 'limit') return sayFailure()
   if (blocked.value) return
@@ -225,135 +321,163 @@ async function create() {
   unconfirmed.value?.focus()
 }
 
-const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-2 aria-invalid:border-down'
+const card = 'glass-card justify-center-safe lg:gap-4 lg:overflow-y-auto lg:p-7 *:shrink-0'
+const shown = (id: typeof open.value) => (open.value === id ? '' : 'lg:hidden')
 </script>
 
 <template>
-  <main class="flex flex-col gap-8">
-    <h1 class="text-[1.75rem] leading-tight font-bold">{{ t('create.title') }}</h1>
-    <form class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-10" novalidate @submit.prevent="create">
-      <div class="flex min-w-0 flex-col gap-8">
-        <fieldset>
-          <legend class="mb-3 text-xl font-semibold">{{ t('create.profile') }}</legend>
-          <div class="grid grid-cols-2 gap-2">
-            <label
-              v-for="option in profileIdSchema.options"
-              :key="option"
-              class="flex min-h-14 cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 font-semibold has-checked:border-neon has-checked:bg-neon/10"
-            >
-              <input v-model="profile" type="radio" name="profile" class="size-5 shrink-0 accent-neon" :value="option" />
-              {{ t(`profiles.name.${option}`) }}
-            </label>
-          </div>
-        </fieldset>
+  <main class="flex flex-col gap-4 fit:min-h-0 fit:flex-1">
+    <h1 class="text-28 leading-tight font-strong tracking-display lg:sr-only">{{ t('create.title') }}</h1>
+    <!-- A phone shows every control one under the other; a desktop, the sentence, the open one and the phases. -->
+    <form
+      ref="form"
+      class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-5 fit:min-h-0 fit:flex-1"
+      novalidate
+      @submit.prevent="create"
+      @keydown.tab="tabThroughPhase"
+    >
+      <!-- The padding leaves room for the focus ring, which a scrolling box would cut. -->
+      <SetSentence
+        class="-m-1.5 hidden p-1.5 lg:col-start-1 lg:row-start-1 lg:flex lg:min-h-0 lg:overflow-y-auto"
+        :tokens="tokens"
+        :open="open"
+        @open="(id) => (open = id)"
+      />
 
-        <div class="flex flex-col gap-4">
-          <div class="grid grid-cols-2 items-start gap-2">
-            <div class="flex min-w-0 flex-col gap-1">
-              <label for="duration" class="text-[0.9375rem] font-semibold">{{ t('create.duration') }}</label>
-              <input
-                id="duration"
-                ref="durationField"
-                v-model="duration"
-                inputmode="numeric"
-                autocomplete="off"
-                :class="field"
-                :aria-invalid="minutes === null"
-                :aria-describedby="minutes === null ? 'duration-error' : undefined"
-              />
-              <span v-if="minutes === null" id="duration-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
-                {{ t('create.durationError', SET_LIMITS.duration) }}
-              </span>
-            </div>
-            <div class="flex min-w-0 flex-col gap-1">
-              <label for="per-track" class="text-[0.9375rem] font-semibold">{{ t('create.perTrack') }}</label>
+      <!-- On a desktop the cards share one place, with the column of phases beside it. -->
+      <div data-editors class="flex min-w-0 flex-col gap-3 lg:col-span-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:*:col-start-1 lg:*:row-start-1">
+        <ProfileChoice id="editor-profile" v-model="profile" data-editor="profile" :class="[card, shown('profile')]" />
+
+        <div id="editor-duration" data-editor="duration" :class="[card, shown('duration')]">
+          <ValueDial
+            id="duration"
+            ref="durationDial"
+            v-model="duration"
+            :label="t('create.duration')"
+            :name="t('create.durationShort')"
+            unit="min"
+            :limits="SET_LIMITS.duration"
+            :step="5"
+            :value="minutes"
+            :fallback="60"
+            :lower="t('create.shorter')"
+            :raise="t('create.longer')"
+            :error="t('create.durationError', SET_LIMITS.duration)"
+          />
+          <div class="grid grid-cols-5 gap-1">
+            <button
+              v-for="preset in PRESETS"
+              :key="preset"
+              type="button"
+              class="btn px-0 text-13 tabular-nums"
+              :class="minutes === preset ? 'btn-primary' : 'btn-line'"
+              :aria-pressed="minutes === preset"
+              @click="duration = String(preset)"
+            >
+              {{ t('minutes', { n: preset }) }}
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <label for="per-track" class="mr-auto font-strong">{{ t('create.perTrack') }}</label>
+            <div class="flex items-center gap-2">
+              <StepButton :label="t('create.perTrackLess')" @click="stepPerTrack(-0.5)" />
               <input
                 id="per-track"
                 ref="perTrackField"
                 v-model="perTrack"
                 inputmode="decimal"
                 autocomplete="off"
-                :class="field"
+                class="min-h-11 w-20 rounded-full border border-line bg-glass-in text-center font-heavy tabular-nums aria-invalid:border-2 aria-invalid:border-danger"
                 :aria-invalid="badPerTrack"
                 :aria-describedby="badPerTrack ? 'per-track-error' : undefined"
               />
-              <span v-if="badPerTrack" id="per-track-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
-                {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
-              </span>
+              <StepButton up :label="t('create.perTrackMore')" @click="stepPerTrack(0.5)" />
             </div>
           </div>
-          <p v-if="minutes !== null && !badPerTrack" class="text-sm">{{ t('create.about', count) }}</p>
-          <div class="flex flex-col gap-1">
-            <label for="bpm" class="text-[0.9375rem] font-semibold">{{ t('create.bpm') }}</label>
-            <div class="flex gap-1">
-              <button type="button" class="btn w-11 px-0" :aria-label="t('create.lower')" :data-tip="t('create.lower')" @click="step(-1)">
-                <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <path d="M5 12h14" />
-                </svg>
-              </button>
-              <input
-                id="bpm"
-                ref="bpmField"
-                v-model="bpms[profile]"
-                inputmode="numeric"
-                autocomplete="off"
-                class="min-w-0 text-center text-xl font-bold tabular-nums"
-                :class="field"
-                :aria-invalid="bpm === null"
-                :aria-describedby="bpm === null ? 'bpm-error' : undefined"
-              />
-              <button type="button" class="btn w-11 px-0" :aria-label="t('create.raise')" :data-tip="t('create.raise')" @click="step(1)">
-                <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            </div>
-            <span v-if="bpm === null" id="bpm-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
-              {{ t('create.bpmError', SET_LIMITS.bpm) }}
-            </span>
-          </div>
-          <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
-          <p class="text-sm">{{ t('create.split') }}</p>
+          <span v-if="badPerTrack" id="per-track-error" :class="fieldError">
+            {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
+          </span>
+          <p v-if="minutes !== null && !badPerTrack" class="text-13 text-muted">{{ t('create.about', count) }}</p>
         </div>
 
-        <PhaseSettings
-          :key="profile"
-          ref="phasePanel"
-          :phases="phases"
-          :removed="tuning.removed"
-          :total="total"
-          @share="setShare"
-          @bpm="(key, text) => (tuning.bpm[key] = text)"
-          @popularity="(key, value) => (tuning.popularity[key] = value)"
-          @remove="(key) => removePhase(profile, tuning, key)"
-          @restore="(key) => restorePhase(profile, tuning, key)"
-        />
-        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="-mt-5 text-sm">{{ t('create.breather') }}</p>
+        <div id="editor-bpm" data-editor="bpm" :class="[card, shown('bpm')]">
+          <ValueDial
+            id="bpm"
+            ref="bpmDial"
+            v-model="bpms[profile]"
+            :label="t('create.bpm')"
+            :name="t('create.bpm')"
+            unit="BPM"
+            :limits="SET_LIMITS.bpm"
+            :step="1"
+            :value="bpm"
+            :fallback="PROFILES[profile].bpm"
+            :lower="t('create.lower')"
+            :raise="t('create.raise')"
+            :error="t('create.bpmError', SET_LIMITS.bpm)"
+          />
+          <p class="text-13 text-muted">{{ t('create.split') }} <span class="max-lg:hidden">{{ t('create.splitTap') }}</span></p>
+        </div>
 
-        <label class="flex min-h-11 cursor-pointer items-center gap-3">
-          <input v-model="allowRepeated" type="checkbox" class="size-5 shrink-0 accent-neon" aria-describedby="repeated-hint" />
-          <span class="flex flex-col">
-            <span class="font-semibold">{{ t('create.allowRepeated') }}</span>
-            <span id="repeated-hint" class="text-sm">{{ t('create.allowRepeatedHint') }}</span>
-          </span>
-        </label>
+        <div id="editor-artists" data-editor="artists" :class="[card, shown('artists'), 'lg:justify-start']">
+          <ArtistPanel
+            :key="profile"
+            ref="panel"
+            class="lg:grow"
+            :artists="artists"
+            :initial="lists[profile]?.initial ?? []"
+            :failed="listFailed[profile]"
+            :addition="additions[profile]"
+            @add="addArtist"
+            @dismiss="additions[profile].failure = null"
+            @remove="(id) => change((list) => list.filter((a) => a.id !== id))"
+            @restore="change(() => [...lists[profile]!.initial])"
+            @reload="loadArtists(profile)"
+          />
+        </div>
+
+        <div id="editor-popularity" data-editor="popularity" :class="[card, shown('popularity')]">
+          <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
+          <p class="text-13 text-muted max-lg:hidden">{{ t('create.split') }}</p>
+          <SwitchControl v-model="allowRepeated" class="self-start" :label="t('create.allowRepeated')" aria-describedby="repeated-hint" />
+          <p id="repeated-hint" class="text-13 text-muted">{{ t('create.allowRepeatedHint') }}</p>
+        </div>
+
+        <div class="flex flex-col gap-2 lg:hidden">
+          <h2 class="text-20 font-strong tracking-title">{{ t('create.phases') }}</h2>
+          <PhaseStrip :phases="phases" />
+        </div>
+        <ul :key="profile" class="flex flex-col gap-2 lg:contents">
+          <PhaseSettings
+            v-for="phase in phases"
+            :key="phase.key"
+            :data-editor="phase.key"
+            class="*:shrink-0 lg:col-start-1 lg:row-start-1 lg:justify-center-safe lg:overflow-y-auto lg:p-7"
+            :class="shown(phase.key)"
+            :phase="phase"
+            :total="total"
+            :last="phases.length === 1"
+            :selected="open === phase.key"
+            @share="(text) => setShare(phase.key, text)"
+            @bpm="(text) => (tuning.bpm[phase.key] = text)"
+            @popularity="(value) => (tuning.popularity[phase.key] = value)"
+            @remove="remove(phase.key)"
+          />
+        </ul>
+
+        <section :aria-label="t('create.phases')" class="-m-1.5 flex min-w-0 flex-col gap-2 p-1.5 lg:col-start-2! lg:h-[calc(100%+var(--spacing)*3)] lg:overflow-y-auto">
+          <PhaseTape :phases="phases" :removed="tuning.removed" :total="total" :open="open" @open="(key) => (open = key)" @restore="restore" />
+          <p v-if="phases.length === 1" id="last-phase" class="text-13">{{ t('create.lastPhase') }}</p>
+          <!-- Always there, so that what appears in them is announced. On a desktop the open phase shows it. -->
+          <p id="shares-error" aria-live="polite" :class="[fieldError, total === null ? 'sr-only' : 'lg:sr-only']">
+            {{ total === null ? '' : t('create.totalError', { total }) }}
+          </p>
+          <p aria-live="polite" class="text-13" :class="{ 'sr-only': !news }">{{ news }}</p>
+          <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="text-13">{{ t('create.breather') }}</p>
+        </section>
       </div>
 
-      <!-- Not sticky: a long list would leave the button out of reach. -->
-      <div class="flex min-w-0 flex-col gap-4">
-        <ArtistPanel
-          :key="profile"
-          ref="panel"
-          :artists="artists"
-          :initial="lists[profile]?.initial ?? []"
-          :failed="listFailed[profile]"
-          :addition="additions[profile]"
-          @add="addArtist"
-          @dismiss="additions[profile].failure = null"
-          @remove="(id) => change((list) => list.filter((a) => a.id !== id))"
-          @restore="change(() => [...lists[profile]!.initial])"
-          @reload="loadArtists(profile)"
-        />
+      <div class="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-2">
         <div
           v-if="failure === 'unconfirmed'"
           ref="unconfirmed"
@@ -368,12 +492,12 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
         </div>
         <div v-if="busy" role="status" class="flex flex-col gap-2">
-          <strong>{{ t('create.creating') }}</strong>
-          <progress class="h-2.5 w-full accent-neon" />
-          <p class="text-sm">{{ t('create.wait') }}</p>
+          <strong class="font-strong">{{ t('create.creating') }}</strong>
+          <progress class="h-2.5 w-full accent-ink" />
+          <p class="text-13">{{ t('create.wait') }}</p>
         </div>
-        <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
-        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm" aria-live="polite">{{ t('create.checkingArtist') }}</p>
+        <button type="submit" class="btn btn-primary min-h-13 w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
+        <p v-if="additions[profile].adding" id="artists-checking" class="text-13" aria-live="polite">{{ t('create.checkingArtist') }}</p>
       </div>
     </form>
   </main>

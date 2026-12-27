@@ -3,6 +3,8 @@
 /* Set on <html> by public/theme.js. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 @custom-variant opaque (&:where([data-glass='off'], [data-glass='off'] *));
+/* A desktop window tall enough for the screens that do not scroll the page. */
+@custom-variant fit (@media (width >= 64rem) and (height >= 34rem));
 
 /* Tokens of DESIGN.md. */
 :root {
@@ -179,10 +181,20 @@
 
 body {
   @apply bg-canvas text-ink antialiased;
+  font-family: var(--font);
+  font-size: var(--fs-15);
+  line-height: var(--lh-body);
 }
 
 /* Utilities such as the grab cursor still win. */
 @layer base {
+  /* Under 16px iOS zooms in on a focused field. */
+  input,
+  select,
+  textarea {
+    font-size: var(--fs-input);
+  }
+
   button:not(:disabled, [aria-disabled='true']),
   summary {
     cursor: pointer;
@@ -339,4 +351,64 @@ input[type='search']::-webkit-search-cancel-button {
 /* A seat held by a link not used yet: striped, so it does not rely on color. */
 @utility seat-pending {
   background: repeating-linear-gradient(135deg, var(--ink) 0 3px, var(--surface) 3px 6px);
+}
+
+/* A datum of the sentence of «Crear»: a button that opens its control. */
+@utility token {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  min-height: var(--token-wide);
+  min-width: var(--control);
+  padding: 0 var(--sp-20);
+  margin: 0 var(--sp-2);
+  vertical-align: middle;
+  border-radius: var(--r-full);
+  line-height: var(--lh-tight);
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--lit), inset 0 0 0 var(--bw-1) var(--line);
+  font-weight: var(--fw-heavy);
+  font-variant-numeric: tabular-nums;
+  &[aria-expanded='true'] {
+    background: var(--solid);
+    color: var(--on-solid);
+    box-shadow: none;
+  }
+}
+
+/* A native range drawn as the rail of the design. `--p`, from 0 to 1, is how far it is filled. */
+@utility slider {
+  appearance: none;
+  width: 100%;
+  height: var(--control);
+  background: transparent;
+  cursor: grab;
+  &::-webkit-slider-runnable-track {
+    height: var(--sp-10);
+    border-radius: var(--r-full);
+    background: linear-gradient(to right, var(--ink) calc(var(--p) * 100%), var(--line) 0);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--sp-24);
+    height: var(--sp-24);
+    margin-top: calc((var(--sp-10) - var(--sp-24)) / 2);
+    border-radius: var(--r-full);
+    background: var(--ink);
+    box-shadow: 0 0 0 var(--sp-4) var(--surface);
+  }
+  &::-moz-range-track {
+    height: var(--sp-10);
+    border-radius: var(--r-full);
+    background: linear-gradient(to right, var(--ink) calc(var(--p) * 100%), var(--line) 0);
+  }
+  &::-moz-range-thumb {
+    width: var(--sp-24);
+    height: var(--sp-24);
+    border: 0;
+    border-radius: var(--r-full);
+    background: var(--ink);
+    box-shadow: 0 0 0 var(--sp-4) var(--surface);
+  }
 }
