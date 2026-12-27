@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4b, in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, sql, test } from './helpers'
+import { expect, live, sql, test } from './helpers'
 import { alternatives, catalogDown, generations, loseCatalog, pool, regenerate } from './set-alternatives'
 import {
   createSet, edit, entries, fromMenu, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read, removeSong,
@@ -239,7 +239,7 @@ test('4: a lost connection or a broken server is explained and nothing stays loc
     await expect(dialog(page)).toHaveCount(0)
     await regenerateOpen(page).click()
     await confirm(page).click()
-    await expect(page.getByText('No se ha confirmado el cambio', { exact: true }), failure).toBeVisible()
+    await expect(live(page, page.getByText('No se ha confirmado el cambio', { exact: true })), failure).toBeVisible()
     await expect(page.getByText('Buscando canciones nuevas…'), failure).toHaveCount(0)
     await shows(page, set)
     await focusKept(page)
@@ -250,7 +250,7 @@ test('4: a lost connection or a broken server is explained and nothing stays loc
   await expect(uses(page)).toHaveCount(3)
   mode = 'cut'
   await uses(page).first().click()
-  await expect(page.getByText('No se ha confirmado el cambio', { exact: true })).toBeVisible()
+  await expect(live(page, page.getByText('No se ha confirmado el cambio', { exact: true }))).toBeVisible()
   await shows(page, set)
   expect(await read(page.request, id)).toEqual(set)
   mode = 'go'
@@ -274,7 +274,7 @@ test('3: a candidate taken by another set meanwhile is explained and not placed'
   await expect(uses(page)).toHaveCount(1)
   await sql(`update set_tracks set track_id = '${chosen[0]!.trackId}' where set_id = '${other}' and position = (select min(position) from set_tracks where set_id = '${other}')`)
   await uses(page).click()
-  await expect(page.getByText('Esa canción ya no se puede usar', { exact: true })).toBeVisible()
+  await expect(live(page, page.getByText('Esa canción ya no se puede usar', { exact: true }))).toBeVisible()
   await shows(page, set)
   expect(await read(page.request, id)).toEqual(set)
   await focusKept(page)
@@ -290,7 +290,7 @@ test('a set changed elsewhere is reloaded before alternatives or regeneration', 
       await regenerateOpen(page).click()
       await confirm(page).click()
     }
-    await expect(page.getByText('La sesión había cambiado', { exact: true }), action).toBeVisible()
+    await expect(live(page, page.getByText('La sesión había cambiado', { exact: true })), action).toBeVisible()
     await expect(dialog(page), action).toHaveCount(0)
     await shows(page, changed)
     await focusKept(page)
@@ -375,7 +375,7 @@ test('4: the daily limit is explained and the set stays; alternatives still work
   })
   await regenerateOpen(page).click()
   await confirm(page).click()
-  await expect(page.getByText('Has llegado al límite de hoy', { exact: true })).toBeVisible()
+  await expect(live(page, page.getByText('Has llegado al límite de hoy', { exact: true }))).toBeVisible()
   await expect(page.getByText('Tu sesión no ha cambiado.', { exact: false })).toBeVisible()
   await shows(page, set)
   expect(await read(page.request, id)).toEqual(set)
