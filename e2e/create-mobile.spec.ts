@@ -490,12 +490,20 @@ test('the answer is lost with a sheet open: the sheet closes and the notice is f
   await expect(page.getByRole('status').filter({ hasText: 'No sabemos si se ha creado' })).toBeFocused()
 })
 
-test('sending from a field of a sheet closes it', async ({ page }) => {
+test('sending from a field of a sheet closes it before the answer', async ({ page }) => {
   await openCreate(page)
-  await page.route('**/api/sets', (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
+  let lose = () => {}
+  const held = new Promise<void>((resolve) => (lose = resolve))
+  await page.route('**/api/sets', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.abort()
+  })
   await openControl(page, 'duration')
   await page.locator('#duration').press('Enter')
   await expect(sheet(page)).toHaveCount(0)
+  await expect(page.getByText('Creando tu sesión…')).toBeVisible()
+  lose()
   await expect(page.getByRole('status').filter({ hasText: 'No sabemos si se ha creado' })).toBeFocused()
 })
 
