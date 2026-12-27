@@ -141,7 +141,7 @@
       "lift": "Lift ban",
       "liftArtist": "Lift the ban on the artist {name}",
       "liftTrack": "Lift the ban on the track {name}, by {artists}",
-      "lifted": "Ban on “{name}” lifted.",
+      "lifted": "No longer banned: {name}",
       "error": {
         "title": "Your bans could not be loaded",
         "text": "They are still saved. Check your connection and try again.",
@@ -389,7 +389,8 @@
     "attribution": "Titles and artists from Spotify, through ReccoBeats.",
     "incomplete": {
       "title": "The catalog did not fully respond",
-      "text": "This set was made without tracks by: {artists}."
+      "text": "This set was made without tracks by: {artists}.",
+      "line": "Incomplete catalog"
     },
     "loading": "Loading the set",
     "toList": "Go to my sets",
@@ -487,7 +488,8 @@
       "failed": {
         "title": "The deletion was not confirmed",
         "text": "Check your connection and try again."
-      }
+      },
+      "done": "“{name}” deleted"
     },
     "alternatives": {
       "ask": "Ask for alternatives",
@@ -503,7 +505,7 @@
       "more": "See three more",
       "noMore": "There are no more candidates.",
       "none": "There are no candidates for this place among the artists of the set.",
-      "used": "“{title}” placed. Transitions recalculated.",
+      "used": "Changed to “{title}”. Transitions recalculated.",
       "retry": "Try again",
       "incomplete": "Candidates are missing from: {artists}.",
       "catalog": {
@@ -526,7 +528,7 @@
       "cancel": "Cancel",
       "searching": "Looking for new tracks…",
       "pinnedStay": "Pinned tracks stay.",
-      "done": "Set regenerated. Transitions recalculated.",
+      "done": "Tracks changed. Transitions recalculated.",
       "allPinned": "Everything is pinned: unpin a track to regenerate.",
       "empty": "There is nothing left to regenerate."
     },
@@ -562,7 +564,7 @@
       "save": "Save",
       "cancel": "Cancel",
       "restore": "Go back to the original data",
-      "saved": "Correction saved. Transitions recalculated.",
+      "saved": "Saved. Transitions recalculated.",
       "restored": "Original data restored. Transitions recalculated."
     },
     "export": {
@@ -580,7 +582,8 @@
       "retry": "Try again",
       "created": {
         "title": "Playlist created in Spotify",
-        "text": "“{name}”, private, with {n} tracks. You can load it in rekordbox now. | “{name}”, private, with {n} track. You can load it in rekordbox now. | “{name}”, private, with {n} tracks. You can load it in rekordbox now."
+        "text": "“{name}”, private, with {n} tracks. You can load it in rekordbox now. | “{name}”, private, with {n} track. You can load it in rekordbox now. | “{name}”, private, with {n} tracks. You can load it in rekordbox now.",
+        "short": "{n} tracks. Ready for rekordbox. | {n} track. Ready for rekordbox. | {n} tracks. Ready for rekordbox."
       },
       "updated": {
         "title": "Playlist updated in Spotify",
@@ -603,7 +606,9 @@
       "partial": {
         "title": "The export stopped halfway",
         "text": "The playlist exists but is not complete. Trying again completes the same playlist, without duplicates.",
-        "counted": "Only {added} of {total} tracks are confirmed. Trying again completes the same playlist, without duplicates."
+        "counted": "Only {added} of {total} tracks are confirmed. Trying again completes the same playlist, without duplicates.",
+        "short": "Export stopped halfway",
+        "progress": "{added} of {total} done. No duplicates."
       },
       "permission": {
         "title": "Sign in to Spotify again",

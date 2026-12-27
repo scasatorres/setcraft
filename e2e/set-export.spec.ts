@@ -65,7 +65,8 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
 
   await expect(text(page, 'Lista creada en Spotify')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(focused(page)).toContainText('Lista creada en Spotify')
+  // The success is a notification; the focus stays on what the page says of the playlist.
+  await expect(focused(page)).toContainText('En una lista de Spotify')
   let made = await playlists()
   expect(made).toHaveLength(1)
   expect(posts).toBe(1)

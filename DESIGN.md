@@ -6,8 +6,10 @@ Fuente de verdad del diseño. Sale de la guía y la maqueta v23 del lavado de ca
 
 El diseño llega por cortes y hasta el final conviven pantallas nuevas y antiguas.
 
-- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), esqueletos, rótulo de los botones de icono y movimiento reducido. El interruptor (`SwitchControl`) está hecho y aún sin uso.
-- **Pendiente:** todo lo demás de este documento (botón con progreso, notificaciones, pantallas, cristal de las tarjetas, movimiento, elección de apariencia en la cuenta).
+- **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), esqueletos, rótulo de los botones de icono, movimiento reducido, notificaciones (`AppToast`), estados en la página (`.nbox` en `AppNotice`, línea fija en `SetLine` y el «No sabemos si se ha creado» de Crear). El interruptor (`SwitchControl`) está hecho y aún sin uso.
+- **Pendiente:** todo lo demás de este documento (botón con progreso, pantallas, cristal de las tarjetas, movimiento, elección de apariencia en la cuenta).
+- **De las notificaciones, pendiente con su pantalla:** «Movida a {fase}. Queda fijada.» y deshacerla (mover), «Elige al menos 3 artistas» (Crear en móvil), «Acceso retirado» como línea fija (Invitaciones), «Vetado» con «Deshacer» (hoy lleva «Ver vetos») y la línea de estado de la sesión en su sitio definitivo (cabecera de la sesión).
+- **Se quedan en la página**, porque llevan una acción o un dato que no puede irse a los 5s: los fallos de exportación (también la exportación a medias, que además avisa), permiso y límite de Spotify, los fallos del buscador de artistas, lo que falla dentro de un diálogo y «la sesión había cambiado» cuando no se puede volver a cargar.
 
 Las pantallas sin rediseñar usan los nombres antiguos, que son alias. No se usan en código nuevo y se quitan en el último corte.
 
@@ -49,6 +51,7 @@ Tema en `:root[data-theme="light|dark"]`; transparencias en `:root[data-glass="o
 | `--thumb` | `#fff` | `#3b3b42` | Sin uso |
 | `--warn` / `--on-warn` | `#101012` / `#ffd84d` | `#ffd84d` / `#181200` | Aviso |
 | `--danger` | `#a3122a` | `#ff8f9c` | Error y acción destructiva |
+| `--alert` / `--on-alert` | `#ffd84d` / `#181200` | los mismos | El «!» de una notificación o una línea de estado |
 | `--scrim` | `rgb(0 0 0/.5)` | el mismo | Velo de los diálogos |
 
 ### Fases
@@ -497,7 +500,7 @@ Tuteo, frases cortas, mayúscula solo inicial. La misma acción conserva su nomb
 | Pieza | Nombre |
 | --- | --- |
 | Header y apariencia | `AppHeader`, `AppMenu`, `AppearanceCard` (en Cuenta), `useAppearance` |
-| Base | `AppDialog` (existe), `AppToast`, `AppNotice` (rehacer), `SwitchControl`, `SegmentedControl`, `ProgressButton`, `SkeletonBlock` |
+| Base | `AppDialog`, `AppToast` (estado en `stores/toasts`), `AppNotice`, `SetLine`, `SwitchControl`, `SegmentedControl`, `ProgressButton`, `SkeletonBlock` |
 | Crear | `SetSentence`, `ValueDial`, `ProfileChoice`, `ArtistPanel` (rehacer), `PhaseTape` |
 | Sesión | `SessionGraph` (sustituye a `SetCurve`), `PhaseCard`, `TrackRow`, `TrackDetail`, `TrackDeck`, `SummaryTabs` y sus cinco contenidos |
 | Comportamiento | `useSwipe`, `usePhaseLayout`, `useShrinkOnScroll`, `useViewTransition` |

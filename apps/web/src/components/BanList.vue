@@ -4,6 +4,7 @@ import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useBansStore } from '../stores/bans'
+import { useToastsStore } from '../stores/toasts'
 import AppNotice from './AppNotice.vue'
 
 const { t } = useI18n()
@@ -14,9 +15,9 @@ const region = useTemplateRef<HTMLElement>('region')
 
 /** The ban being lifted: one at a time. */
 const lifting = ref<string | null>(null)
-/** The ban that could not be lifted: it is said in its row, as the list may be long. */
-const failed = ref<string | null>(null)
-const announcement = ref('')
+const toasts = useToastsStore()
+/** The notification of the last failure, to take it back when trying again. */
+let failure: number | undefined
 
 // An answer that arrives after leaving must not move whoever is elsewhere.
 let here = true
@@ -35,21 +36,17 @@ async function reload() {
 async function lift(ban: Ban) {
   if (lifting.value) return
   lifting.value = ban.id
-  failed.value = null
-  announcement.value = ''
+  toasts.dismiss(failure)
   const at = store.list.findIndex((other) => other.id === ban.id)
   const result = await store.lift(ban.id)
   if (!here) return
   lifting.value = null
   if (result === 'expired') return router.push('/entrar')
   if (result === 'failed') {
-    failed.value = ban.id
-    // The row may be at the edge of the window.
-    await nextTick()
-    region.value?.querySelector('[data-failed]')?.scrollIntoView?.({ block: 'nearest' })
+    failure = toasts.notify({ kind: 'error', title: t('account.bans.failed.title'), text: t('account.bans.failed.text') })
     return
   }
-  announcement.value = t('account.bans.lifted', { name: ban.name })
+  toasts.notify({ kind: 'done', text: t('account.bans.lifted', { name: ban.name }) })
   await nextTick()
   // The button that was pressed is gone: the next one, the one before or the title.
   const buttons = region.value!.querySelectorAll<HTMLButtonElement>('[data-lift]')
@@ -97,13 +94,8 @@ onMounted(load)
             {{ t('account.bans.lift') }}
           </button>
         </div>
-        <div v-if="failed === ban.id" data-failed>
-          <AppNotice kind="error" :title="t('account.bans.failed.title')" :text="t('account.bans.failed.text')" />
-        </div>
       </li>
     </ul>
     <p v-else-if="store.status === 'ready'" class="text-sm">{{ t('account.bans.empty') }}</p>
-
-    <p class="sr-only" aria-live="polite" data-ban-announcement>{{ announcement }}</p>
   </section>
 </template>

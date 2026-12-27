@@ -376,7 +376,8 @@ test('12: the link states are translated and fit a 320 px screen', async ({ page
     await sql(change)
     await page.goto('about:blank')
     await page.goto(link)
-    await expect(page.getByRole('alert').or(page.getByRole('status'))).toContainText(/invitation|link/i)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('alert').or(main.getByRole('status'))).toContainText(/invitation|link/i)
     await expect(page.locator('main')).not.toContainText(/invitación|enlace/i)
     await fits(page)
   }

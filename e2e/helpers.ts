@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { SPOTIFY, testDatabaseUrl, WEB } from './env'
 
 interface Client {
@@ -41,6 +41,17 @@ export async function spotifyMode(mode: {
   expect(response.ok).toBe(true)
 }
 
+/** Leaves out the notification on its way out, which stays drawn while it leaves. */
+export const live = (page: Page, locator: Locator) => locator.and(page.locator(':not([inert], [inert] *)'))
+
+/** Takes away the notification, which sits over the header of narrow screens. */
+export async function dismissNotification(page: Page) {
+  const notification = page.locator('[data-toast]')
+  if (await notification.and(page.locator(':not([inert])')).count()) await page.keyboard.press('Escape')
+  // Gone, not just leaving: it fades even with reduced motion.
+  await expect(notification).toHaveCount(0)
+}
+
 /** The button of the menu, which only narrow screens show. */
 export const menuButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Men[uú]/ })
 
@@ -48,6 +59,7 @@ export const menuButton = (page: Page) => page.getByRole('banner').getByRole('bu
 export async function openSections(page: Page) {
   await expect(page.getByRole('banner').getByRole('navigation').or(menuButton(page))).toBeVisible()
   if (!(await menuButton(page).isVisible())) return false
+  await dismissNotification(page)
   await menuButton(page).click()
   return true
 }

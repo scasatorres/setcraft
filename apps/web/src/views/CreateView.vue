@@ -16,12 +16,12 @@ import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch }
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { noAddition } from '../additions'
-import AppNotice from '../components/AppNotice.vue'
 import ArtistPanel from '../components/ArtistPanel.vue'
 import PhaseSettings from '../components/PhaseSettings.vue'
 import PopularitySlider from '../components/PopularitySlider.vue'
 import { useArtistsStore } from '../stores/artists'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
+import { useToastsStore } from '../stores/toasts'
 import {
   phaseForms,
   phaseSettings,
@@ -37,6 +37,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
 const artistsStore = useArtistsStore()
+const toasts = useToastsStore()
 
 // A set may hand over its settings in the address: only the valid ones are taken.
 const asked = profileIdSchema.safeParse(route.query.profile)
@@ -67,7 +68,7 @@ const busy = ref(false)
 const failure = ref<Exclude<CreateFailure, 'expired'> | null>(null)
 const durationField = useTemplateRef<HTMLInputElement>('durationField')
 const bpmField = useTemplateRef<HTMLInputElement>('bpmField')
-const notice = useTemplateRef<HTMLDivElement>('notice')
+const unconfirmed = useTemplateRef<HTMLDivElement>('unconfirmed')
 const perTrackField = useTemplateRef<HTMLInputElement>('perTrackField')
 const panel = useTemplateRef('panel')
 const phasePanel = useTemplateRef('phasePanel')
@@ -175,7 +176,23 @@ function step(by: number) {
 
 // Whoever leaves while it is being made is not dragged back.
 let left = false
-onUnmounted(() => (left = true))
+/** The notification of why it could not be created. */
+let said: number | undefined
+onUnmounted(() => {
+  left = true
+  toasts.dismiss(said)
+})
+
+/** Not knowing whether it was created stays in the page; the rest is told and passes. */
+function sayFailure() {
+  const reason = failure.value
+  if (!reason || reason === 'unconfirmed') return
+  said = toasts.notify({
+    kind: reason === 'limit' ? 'warning' : 'error',
+    title: t(`create.failures.${reason}.title`),
+    text: t(`create.failures.${reason}.text`),
+  })
+}
 
 async function create() {
   if (minutes.value === null) return durationField.value?.focus()
@@ -183,9 +200,12 @@ async function create() {
   if (bpm.value === null) return bpmField.value?.focus()
   if (badPhases.value) return phasePanel.value?.focusInvalid()
   if (badArtists.value) return panel.value?.focus()
+  // The limit is said again to whoever presses again.
+  if (failure.value === 'limit') return sayFailure()
   if (blocked.value) return
   busy.value = true
   failure.value = null
+  toasts.dismiss(said)
   const day = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short' }).format(new Date())
   const result = await store.create({
     profile: profile.value,
@@ -200,8 +220,9 @@ async function create() {
   if (result === 'expired') return router.push('/entrar')
   if (typeof result !== 'string') return router.push(`/sesiones/${result.id}`)
   failure.value = result
+  sayFailure()
   await nextTick()
-  notice.value?.focus()
+  unconfirmed.value?.focus()
 }
 
 const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-2 aria-invalid:border-down'
@@ -333,16 +354,18 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           @restore="change(() => [...lists[profile]!.initial])"
           @reload="loadArtists(profile)"
         />
-        <div v-if="failure" ref="notice" tabindex="-1">
-          <AppNotice
-            :kind="failure === 'limit' || failure === 'unconfirmed' ? 'warning' : 'error'"
-            :title="t(`create.failures.${failure}.title`)"
-            :text="t(`create.failures.${failure}.text`)"
-          >
-            <RouterLink v-if="failure === 'unconfirmed'" to="/" class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3">
-              {{ t('set.toList') }}
-            </RouterLink>
-          </AppNotice>
+        <div
+          v-if="failure === 'unconfirmed'"
+          ref="unconfirmed"
+          tabindex="-1"
+          role="status"
+          class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-row border border-l-3 border-hair border-l-ink bg-surface px-3 py-2 text-13 leading-tight"
+        >
+          <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
+          <p class="min-w-0 flex-1">
+            <strong class="font-strong">{{ t('create.failures.unconfirmed.title') }}</strong>. {{ t('create.failures.unconfirmed.text') }}
+          </p>
+          <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
         </div>
         <div v-if="busy" role="status" class="flex flex-col gap-2">
           <strong>{{ t('create.creating') }}</strong>

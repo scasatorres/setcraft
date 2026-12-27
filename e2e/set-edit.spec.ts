@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4a (pin, remove, move), in the browser on mobile and desktop.
 import type { Locator, Page } from '@playwright/test'
-import { expect, goTo, sql, test } from './helpers'
+import { expect, goTo, sql, live, test } from './helpers'
 import {
   change, createSet, edit, entries, fromMenu, ids, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read,
   removeSong, titles, titlesOf, warned, type SetDetail,
@@ -25,10 +25,10 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const menu = (page: Page) => page.getByRole('dialog')
 const up = (page: Page) => button(page, 'Subir una posición')
 const down = (page: Page) => button(page, 'Bajar una posición')
-const undo = (page: Page) => button(page, 'Deshacer')
+const undo = (page: Page) => live(page, button(page, 'Deshacer'))
 const announced = (page: Page, text: string) => page.locator('[aria-live]').filter({ hasText: text })
-const staleNotice = (page: Page) => page.getByText('La sesión había cambiado', { exact: true })
-const unconfirmed = (page: Page) => page.getByText('No se ha confirmado el cambio', { exact: true })
+const staleNotice = (page: Page) => live(page, page.getByText('La sesión había cambiado', { exact: true }))
+const unconfirmed = (page: Page) => live(page, page.getByText('No se ha confirmado el cambio', { exact: true }))
 const marksFor = (count: number, warnings: number[] = [], gaps: number[] = []) =>
   Array.from({ length: count }, (_, i) => (gaps.includes(i) ? '?' : warnings.includes(i) ? '!' : ''))
 
@@ -400,7 +400,7 @@ test('4: a change over an old revision reloads the set and says so, for pin, rem
   const elsewhere = async (index: number) => edit(page.request, id, entries(await read(page.request, id))[index]!.id, { move: { phase: 1, index: 0 } })
   const reloaded = async () => {
     await expect(staleNotice(page)).toBeVisible()
-    await expect(page.getByText('La hemos vuelto a cargar.', { exact: false })).toBeVisible()
+    await expect(live(page, page.getByText('La hemos vuelto a cargar.', { exact: false }))).toBeVisible()
     await shows(page, await read(page.request, id))
     await focusKept(page)
   }
@@ -568,24 +568,28 @@ test('in English: names, notices and announcements', async ({ page }) => {
   await noOverflow(page)
 })
 
-/** What of the focused control of the list the notices above it cover, in pixels. */
+/** What of the focused control of the list the notification above it covers, in pixels. */
 const covered = (page: Page) =>
   page.evaluate(() => {
     const control = document.activeElement!
     if (!control.closest('li[data-entry]')) return 0
-    const notices = document.querySelector('[data-notices]')!.getBoundingClientRect()
-    return Math.max(0, Math.round(notices.bottom - control.getBoundingClientRect().top))
+    const notification = document.querySelector('[data-toast]:not([inert])')!.getBoundingClientRect()
+    const at = control.getBoundingClientRect()
+    if (at.right <= notification.left || at.left >= notification.right) return 0
+    return Math.max(0, Math.round(notification.bottom - at.top))
   })
 
-test('the notices never cover the focused control of a row', async ({ page }) => {
+test('the notification never covers the focused control of a row', async ({ page }) => {
   const { id, t } = await open(page)
   await removeSong(page, t[0]!)
   await expect(undo(page)).toBeFocused()
-  // Also with two notices stacked.
+  // Also with the failure of another change in its place.
   await page.route(`**/api/sets/${id}/entries/*`, (route) => route.abort('connectionfailed'))
   await pinButton(page, t[1]!).click()
   await expect(unconfirmed(page)).toBeVisible()
   await page.unroute(`**/api/sets/${id}/entries/*`)
+  // Under the pointer its time stops, so it is there all along.
+  await page.locator('[data-toast]:not([inert])').hover()
 
   // Backwards with Shift+Tab, from far down the list.
   await moveHandle(page, t[7]!).focus()

@@ -13,6 +13,8 @@
   --ink: #101012; --muted: #3f404a; --line: #6c6e78;
   --solid: #101012; --on-solid: #fff; --thumb: #fff;
   --warn: #101012; --on-warn: #ffd84d; --mark: #101012;
+  /* The "!" of a notification or a status line: the same in both themes. */
+  --alert: #ffd84d; --on-alert: #181200;
 
   /* Phases */
   --danger: #a3122a;
@@ -98,6 +100,8 @@
   --color-warn: var(--warn);
   --color-on-warn: var(--on-warn);
   --color-mark: var(--mark);
+  --color-alert: var(--alert);
+  --color-on-alert: var(--on-alert);
   --color-danger: var(--danger);
   --color-scrim: var(--scrim);
   --color-glass: var(--glass);
@@ -212,6 +216,37 @@ body::before {
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-toast].toast-enter-active,
+  [data-toast].toast-leave-active {
+    transition: opacity var(--dur-160) linear !important;
+  }
+  [data-toast].toast-enter-from,
+  [data-toast].toast-leave-to {
+    translate: none;
+  }
+}
+
+/* While a notification is up, what gets the focus is scrolled to below it. */
+main :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: var(--below-toast, 0px);
+}
+
+/* Notification: comes down and leaves upwards; the one leaving stays under the one coming in. */
+.toast-enter-active {
+  transition: opacity var(--dur-320) var(--spring), translate var(--dur-320) var(--spring);
+}
+.toast-leave-active {
+  transition: opacity var(--dur-320) cubic-bezier(.4, 0, .6, 1), translate var(--dur-320) cubic-bezier(.4, 0, .6, 1);
+  z-index: -1;
+  pointer-events: none;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  translate: 0 -12px;
 }
 
 /* The browser draws it in its own blue. */
