@@ -18,7 +18,7 @@ afterEach(() => {
 async function open() {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/account'].map((path) => ({ path, component: { render: () => null } })) })
   document.body.innerHTML = '<main><h1>Title</h1><button id="opener">Opener</button></main><div id="host"></div>'
   const view = mount(AppToast, { attachTo: '#host', global: { plugins: [pinia, router] } })
   mounted.push(view)
@@ -35,7 +35,7 @@ async function open() {
   const pointer = (type: string, over: PointerEventInit = {}) => {
     card()!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', ...over }))
   }
-  return { toasts, card, say, pass, pointer }
+  return { toasts, router, card, say, pass, pointer }
 }
 
 const escape = () => {
@@ -191,6 +191,26 @@ describe('a notification', () => {
     await page.pass(5000)
 
     expect(run).not.toHaveBeenCalled()
+    expect(page.card()).toBeNull()
+  })
+
+  it.each([
+    ['a button', {}],
+    ['a link', { to: '/account' }],
+  ])('dragged up from %s does not also press it', async (_, extra) => {
+    const page = await open()
+    await page.router.push('/')
+    const run = vi.fn()
+    await page.say({ action: { label: 'Go', run, ...extra } })
+    const action = page.card()!.querySelector<HTMLElement>('[data-toast-action]')!
+
+    action.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 50 }))
+    action.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 10 }))
+    action.click()
+    await flushPromises()
+
+    expect(run).not.toHaveBeenCalled()
+    expect(page.router.currentRoute.value.path).toBe('/')
     expect(page.card()).toBeNull()
   })
 

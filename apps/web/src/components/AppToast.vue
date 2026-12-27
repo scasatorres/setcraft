@@ -114,6 +114,8 @@ function up(event: PointerEvent) {
   const by = event.clientY - from
   from = null
   if (event.type === 'pointerup' && by < -SWIPE) {
+    // A mouse let go on the action still clicks it: that click is not for it.
+    element.dataset.swiped = ''
     // It leaves from where the finger let go of it.
     element.style.translate = `0 ${by - SWIPE}px`
     return toasts.dismiss(current.value?.id)
@@ -124,8 +126,15 @@ function up(event: PointerEvent) {
 const over = (event: PointerEvent, on: boolean) => event.pointerType === 'mouse' && hold('over', on)
 
 function act() {
-  const { id, action } = current.value!
-  if (action!.run?.() !== false) toasts.dismiss(id)
+  const { id, action } = current.value ?? {}
+  if (action && action.run?.() !== false) toasts.dismiss(id)
+}
+// Added by hand, before those of the action: a Vue listener here would make Vue skip the one
+// below when both see the click within the same millisecond.
+function swallow(event: Event) {
+  if (!(event.target as Element).closest('[data-swiped]')) return
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 /** Escape takes it away, unless something else is using the key: a dialog, a menu, a move or a search. */
@@ -141,6 +150,7 @@ function escape(event: KeyboardEvent) {
 // On the window: after whatever else listens to the key.
 const onWindow = { keydown: escape, pointerup: up, pointercancel: up }
 onMounted(() => {
+  zone.value!.addEventListener('click', swallow, true)
   for (const [type, listener] of Object.entries(onWindow)) window.addEventListener(type, listener as (event: Event) => void)
 })
 onBeforeUnmount(() => {

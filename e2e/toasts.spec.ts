@@ -252,6 +252,9 @@ test('a swipe up takes it away; a short one, one down or a tap do not, nor do th
     for (let i = 1; i <= 8; i++) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + (by * i) / 8 }] })
     }
+    // The finger rests before lifting. Moves sent all at once are a fling, and Chromium takes the next tap to stop it.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + by }] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   const centre = async (locator: Locator) => {
