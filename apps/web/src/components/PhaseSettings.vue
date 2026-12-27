@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SET_LIMITS } from '@setcraft/shared'
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { phaseColor } from '../phases'
 import { phaseSummary, type phaseForms } from '../tuning'
@@ -30,6 +30,18 @@ const name = computed(() => t(`phases.${props.phase.key}`))
 const summary = computed(() => phaseSummary(t, props.phase))
 const invalid = computed(() => props.phase.shareValue === null || !props.phase.bpm || props.total !== null)
 
+// A desktop shows no summary: the fields closed on a narrower screen could not be opened there.
+const fields = useTemplateRef<HTMLDetailsElement>('fields')
+let desktop: MediaQueryList | undefined
+const reopen = () => {
+  if (desktop?.matches && props.selected) fields.value!.open = true
+}
+onMounted(() => {
+  desktop = matchMedia('(min-width: 64rem)')
+  desktop.addEventListener('change', reopen)
+})
+onBeforeUnmount(() => desktop?.removeEventListener('change', reopen))
+
 const text = (event: Event) => (event.target as HTMLInputElement).value
 
 function step(by: number) {
@@ -49,7 +61,7 @@ function step(by: number) {
       <h2 :id="`phase-name-${phase.key}`" class="text-17 font-strong tracking-title">{{ name }}</h2>
       <span class="text-13 text-muted tabular-nums">{{ t('minutes', { n: phase.minutes }) }}</span>
     </div>
-    <details :open="selected">
+    <details ref="fields" :open="selected">
       <summary class="min-h-11 cursor-pointer py-2.5 text-13 wrap-anywhere lg:hidden">
         {{ summary }}
         <span class="font-strong underline underline-offset-3">{{ t('create.adjust') }}</span>

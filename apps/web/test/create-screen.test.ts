@@ -23,15 +23,25 @@ afterEach(() => {
 const artistIds = ['a', 'b', 'c'].map((letter) => letter.repeat(22))
 let sent: unknown[] = []
 
+const resize = (width: number) => {
+  // happy-dom only reports a change of a media query after a first resize has told it where it stands.
+  window.dispatchEvent(new Event('resize'))
+  ;(window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({ width, height: 768 })
+  window.dispatchEvent(new Event('resize'))
+}
+
 /** Only the network and the clock are replaced. */
-async function open(path = '/crear', listsFail = false) {
+async function open(path = '/crear', listsFail = false, answerLost = false) {
   sent = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/me') return Response.json({ role: 'member' })
     if (url.startsWith('/api/artists/reference/') && listsFail) return Response.json({}, { status: 500 })
     if (url.startsWith('/api/artists/reference/'))
       return Response.json({ artists: artistIds.map((id) => ({ id, name: 'Same name' })), initial: [] })
-    if (url === '/api/sets' && init.method === 'POST') sent.push(JSON.parse(init.body as string))
+    if (url === '/api/sets' && init.method === 'POST') {
+      sent.push(JSON.parse(init.body as string))
+      if (answerLost) throw new TypeError('Failed to fetch')
+    }
     return Response.json({ error: 'catalog_unavailable' }, { status: 503 })
   })
   const pinia = createPinia()
@@ -192,6 +202,31 @@ describe('the keyboard in the column of phases', () => {
     tab(true)
     expect(document.activeElement).toBe(fields().at(-1)!.element)
   })
+
+  it('reaches the link of the notice between the last part card and the button', async () => {
+    const view = await open('/crear', false, true)
+    await submit(view)
+    const last = view.findAll('[data-tape]').at(-1)!
+    await last.trigger('click')
+    const fields = view.get(`[data-phase="${last.attributes('data-tape')}"]`).findAll('button, input')
+
+    ;(fields.at(-1)!.element as HTMLElement).focus()
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+
+    expect(document.activeElement).toBe(view.get('[data-notices] a').element)
+  })
+})
+
+describe('a part with something to check', () => {
+  it('says so in the description of its button, and only then', async () => {
+    const view = await open()
+    const described = () => view.get('[data-tape="warm"]').attributes('aria-describedby')
+    expect(described()).toBeUndefined()
+
+    await view.get('#bpm-warm').setValue('nada')
+
+    expect(document.getElementById(described()!)!.textContent).toContain('Revisa los valores')
+  })
 })
 
 describe('the place of the open control', () => {
@@ -202,17 +237,36 @@ describe('the place of the open control', () => {
     await flushPromises()
     expect(cards().filter(Boolean).length).toBeGreaterThan(0)
 
-    // happy-dom only reports a change of a media query after a first resize has told it where it stands.
-    window.dispatchEvent(new Event('resize'))
-    ;(window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({ width: 390, height: 844 })
-    window.dispatchEvent(new Event('resize'))
+    resize(390)
     await new Promise((done) => requestAnimationFrame(done))
     await new Promise((done) => requestAnimationFrame(done))
 
     expect(cards().filter(Boolean)).toEqual([])
-    ;(window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({ width: 1024, height: 768 })
+    resize(1024)
   })
 
+  it('shows the fields of the open phase again when they were closed on a narrower window', async () => {
+    const view = await open()
+    await view.get('[data-tape="rise"]').trigger('click')
+    const details = view.get('[data-phase="rise"] details').element as HTMLDetailsElement
+
+    resize(390)
+    details.open = false
+    resize(1024)
+
+    expect(details.open).toBe(true)
+  })
+
+  // Whether the line stays still is a matter of layout, for the browser: here, that no notice is outside the kept room.
+  it('keeps every notice under the sentence in the room kept for them, above the button', async () => {
+    const view = await open('/crear', false, true)
+
+    await submit(view)
+
+    const notices = view.get('[data-notices]')
+    expect(notices.text()).toContain('No sabemos si se ha creado')
+    expect(notices.element.nextElementSibling?.getAttribute('type')).toBe('submit')
+  })
 
   // A column 600 high and a line 250 down it.
   it('keeps its middle on the line while it grows and when it shrinks back', () => {

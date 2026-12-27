@@ -218,7 +218,7 @@ La popularidad va aparte, para que la frase no crezca: en escritorio, un token p
 - **Aire bajo la cabecera:** 12px, igual que el margen inferior. La columna de fases y la tarjeta de edición empiezan a la misma altura.
 - **La tarjeta de edición va sobre el eje central de la frase** (de la primera palabra pulsable a la última) y **mide al menos lo que ella** (349px en los tamaños probados), así los bordes coinciden con el texto. El contenido va centrado dentro; en «Perfil», las dos opciones se reparten la altura; en artistas, el título y el buscador arriba y la fuente al pie.
 - **Si pide más**, crece por igual hacia arriba y hacia abajo. Si un borde llega al final de la columna, sigue creciendo por el otro, y solo cuando ocupa toda la columna hace scroll dentro (en artistas, la lista de elegidos).
-- **El eje no se mueve**, tampoco al buscar: al quitar elementos o vaciar la búsqueda, la tarjeta encoge y vuelve a su sitio.
+- **El eje no se mueve**, tampoco al buscar: al quitar elementos o vaciar la búsqueda, la tarjeta encoge y vuelve a su sitio. Sobre «Crear sesión» hay un hueco fijo para sus avisos («Creando…», «No sabemos si se ha creado», artista comprobándose): al salir no mueven la frase ni la tarjeta. En ventanas bajas, la frase hace scroll en su columna.
 - **Transición:** altura y posición, 320ms, `cubic-bezier(.4, 0, .2, 1)`, con el contenido nuevo fundiendo en 240ms. También cuando el contenido cambia dentro del mismo editor. Sin animación al redimensionar la ventana ni con movimiento reducido.
 - Los resultados de búsqueda de artistas ocupan su sitio dentro de la tarjeta, no flotan encima.
 - El móvil no cambia (hojas inferiores).

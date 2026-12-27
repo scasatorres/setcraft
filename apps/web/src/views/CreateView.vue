@@ -195,7 +195,7 @@ function tabThroughPhase(event: KeyboardEvent) {
   const card = phaseForm(open.value as PhaseKey)
   if (!card || !matchMedia('(min-width: 64rem)').matches) return
   const all = (selector: string) => [...form.value!.querySelectorAll<HTMLElement>(selector)]
-  const column = all('[data-token="popularity"], [data-tape], [data-restore], button[type="submit"]')
+  const column = all('[data-token="popularity"], [data-tape], [data-restore], [data-notices] a, button[type="submit"]')
   const part = column.findIndex((element) => element.dataset.tape === open.value)
   const fields = [...card.querySelectorAll<HTMLElement>('button, input')]
   // Each pair is a step of Tab; Shift+Tab takes it the other way.
@@ -477,27 +477,30 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'lg:hidden')
         </section>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-2">
-        <div
-          v-if="failure === 'unconfirmed'"
-          ref="unconfirmed"
-          tabindex="-1"
-          role="status"
-          class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-row border border-l-3 border-hair border-l-ink bg-surface px-3 py-2 text-13 leading-tight"
-        >
-          <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
-          <p class="min-w-0 flex-1">
-            <strong class="font-strong">{{ t('create.failures.unconfirmed.title') }}</strong>. {{ t('create.failures.unconfirmed.text') }}
-          </p>
-          <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
-        </div>
-        <div v-if="busy" role="status" class="flex flex-col gap-2">
-          <strong class="font-strong">{{ t('create.creating') }}</strong>
-          <progress class="h-2.5 w-full accent-ink" />
-          <p class="text-13">{{ t('create.wait') }}</p>
+      <!-- A desktop keeps room for the notices: whatever they say, the sentence and the open card do not move. -->
+      <div class="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-2 lg:h-44">
+        <div data-notices class="flex flex-col gap-3 empty:hidden lg:-m-1.5 lg:flex! lg:min-h-0 lg:flex-1 lg:justify-end-safe lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0">
+          <div
+            v-if="failure === 'unconfirmed'"
+            ref="unconfirmed"
+            tabindex="-1"
+            role="status"
+            class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-row border border-l-3 border-hair border-l-ink bg-surface px-3 py-2 text-13 leading-tight"
+          >
+            <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
+            <p class="min-w-0 flex-1">
+              <strong class="font-strong">{{ t('create.failures.unconfirmed.title') }}</strong>. {{ t('create.failures.unconfirmed.text') }}
+            </p>
+            <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
+          </div>
+          <div v-if="busy" role="status" class="flex flex-col gap-2">
+            <strong class="font-strong">{{ t('create.creating') }}</strong>
+            <progress class="h-2.5 w-full accent-ink" />
+            <p class="text-13">{{ t('create.wait') }}</p>
+          </div>
+          <p v-if="additions[profile].adding" id="artists-checking" class="text-13" aria-live="polite">{{ t('create.checkingArtist') }}</p>
         </div>
         <button type="submit" class="btn btn-primary min-h-13 w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
-        <p v-if="additions[profile].adding" id="artists-checking" class="text-13" aria-live="polite">{{ t('create.checkingArtist') }}</p>
       </div>
     </form>
   </main>

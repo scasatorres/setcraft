@@ -5,7 +5,7 @@ import { phaseColor } from '../phases'
 import { phaseSummary, type phaseForms } from '../tuning'
 
 /** The phases in a column, sized by their minutes, and the ones taken out. */
-defineProps<{
+const props = defineProps<{
   phases: (ReturnType<typeof phaseForms>[number] & { minutes: number })[]
   removed: PhaseKey[]
   total: number | null
@@ -14,6 +14,7 @@ defineProps<{
 const emit = defineEmits<{ open: [key: PhaseKey]; restore: [key: PhaseKey] }>()
 
 const { t } = useI18n()
+const invalid = (phase: (typeof props.phases)[number]) => phase.shareValue === null || !phase.bpm || props.total !== null
 </script>
 
 <template>
@@ -27,7 +28,7 @@ const { t } = useI18n()
     >
       <span class="min-w-0 text-13 font-strong">{{ t(`phases.${phase.key}`) }}</span>
       <span class="text-17 font-heavy tabular-nums">{{ t('minutes', { n: phase.minutes }) }}</span>
-      <span v-if="phase.shareValue === null || !phase.bpm || total !== null" class="w-full text-12 font-strong text-danger">
+      <span v-if="invalid(phase)" :id="`check-${phase.key}`" class="w-full text-12 font-strong text-danger">
         ! {{ t('create.check') }}
       </span>
       <button
@@ -37,6 +38,7 @@ const { t } = useI18n()
         :aria-label="t('create.adjustOf', { phase: t(`phases.${phase.key}`), summary: phaseSummary(t, phase) })"
         :aria-expanded="open === phase.key"
         :aria-controls="`editor-${phase.key}`"
+        :aria-describedby="invalid(phase) ? `check-${phase.key}` : undefined"
         @click="emit('open', phase.key)"
       />
     </li>
