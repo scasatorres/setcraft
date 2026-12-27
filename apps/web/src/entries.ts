@@ -1,7 +1,9 @@
 // Where the entries of a set are, and where moving one takes it. Pure.
-import type { SetDetail } from '@setcraft/shared'
+import type { SetDetail, SetEntry } from '@setcraft/shared'
 
 type Phases = SetDetail['phases']
+export type TrackEntry = Extract<SetEntry, { type: 'track' }>
+export type GapEntry = Extract<SetEntry, { type: 'gap' }>
 
 /** `index` among the entries of the phase without the one that moves. */
 export interface Place {
