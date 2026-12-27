@@ -189,6 +189,8 @@ async function change(send: (asked: SetDetail) => Promise<Answer>) {
   editing.value = true
   // Read before what is pressed takes its notification away.
   const offering = offer !== undefined && toasts.current?.id === offer && !!toasts.current.action
+  // The failure that made way may be what carried "Deshacer".
+  const carried = offering && offer === failure
   toasts.dismiss(failure)
   unread.value = false
   banned = false
@@ -214,7 +216,11 @@ async function change(send: (asked: SetDetail) => Promise<Answer>) {
   // What could not be read leaves what there was.
   if (typeof read === 'object') set.value = read
   moving.value = null
-  if (typeof result === 'object') return true
+  if (typeof result === 'object') {
+    // The removal is still there to be undone, unless this change brought it back.
+    if (carried && lastRemoved.value && !entries.value.some((entry) => entry.id === lastRemoved.value!.id)) offerUndo(removedToast())
+    return true
+  }
   // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
   if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
   const undoable = offering && !!lastRemoved.value

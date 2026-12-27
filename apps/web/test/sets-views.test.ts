@@ -942,6 +942,27 @@ describe('editing a set', () => {
     )
   })
 
+  it('keeps the offer to undo through a change that fails and then works', async () => {
+    let fails = false
+    const { view } = await edit(
+      (body) => {
+        if (fails) return new Response(null, { status: 500 })
+        return 'removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 3])
+      },
+      () => (fails ? answered(1, [1], [2, 3]) : Response.json(made)),
+    )
+    await click(control(view, 'Quitar First'))
+    fails = true
+    await click(control(view, 'Fijar Second'))
+    expect(toast()).toContain('No se ha confirmado el cambio')
+    fails = false
+
+    await click(control(view, 'Fijar Second'))
+
+    expect(toast()).toContain('«First» quitada')
+    expect(toast()).toContain('Deshacer')
+  })
+
   it('says it is regenerating in place of the offer to undo, which comes back if it fails', async () => {
     let answer: (response: Response) => void = () => {}
     let removed = false
