@@ -8,11 +8,24 @@ export const healthSchema = z.object({
 
 export type Health = z.infer<typeof healthSchema>
 
+export const themeSchema = z.enum(['light', 'dark'])
+
+/** The theme and transparencies chosen. Null follows the system. */
+export const appearanceSchema = z.strictObject({ theme: themeSchema.nullable(), glass: z.boolean().nullable() })
+
+export type Appearance = z.infer<typeof appearanceSchema>
+
+/** Body of PATCH /api/me/appearance: only what changes, so that the rest is not overwritten. */
+export const appearanceChangeSchema = appearanceSchema.partial().refine((change) => Object.keys(change).length > 0)
+
 /** Body of GET /api/me for a signed-in user. */
 export const meSchema = z.object({
   role: z.enum(['owner', 'member']),
   /** Only for the owner: pending invitations whose account Spotify refused. */
   waiting: z.number().int().nonnegative().optional(),
+  /** Only what the person chose. */
+  theme: themeSchema.optional(),
+  glass: z.boolean().optional(),
 })
 
 export type Me = z.infer<typeof meSchema>

@@ -85,6 +85,13 @@
       "when": 1798287311962,
       "tag": "0011_black_juggernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798346381540,
+      "tag": "0012_breezy_thena",
+      "breakpoints": true
     }
   ]
 }

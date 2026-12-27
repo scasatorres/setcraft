@@ -2,7 +2,12 @@
 import { computed, ref, useId, watch } from 'vue'
 
 /** Two or three short options that exclude each other. */
-const props = defineProps<{ label: string; options: { value: T; label: string; lang?: string }[] }>()
+const props = defineProps<{
+  label: string
+  options: { value: T; label: string; lang?: string }[]
+  /** When a heading above already says it: the name is still read. */
+  hideLabel?: boolean
+}>()
 const chosen = defineModel<T>({ required: true })
 
 const name = useId()
@@ -23,7 +28,7 @@ const thumb = computed(() => {
 
 <template>
   <fieldset class="min-w-0">
-    <legend class="mb-3 text-20 font-strong tracking-title">{{ label }}</legend>
+    <legend :class="hideLabel ? 'sr-only' : 'mb-3 text-20 font-strong tracking-title'">{{ label }}</legend>
     <div class="relative grid auto-cols-fr grid-flow-col rounded-full bg-soft p-0.5">
       <span
         aria-hidden="true"

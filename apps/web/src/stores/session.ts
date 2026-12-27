@@ -1,7 +1,14 @@
-import { loginSchema, meSchema, type Me } from '@setcraft/shared'
+import { loginSchema, meSchema, type Appearance, type Me } from '@setcraft/shared'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { forgetInvitation, pendingInvitation } from '../invitation'
+
+declare global {
+  interface Window {
+    /** Set by public/theme.js, which paints the page. */
+    appearance?: { canGlass: boolean; set(choice: Appearance): void }
+  }
+}
 
 export type SessionStatus = 'unknown' | 'signedIn' | 'signedOut' | 'expired' | 'unavailable'
 
@@ -22,7 +29,26 @@ export const useSessionStore = defineStore('session', () => {
   /** Seconds the server asked to wait after the last refused login. */
   const retryAfter = ref(0)
 
+  /** Theme and transparencies chosen by who is signed in. Null follows the system. */
+  const appearance = ref<Appearance>({ theme: null, glass: null })
+  /** Counts what changes the appearance here, to tell an answer that is older. */
+  let changes = 0
+  /** Chosen here and not yet in the account: the server does not override it. */
+  let pending: Partial<Appearance> = {}
+  let saving: Promise<unknown> = Promise.resolve()
+
+  function paint(next: Appearance) {
+    appearance.value = next
+    window.appearance?.set(next)
+  }
+
   function end(next: SessionStatus) {
+    // Without a session it follows the system. A server that fails says nothing about it.
+    if (next !== 'unavailable') {
+      changes++
+      pending = {}
+      paint({ theme: null, glass: null })
+    }
     status.value = next
     role.value = null
     waiting.value = 0
@@ -30,6 +56,8 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Asks the server, which also renews the session. */
   async function load() {
+    const before = changes
+    const behind = { ...pending }
     try {
       const response = await request('/api/me')
       if (response.status === 401) {
@@ -43,12 +71,47 @@ export const useSessionStore = defineStore('session', () => {
       const me = meSchema.parse(await response.json())
       role.value = me.role
       waiting.value = me.waiting ?? 0
+      // An answer asked for before a later choice says nothing.
+      if (before === changes) paint({ theme: me.theme ?? null, glass: me.glass ?? null, ...behind })
       status.value = 'signedIn'
       // Whoever is in has no use for a link.
       forgetInvitation()
     } catch {
       end('unavailable')
     }
+  }
+
+  /**
+   * Applies at once and saves in the account. One request at a time, with only what was
+   * changed here and is not saved yet: what another device chose stays.
+   */
+  function choose(change: Partial<Appearance>) {
+    paint({ ...appearance.value, ...change })
+    pending = { ...pending, ...change }
+    const mine = ++changes
+    const save = async (): Promise<'saved' | 'superseded' | 'expired' | 'failed'> => {
+      // A later choice carries this one, or the session is over.
+      if (mine !== changes) return 'superseded'
+      const sent = { ...pending }
+      const fields = Object.keys(sent) as (keyof Appearance)[]
+      // All of it went with the request before.
+      if (!fields.length) return 'saved'
+      try {
+        const response = await request('/api/me/appearance', 'PATCH', sent)
+        if (response.status === 401) {
+          if (status.value === 'signedIn') end('expired')
+          return 'expired'
+        }
+        if (!response.ok) return 'failed'
+      } catch {
+        return 'failed'
+      }
+      for (const field of fields) if (pending[field] === sent[field]) delete pending[field]
+      return 'saved'
+    }
+    const result = saving.then(save)
+    saving = result
+    return result
   }
 
   /** Leaves for Spotify, or returns why it cannot. */
@@ -101,5 +164,5 @@ export const useSessionStore = defineStore('session', () => {
     return 'deleted'
   }
 
-  return { status, role, waiting, retryAfter, load, login, expire, logout, deleteData }
+  return { status, role, waiting, appearance, retryAfter, load, choose, login, expire, logout, deleteData }
 })

@@ -328,11 +328,80 @@ describe('web session', () => {
   })
 })
 
+describe('appearance', () => {
+  const patch = (cookie: string | undefined, json: unknown) => call('/api/me/appearance', { method: 'PATCH', cookie, json })
+  const me = async (cookie: string) => (await call('/api/me', { cookie })).body
+
+  it('is kept in the account, so another device reads it, and null goes back to the system', async () => {
+    const first = (await signIn()).cookie
+    const second = (await signIn()).cookie
+    expect(await me(first)).toEqual({ role: 'owner', waiting: 0 })
+
+    const saved = await patch(first, { theme: 'dark', glass: false })
+
+    expect(saved.status).toBe(204)
+    expect(saved.headers.get('cache-control')).toBe('no-store')
+    expect(await me(second)).toEqual({ role: 'owner', waiting: 0, theme: 'dark', glass: false })
+    expect((await patch(second, { theme: null, glass: true })).status).toBe(204)
+    expect(await me(first)).toEqual({ role: 'owner', waiting: 0, glass: true })
+    expect((await patch(second, { theme: null, glass: null })).status).toBe(204)
+    expect(await me(first)).toEqual({ role: 'owner', waiting: 0 })
+  })
+
+  it('changes only the field sent, null included', async () => {
+    const { cookie } = await signIn()
+    await patch(cookie, { theme: 'dark', glass: false })
+
+    expect((await patch(cookie, { glass: true })).status).toBe(204)
+    expect(await me(cookie)).toEqual({ role: 'owner', waiting: 0, theme: 'dark', glass: true })
+    expect((await patch(cookie, { theme: null })).status).toBe(204)
+    expect(await me(cookie)).toEqual({ role: 'owner', waiting: 0, glass: true })
+  })
+
+  it('changes only that of who asks', async () => {
+    const { cookie } = await signIn()
+    await pool.query("insert into users (spotify_id, role, theme) values ('other', 'member', 'light')")
+
+    expect((await patch(cookie, { theme: 'dark', glass: null })).status).toBe(204)
+
+    const { rows } = await pool.query("select theme, glass from users where spotify_id = 'other'")
+    expect(rows).toEqual([{ theme: 'light', glass: null }])
+  })
+
+  it('saves nothing without a session', async () => {
+    await signIn()
+
+    const response = await patch(undefined, { theme: 'dark', glass: false })
+
+    expect(response.status).toBe(401)
+    const { rows } = await pool.query('select theme, glass from users')
+    expect(rows).toEqual([{ theme: null, glass: null }])
+  })
+
+  it.each([
+    ['an unknown theme', { theme: 'system', glass: null }],
+    ['text for a switch', { theme: null, glass: 'false' }],
+    ['nothing to change', {}],
+    ['another field', { theme: 'dark', glass: null, role: 'owner' }],
+    ['no body', undefined],
+    ['broken JSON', '{"theme":'],
+  ])('refuses %s', async (_case, body) => {
+    const { cookie } = await signIn()
+
+    const response = await patch(cookie, body)
+
+    expect(response.status).toBe(400)
+    expect(await me(cookie)).toEqual({ role: 'owner', waiting: 0 })
+  })
+})
+
 describe('protections', () => {
   it.each([
     ['POST', '/api/auth/login', 'https://evil.example'],
     ['POST', '/api/auth/logout', null],
     ['DELETE', '/api/me', 'https://setcraft.example.evil.example'],
+    ['PATCH', '/api/me/appearance', 'https://evil.example'],
+    ['PATCH', '/api/me/appearance', null],
   ])('refuses %s %s from origin %s', async (method, path, origin) => {
     const { cookie } = await signIn()
 
@@ -418,6 +487,7 @@ describe('without Spotify configuration', () => {
       for (const [method, path] of [
         ['POST', '/api/auth/login'],
         ['GET', '/api/me'],
+        ['PATCH', '/api/me/appearance'],
         ['GET', '/api/auth/callback'],
       ] as const) {
         const response = await call(path, { method })

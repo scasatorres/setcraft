@@ -3,6 +3,7 @@ import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
+import AppearanceCard from '../components/AppearanceCard.vue'
 import BanList from '../components/BanList.vue'
 import CorrectionList from '../components/CorrectionList.vue'
 import { locales, type Locale } from '../locale'
@@ -61,6 +62,8 @@ async function deleteData() {
       :model-value="locale"
       @update:model-value="(next) => changeLanguage(next as Locale)"
     />
+
+    <AppearanceCard />
 
     <BanList />
 

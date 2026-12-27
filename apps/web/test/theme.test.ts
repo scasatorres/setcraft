@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {} from '../src/stores/session'
 
 const DARK = '(prefers-color-scheme: dark)'
 const LESS = '(prefers-reduced-transparency: reduce)'
@@ -35,7 +36,10 @@ beforeEach(() => {
   listeners = {}
   vi.resetModules()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
 
 it.each([
   [false, 'light'],
@@ -68,6 +72,47 @@ it('turns transparencies off when the browser cannot blur', async () => {
 it('keeps them where only the prefixed property exists', async () => {
   await load({}, (property) => property === '-webkit-backdrop-filter')
   expect(root().glass).toBe('on')
+})
+
+const keep = (value: string) => localStorage.setItem('setcraft.appearance', value)
+
+it('paints the choice kept in this browser over what the system says', async () => {
+  keep(JSON.stringify({ theme: 'light', glass: true }))
+  await load({ [DARK]: true, [LESS]: true })
+  expect(root()).toEqual({ theme: 'light', glass: 'on' })
+  change(DARK, true)
+  expect(root()).toEqual({ theme: 'light', glass: 'on' })
+})
+
+it('follows the system in what was not chosen', async () => {
+  keep(JSON.stringify({ theme: null, glass: false }))
+  await load({ [DARK]: true })
+  expect(root()).toEqual({ theme: 'dark', glass: 'off' })
+})
+
+it.each(['{', 'null', '"dark"', '{"theme":"pink","glass":"no"}'])('ignores a damaged copy: %s', async (value) => {
+  keep(value)
+  await load({ [DARK]: true })
+  expect(root()).toEqual({ theme: 'dark', glass: 'on' })
+})
+
+it('never turns them on where the browser cannot blur', async () => {
+  keep(JSON.stringify({ theme: null, glass: true }))
+  await load({}, () => false)
+  expect(root().glass).toBe('off')
+  expect(window.appearance!.canGlass).toBe(false)
+})
+
+it('paints and keeps a new choice, and forgets it when there is none', async () => {
+  await load()
+  window.appearance!.set({ theme: 'dark', glass: false })
+  expect(root()).toEqual({ theme: 'dark', glass: 'off' })
+  expect(JSON.parse(localStorage.getItem('setcraft.appearance')!)).toEqual({ theme: 'dark', glass: false })
+
+  window.appearance!.set({ theme: null, glass: null })
+
+  expect(root()).toEqual({ theme: 'light', glass: 'on' })
+  expect(localStorage.getItem('setcraft.appearance')).toBeNull()
 })
 
 it('is loaded by the page before it paints, with no inline script', () => {
