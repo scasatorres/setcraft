@@ -26,7 +26,7 @@ watchEffect(() => {
     <!-- Here, so that Tab goes on from it to the page. -->
     <AppToast />
     <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="width">
-      <div class="flex flex-col border-t border-line pt-6">
+      <div class="flex flex-col pt-6" :class="{ 'border-t border-line': !route.meta.bare }">
         <RouterView />
       </div>
     </div>

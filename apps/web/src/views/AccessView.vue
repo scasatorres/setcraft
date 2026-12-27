@@ -125,14 +125,12 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
 </script>
 
 <template>
-  <main class="flex flex-col gap-8">
-    <div class="flex flex-col gap-4">
-      <PhaseStrip :phases="samplePhases" />
-      <h1 class="text-[1.75rem] leading-tight font-bold text-balance">
-        {{ t(state === 'invitacion' ? 'access.invitedTitle' : 'access.title') }}
-      </h1>
-      <p>{{ t('access.intro') }}</p>
-    </div>
+  <main class="flex flex-col gap-3">
+    <PhaseStrip :phases="samplePhases" size="medium" />
+    <h1 class="text-28 leading-tight font-heavy tracking-display text-balance wrap-anywhere">
+      {{ t(state === 'invitacion' ? 'access.invitedTitle' : 'access.title') }}
+    </h1>
+    <p>{{ t('access.intro') }}</p>
     <AppNotice
       v-if="state"
       :key="state"
@@ -140,7 +138,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       :title="notice.title"
       :text="notice.text"
     />
-    <div v-if="!deadLinks.includes(state)" class="flex flex-col gap-2">
+    <template v-if="!deadLinks.includes(state)">
       <button
         type="button"
         class="btn btn-primary w-full"
@@ -149,7 +147,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       >
         {{ t(action) }}
       </button>
-      <p v-if="withPrivacy" class="text-sm">{{ t('access.privacy') }}</p>
-    </div>
+      <p v-if="withPrivacy" class="text-13">{{ t('access.privacy') }}</p>
+    </template>
   </main>
 </template>

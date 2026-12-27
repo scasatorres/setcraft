@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { useCorrectionsStore } from '../stores/corrections'
 import { useToastsStore } from '../stores/toasts'
 import AppNotice from './AppNotice.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -61,9 +62,9 @@ onMounted(load)
 </script>
 
 <template>
-  <section ref="region" class="flex flex-col gap-2">
-    <h2 ref="title" tabindex="-1" class="text-xl font-semibold">{{ t('account.corrections.title') }}</h2>
-    <p class="text-sm">{{ t('account.corrections.text') }}</p>
+  <section ref="region" class="glass-card">
+    <h2 ref="title" tabindex="-1" class="text-17 font-strong tracking-title">{{ t('account.corrections.title') }}</h2>
+    <p class="text-13 text-muted">{{ t('account.corrections.text') }}</p>
 
     <AppNotice
       v-if="store.status === 'error'"
@@ -72,22 +73,25 @@ onMounted(load)
       :text="t('account.corrections.error.text')"
     >
       <div>
-        <button type="button" class="btn" data-reload-corrections @click="reload">{{ t('account.corrections.error.reload') }}</button>
+        <button type="button" class="btn btn-line" data-reload-corrections @click="reload">{{ t('account.corrections.error.reload') }}</button>
       </div>
     </AppNotice>
-    <p v-if="store.status === 'loading' && !store.list.length" class="text-sm">{{ t('account.corrections.loading') }}</p>
+    <div v-if="store.status === 'loading' && !store.list.length" role="status" class="flex flex-col gap-2">
+      <span class="sr-only">{{ t('account.corrections.loading') }}</span>
+      <SkeletonBlock v-for="n in 2" :key="n" class="h-13" />
+    </div>
     <template v-else-if="store.list.length">
-      <ul class="flex flex-col divide-y divide-edge">
-        <li v-for="correction in store.list" :key="correction.trackId" class="flex flex-col gap-2 py-2">
-          <div class="flex items-center justify-between gap-3">
+      <ul class="flex flex-col">
+        <li v-for="correction in store.list" :key="correction.trackId" class="border-b border-hair py-1.5">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 flex-col">
-              <span class="font-semibold wrap-anywhere">{{ correction.title }}</span>
-              <span class="text-sm wrap-anywhere">{{ correction.artists.join(', ') }}</span>
-              <span class="text-sm tabular-nums">{{ written(correction) }}</span>
+              <span class="font-strong wrap-anywhere">{{ correction.title }}</span>
+              <span class="text-13 text-muted wrap-anywhere">{{ correction.artists.join(', ') }}</span>
+              <span class="text-13 text-muted tabular-nums">{{ written(correction) }}</span>
             </div>
             <button
               type="button"
-              class="btn shrink-0 text-sm"
+              class="btn btn-line shrink-0"
               data-restore
               :aria-label="
                 t('account.corrections.restoreOf', { name: correction.title, artists: correction.artists.join(', ') })
@@ -100,8 +104,8 @@ onMounted(load)
           </div>
         </li>
       </ul>
-      <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
+      <p class="text-11 text-muted">{{ t('set.attribution') }}</p>
     </template>
-    <p v-else-if="store.status === 'ready'" class="text-sm">{{ t('account.corrections.empty') }}</p>
+    <p v-else-if="store.status === 'ready'" class="text-13 text-muted">{{ t('account.corrections.empty') }}</p>
   </section>
 </template>

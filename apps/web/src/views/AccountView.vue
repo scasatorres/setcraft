@@ -53,15 +53,18 @@ async function deleteData() {
 </script>
 
 <template>
-  <main class="flex flex-col gap-8">
-    <h1 class="text-[1.75rem] leading-tight font-bold">{{ t('account.title') }}</h1>
+  <main class="flex flex-col gap-3">
+    <h1 class="text-28 leading-tight font-heavy tracking-display">{{ t('account.title') }}</h1>
 
-    <SegmentedControl
-      :label="t('language.label')"
-      :options="locales.map((option) => ({ value: option, label: t(`language.${option}`), lang: option }))"
-      :model-value="locale"
-      @update:model-value="(next) => changeLanguage(next as Locale)"
-    />
+    <section class="glass-card">
+      <!-- Its name is the title of the card. -->
+      <SegmentedControl
+        :label="t('language.label')"
+        :options="locales.map((option) => ({ value: option, label: t(`language.${option}`), lang: option }))"
+        :model-value="locale"
+        @update:model-value="(next) => changeLanguage(next as Locale)"
+      />
+    </section>
 
     <AppearanceCard />
 
@@ -69,30 +72,26 @@ async function deleteData() {
 
     <CorrectionList />
 
-    <section class="flex flex-col gap-2">
-      <h2 class="text-xl font-semibold">{{ t('account.device.title') }}</h2>
-      <p class="text-sm">{{ t('account.device.text') }}</p>
-      <div>
-        <button type="button" class="btn" @click="logout">{{ t('account.device.logout') }}</button>
-      </div>
+    <section class="glass-card items-start">
+      <h2 class="text-17 font-strong tracking-title">{{ t('account.device.title') }}</h2>
+      <p class="text-13 text-muted">{{ t('account.device.text') }}</p>
+      <button type="button" class="btn btn-line" @click="logout">{{ t('account.device.logout') }}</button>
     </section>
 
-    <section class="flex flex-col gap-2 rounded-xl border border-edge bg-deck p-4">
-      <h2 class="text-xl font-semibold">{{ t('account.data.title') }}</h2>
-      <p class="text-sm text-muted">{{ t('account.data.text') }}</p>
-      <div>
-        <button type="button" class="btn btn-danger" @click="openDialog">{{ t('account.data.open') }}</button>
-      </div>
+    <section class="glass-card items-start">
+      <h2 class="text-17 font-strong tracking-title">{{ t('account.data.title') }}</h2>
+      <p class="text-13 text-muted">{{ t('account.data.text') }}</p>
+      <button type="button" class="btn btn-danger" @click="openDialog">{{ t('account.data.open') }}</button>
     </section>
 
     <AppDialog ref="dialog" :title="t('account.dialog.title')" :busy="deleting">
       <p>{{ t('account.dialog.text') }}</p>
-      <p class="text-sm text-muted">{{ t('account.dialog.kept') }}</p>
-      <p v-if="session.role === 'member'" class="text-sm text-muted">{{ t('account.dialog.label') }}</p>
+      <p class="text-13 text-muted">{{ t('account.dialog.kept') }}</p>
+      <p v-if="session.role === 'member'" class="text-13 text-muted">{{ t('account.dialog.label') }}</p>
       <p v-if="deleting" role="status">{{ t('account.dialog.deleting') }}</p>
       <template v-else>
         <label class="flex min-h-11 cursor-pointer items-center gap-3">
-          <input v-model="understood" type="checkbox" class="size-5 shrink-0 accent-neon" />
+          <input v-model="understood" type="checkbox" class="size-5 shrink-0 accent-ink" />
           {{ t('account.dialog.understood') }}
         </label>
         <div class="flex flex-wrap gap-2">

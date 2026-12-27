@@ -42,8 +42,8 @@ async function choose(change: Parameters<typeof session.choose>[0]) {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-card border border-hair bg-surface p-3">
-    <h2 class="text-xl font-semibold">{{ t('account.appearance.title') }}</h2>
+  <section class="glass-card">
+    <h2 class="text-17 font-strong tracking-title">{{ t('account.appearance.title') }}</h2>
     <p class="text-13 text-muted">{{ t('account.appearance.text') }}</p>
     <SegmentedControl
       hide-label

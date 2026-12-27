@@ -16,6 +16,10 @@
       "down": "Down",
       "unknown": "Unknown"
     },
+    "failed": {
+      "api": "The API is not responding",
+      "database": "The database is not responding"
+    },
     "error": "Something is not responding. Try again in a few seconds.",
     "retry": "Check again"
   },
