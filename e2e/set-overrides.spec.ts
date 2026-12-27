@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 4d (corrected BPM and key), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { expect, sql, live, test } from './helpers'
-import { change, entries, fromMenu, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
+import { change, entries, fromMenu, inRows, openButton, openMore, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
 
 let problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -19,19 +19,20 @@ const bpm = (page: Page) => dialog(page).getByLabel('BPM', { exact: true })
 const key = (page: Page) => dialog(page).getByLabel('Tonalidad Camelot')
 const save = (page: Page) => dialog(page).getByRole('button', { name: 'Guardar', exact: true })
 const restore = (page: Page) => dialog(page).getByRole('button', { name: 'Volver a los datos originales' })
-const mark = (page: Page) => page.getByText('Corregido por ti', { exact: true })
-const unchecked = (page: Page) => page.getByText('Transición sin comprobar: faltan datos')
+const mark = (page: Page) => inRows(page, 'Corregido por ti')
+// Between the rows: the open detail says it again.
+const unchecked = (page: Page) => inRows(page, 'Transición sin comprobar: faltan datos')
 const noData = (page: Page) => page.getByText('Sin datos de BPM ni tonalidad')
 const warnings = (page: Page) => page.getByText(/transici(ón|ones) con aviso/)
 const marksFor = (warned: number[] = []) => Array.from({ length: 15 }, (_, i) => (warned.includes(i) ? '!' : ''))
 const line = (page: Page) =>
   page.locator('figure polyline').evaluateAll((all) => all.map((p) => p.getAttribute('points')).join(' | '))
-const row = (page: Page, title: string) => page.locator('li[data-entry]').filter({ has: moreActions(page, title) })
+const row = (page: Page, title: string) => page.locator('li[data-entry]').filter({ has: openButton(page, title) })
 
 async function open(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
   const { id, set } = await openSet(page, prepare)
   const t = entries(set).map((e) => e.title!)
-  await expect(moreActions(page, t[0]!)).toBeVisible()
+  await expect(openButton(page, t[0]!)).toBeVisible()
   return { id, set, t }
 }
 
@@ -77,7 +78,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(mark(page)).toHaveCount(0)
   const flat = await line(page)
 
-  await moreActions(page, t[2]!).focus()
+  await (await openMore(page, t[2]!)).focus()
   await page.keyboard.press('Enter')
   await button(page, 'Corregir BPM y tonalidad').focus()
   await page.keyboard.press('Enter')
@@ -93,7 +94,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(dialog(page)).toHaveCount(0)
   await expect(moreActions(page, t[2]!)).toBeFocused()
   await expect(mark(page)).toHaveCount(1)
-  await expect(row(page, t[2]!).getByText('Corregido por ti')).toBeVisible()
+  await expect(row(page, t[2]!).locator(inRows(page, 'Corregido por ti'))).toBeVisible()
   await expect(row(page, t[2]!)).toContainText('3B')
   await expect.poll(() => marks(page)).toEqual(marksFor([2, 3]))
   await expect(warnings(page)).toContainText('2 ')

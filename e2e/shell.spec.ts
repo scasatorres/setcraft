@@ -498,13 +498,15 @@ test('loading: a late list shows a named skeleton that does not move with reduce
 test.describe('tooltips', () => {
   const tip = (page: Page) => page.locator('[popover]:popover-open')
 
-  const more = (page: Page) => page.getByRole('button', { name: /^Más acciones para / }).first()
+  const more = (page: Page) => page.getByRole('button', { name: /^Más acciones para / })
+  const opener = (page: Page) => page.getByRole('button', { name: /^Ver la ficha de / }).first()
 
   test('never on touch', async ({ page }) => {
     await signIn(page.request)
     const id = await createSet(page.request)
     await page.setViewportSize(PHONE)
     await page.goto(`/sesiones/${id}`)
+    await opener(page).tap()
     await more(page).tap()
     await expect(page.getByRole('dialog')).toBeVisible()
     await expect(tip(page)).toHaveCount(0)
@@ -520,6 +522,7 @@ test.describe('tooltips', () => {
       const id = await createSet(page.request)
       await page.setViewportSize(WIDE)
       await page.goto(`/sesiones/${id}`)
+      await opener(page).click()
       await more(page).hover()
       await expect(tip(page)).toHaveText('Más acciones')
       await expect(tip(page)).toBeInViewport({ ratio: 1 })

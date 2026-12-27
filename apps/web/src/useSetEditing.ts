@@ -57,10 +57,14 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     return moving.value ? movedTo(phases, moving.value.id, moving.value) : phases
   })
 
-  /** The control of an entry, after the list is drawn again. */
-  async function focusOn(id: string, action: 'move' | 'pin' | 'more' | 'remove') {
+  /** The control of an entry or of its detail, after the list is drawn again. Else, its row. */
+  async function focusOn(id: string, action: 'move' | 'more' | 'remove' | 'alternatives' | 'open') {
     await nextTick()
-    const control = region.value?.querySelector<HTMLElement>(`[data-entry="${id}"] [data-action="${action}"]`)
+    const find = (selector: string) => region.value?.querySelector<HTMLElement>(selector)
+    const control =
+      find(`[data-detail="${id}"] [data-action="${action}"]`) ??
+      find(`[data-entry="${id}"] [data-action="${action}"]`) ??
+      find(`[data-entry="${id}"] [data-action="open"]`)
     control?.focus()
     // Focusing what already has the focus does not scroll, and the row may have moved.
     control?.scrollIntoView?.({ block: 'nearest' })
@@ -181,7 +185,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
 
   async function pin(id: string, pinned: boolean) {
     if (busy()) return
-    if (await edit(id, { pinned })) await focusOn(id, 'pin')
+    // The switch stays where it is, with the focus and the scroll.
+    await edit(id, { pinned })
   }
 
   async function removeEntry(entry: SetEntry) {
@@ -197,7 +202,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     const { id, title } = lastRemoved.value!
     if (!(await edit(id, { removed: false }))) return
     lastRemoved.value = null
-    await focusOn(id, title === null ? 'remove' : 'pin')
+    await focusOn(id, title === null ? 'remove' : 'open')
   }
 
   // Banning a track or one of its artists.
@@ -242,7 +247,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     if (busy()) return
     if (!(await edit(entryId, { trackId: alternative.trackId }))) return
     toasts.notify({ kind: 'done', text: t('set.alternatives.used', { title: alternative.title }) })
-    await focusOn(entryId, 'pin')
+    await focusOn(entryId, 'alternatives')
   }
 
   /** The alternatives could not be asked for over this set: it is read again. */

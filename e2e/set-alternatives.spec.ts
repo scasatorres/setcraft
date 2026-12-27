@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, live, sql, test } from './helpers'
 import { alternatives, catalogDown, generations, loseCatalog, pool, regenerate } from './set-alternatives'
 import {
-  createSet, edit, entries, fromMenu, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read, removeSong,
+  createSet, edit, entries, makeGap, marks, detailOf, inRows, openDetail, moveHandle, openSet, pinButton, read, removeSong,
   titles, titlesOf, warned, type SetDetail,
 } from './set-edit'
 
@@ -25,7 +25,6 @@ test.afterEach(async () => {
 })
 
 const PLACE = 7
-const mobile = () => test.info().project.name === 'mobile'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const uses = (page: Page) => dialog(page).getByRole('button', { name: /^Usar / })
@@ -42,13 +41,9 @@ async function open(page: Page, prepare: (id: string) => Promise<unknown> = asyn
   return { id, set, t: titlesOf(set) }
 }
 
-/** Asks for the alternatives of a song the way the screen size offers. */
+/** Asks for the alternatives of a song, from its detail. */
 async function ask(page: Page, title: string) {
-  if (mobile()) {
-    await fromMenu(page, title, button(page, 'Pedir alternativas'))
-  } else {
-    await button(page, `Alternativas a ${title}`).click()
-  }
+  await (await openDetail(page, title)).getByRole('button', { name: 'Alternativas', exact: true }).click()
 }
 
 async function noOverflow(page: Page) {
@@ -145,7 +140,7 @@ test('2: an empty slot offers candidates and is filled with one', async ({ page 
 
 test('2: no candidates says so; Escape closes and the focus goes back', async ({ page }) => {
   const { id, set, t } = await open(page, (id) => pool(id, PLACE, 0))
-  const opener = mobile() ? moreActions(page, t[PLACE]!) : button(page, `Alternativas a ${t[PLACE]}`)
+  const opener = detailOf(page, t[PLACE]!).getByRole('button', { name: 'Alternativas', exact: true })
   await ask(page, t[PLACE]!)
   await expect(dialog(page).getByText('No hay candidatas para este sitio entre los artistas de la sesión.')).toBeVisible()
   await expect(uses(page)).toHaveCount(0)
@@ -302,8 +297,8 @@ test('a set changed elsewhere is reloaded before alternatives or regeneration', 
 
 test('1: regenerating asks first; cancelling does nothing', async ({ page }) => {
   const { id, t } = await open(page)
-  await pinButton(page, t[2]!).click()
-  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[2]!)).click()
+  await expect(await pinButton(page, t[2]!)).toHaveAttribute('aria-checked', 'true')
   const set = await read(page.request, id)
   const posts: string[] = []
   page.on('request', (r) => void (r.method() === 'POST' && posts.push(r.url())))
@@ -327,8 +322,8 @@ test('1: regenerating asks first; cancelling does nothing', async ({ page }) => 
 
 test('1: regenerating shows progress, sends once and keeps the pinned song in its place', async ({ page }) => {
   const { id, t } = await open(page)
-  await pinButton(page, t[2]!).click()
-  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[2]!)).click()
+  await expect(await pinButton(page, t[2]!)).toHaveAttribute('aria-checked', 'true')
   const set = await read(page.request, id)
   const { sent, release } = await hold(page, `**/api/sets/${id}/regenerate`)
   await regenerateOpen(page).click()
@@ -348,8 +343,8 @@ test('1: regenerating shows progress, sends once and keeps the pinned song in it
   await shows(page, now)
   expect((await titles(page))[2]).toBe(t[2])
   expect(await titles(page)).not.toEqual(t)
-  await expect(pinButton(page, t[2]!)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Fijada', { exact: true })).toHaveCount(1)
+  await expect(await pinButton(page, t[2]!)).toHaveAttribute('aria-checked', 'true')
+  await expect(inRows(page, 'Fijada')).toHaveCount(1)
   await expect(page.locator('[aria-live]').filter({ hasText: 'Canciones cambiadas.' })).toHaveCount(1)
   await focusKept(page)
   await noOverflow(page)
@@ -389,10 +384,7 @@ test('in English: the alternatives and the confirmation', async ({ page }) => {
   const { t } = await open(page)
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
-  if (mobile()) {
-    await moreActions(page, t[PLACE]!, 'en').click()
-    await dialog(page).getByRole('button', { name: /alternatives/i }).click()
-  } else await button(page, `Alternatives to ${t[PLACE]}`).click()
+  await (await openDetail(page, t[PLACE]!, 'en')).getByRole('button', { name: 'Alternatives', exact: true }).click()
   await expect(dialog(page).getByRole('button', { name: /^Use / })).toHaveCount(3)
   await noOverflow(page)
   await page.keyboard.press('Escape')

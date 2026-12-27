@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PhaseKey, SetDetail, SetEntry } from '@setcraft/shared'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AlternativesDialog from '../components/AlternativesDialog.vue'
@@ -16,6 +16,7 @@ import RenameDialog from '../components/RenameDialog.vue'
 import SetCurve from '../components/SetCurve.vue'
 import SetLine from '../components/SetLine.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
+import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
 import TransitionRow from '../components/TransitionRow.vue'
@@ -88,7 +89,7 @@ async function reload() {
 
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
 const { entries, tracks, gaps, pinned, free, editing, moving, grabbed, shown, unread, announcement } = editor
-const { busy, removeEntry, pin, correct, useAlternative, staleSet } = editor
+const { busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
 const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
 const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
 // Only asked about once the set is read.
@@ -101,6 +102,54 @@ const banDialog = useTemplateRef('banDialog')
 const correctionDialog = useTemplateRef('correctionDialog')
 const alternativesDialog = useTemplateRef('alternativesDialog')
 const regenerateDialog = useTemplateRef('regenerateDialog')
+
+// The detail of one track at a time. Wide, it goes beside the list; else, under its row.
+const openId = ref<string | null>(null)
+const detail = useTemplateRef<InstanceType<typeof TrackDetail>[]>('detail')
+const detailSlot = useTemplateRef<HTMLElement>('detailSlot')
+const media = matchMedia('(min-width: 64rem)')
+const wide = ref(media.matches)
+// Crossing the breakpoint moves the open detail: the focus inside it goes along.
+async function onWidth() {
+  const held = document.activeElement as HTMLElement | null
+  wide.value = media.matches
+  if (!held?.closest('[data-detail]')) return
+  await nextTick()
+  held.focus()
+}
+media.addEventListener('change', onWidth)
+onUnmounted(() => media.removeEventListener('change', onWidth))
+
+// What left the set does not open again if it comes back.
+watch(tracks, (now) => {
+  if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
+})
+
+/** Where each entry is, as read: a move not saved yet changes nothing in the detail. */
+function placed(id: string) {
+  const index = entries.value.findIndex((entry) => entry.id === id)
+  const phase = set.value!.phases[placeOf(set.value!.phases, id).phase]!.key
+  return { phase, position: index + 1, total: entries.value.length, previous: entries.value[index - 1] }
+}
+
+async function openDetail(id: string) {
+  openId.value = id
+  await nextTick()
+  detail.value?.[0]?.reveal()
+}
+
+async function closeDetail() {
+  const id = openId.value!
+  openId.value = null
+  await focusOn(id, 'open')
+}
+
+const toggleDetail = (id: string) => (openId.value === id ? closeDetail() : openDetail(id))
+
+function stepDetail(by: -1 | 1) {
+  const next = tracks.value[tracks.value.findIndex((track) => track.id === openId.value) + by]
+  if (next) openDetail(next.id)
+}
 
 const menuId = ref<string | null>(null)
 const menuEntry = computed(() => tracks.value.find((track) => track.id === menuId.value))
@@ -151,13 +200,6 @@ function askAlternatives(entry: SetEntry, phase: PhaseKey) {
   alternativesDialog.value?.open({ setId, entryId: entry.id, revision, title, phase })
 }
 
-function alternativesFromMenu() {
-  const entry = menuEntry.value!
-  const phase = set.value!.phases[placeOf(set.value!.phases, entry.id).phase]!.key
-  menu.value?.close()
-  askAlternatives(entry, phase)
-}
-
 function askRegenerate() {
   if (busy() || !free.value) return
   regenerateDialog.value?.open()
@@ -190,109 +232,132 @@ onMounted(async () => {
       <div><button type="button" class="btn" @click="reload">{{ t('set.failed.reload') }}</button></div>
     </AppNotice>
 
-    <div v-else-if="set" class="grid items-start gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-10">
-      <section class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4" :aria-label="t('set.summaryLabel')">
-        <div class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h1 ref="title" tabindex="-1" class="min-w-0 text-[1.75rem] leading-tight font-bold wrap-anywhere">
-              {{ set.name }}
-            </h1>
-            <button type="button" class="btn text-sm" :aria-disabled="editing" @click="editing || renameDialog?.open()">{{ t('set.rename.open') }}</button>
-          </div>
-          <p class="text-sm tabular-nums">
-            {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
-            {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
-          </p>
-        </div>
-        <SetLine
-          v-if="set.missingArtists.length"
-          :title="t('set.incomplete.line')"
-          :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
-        />
-        <SetCurve :phases="set.phases" :bpm="set.bpm" />
-        <p v-if="warnings || noData" class="text-sm">
-          <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
-          <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
-        </p>
-        <ExportPanel
-          :key="set.id"
-          :set-id="set.id"
-          :name="set.name"
-          :tracks="tracks.length"
-          :gaps="gaps"
-          :exported="set.export"
-          :busy="editing || grabbed"
-          @done="set.export = $event"
-          @reread="rereadExport"
-          @expired="router.push('/entrar')"
-          @missing="gone"
-        />
-        <div class="flex flex-col gap-2">
-          <button
-            type="button"
-            class="btn self-start"
-            data-regenerate
-            :aria-disabled="editing || !free"
-            :aria-describedby="free ? undefined : 'nothing-to-regenerate'"
-            @click="askRegenerate"
-          >
-            {{ t('set.regenerate.open') }}
-          </button>
-          <p v-if="!free" id="nothing-to-regenerate" class="text-sm">
-            {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
-          </p>
-        </div>
-        <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
-      </section>
-
-      <section class="flex min-w-0 flex-col" :aria-label="t('set.list')">
-        <h2 class="sr-only">{{ t('set.list') }}</h2>
-        <div v-if="unread" ref="unreadBox" tabindex="-1">
-          <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
-        </div>
-        <p id="move-hint" class="sr-only">{{ t('set.edit.moveHint') }}</p>
-        <PhaseCard
-          v-for="(phase, phaseIndex) in shown"
-          :key="phase.key"
-          :phase="phase"
-          :phase-index="phaseIndex"
-          :lead="transitionOf(phase.entries[0])"
-          :disabled="editing || grabbed"
-          @drop="onDrop"
+    <!-- The foot stays out of the grid: the sticky column ends where the grid does. -->
+    <div v-else-if="set" class="flex flex-col gap-8">
+      <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-10">
+        <!-- With a track open it may not fit the window: then it scrolls by itself. -->
+        <section
+          class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4"
+          :class="openId && 'scrollbar-slim lg:-m-1.5 lg:max-h-[calc(100dvh-var(--sp-20))] lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0'"
+          :aria-label="t('set.summaryLabel')"
         >
-          <template #default="{ entry, index }">
-            <!-- The one before the first track goes above the name of the phase. -->
-            <TransitionRow v-if="index && transitionOf(entry)" :transition="transitionOf(entry)!" />
-            <TrackRow
-              v-if="entry.type === 'track'"
-              :entry="entry"
-              :phase="phase.key"
-              :moved="moving?.id === entry.id"
-              :grabbed="grabbed"
-              :editing="editing"
-              @pin="pin(entry.id, $event)"
-              @remove="removeEntry(entry)"
-              @alternatives="askAlternatives(entry, phase.key)"
-              @write="askCorrection(entry)"
-              @menu="openMenu(entry.id)"
-              @handle-key="onHandleKey($event, entry.id)"
-              @handle-blur="onHandleBlur"
-            />
-            <GapCard
-              v-else
-              :entry="entry"
-              :minutes="set.trackMinutes"
-              :allow-repeated="set.settings.allowRepeated"
-              :settings="sameSettings"
-              :editing="editing"
-              @alternatives="askAlternatives(entry, phase.key)"
-              @remove="removeEntry(entry)"
-            />
-          </template>
-        </PhaseCard>
-      </section>
+          <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h1 ref="title" tabindex="-1" class="min-w-0 text-[1.75rem] leading-tight font-bold wrap-anywhere">
+                {{ set.name }}
+              </h1>
+              <button type="button" class="btn text-sm" :aria-disabled="editing" @click="editing || renameDialog?.open()">{{ t('set.rename.open') }}</button>
+            </div>
+            <p class="text-sm tabular-nums">
+              {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
+              {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
+            </p>
+          </div>
+          <SetLine
+            v-if="set.missingArtists.length"
+            :title="t('set.incomplete.line')"
+            :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
+          />
+          <SetCurve :phases="set.phases" :bpm="set.bpm" />
+          <div ref="detailSlot" class="empty:hidden" />
+          <p v-if="warnings || noData" class="text-sm">
+            <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
+            <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
+          </p>
+          <ExportPanel
+            :key="set.id"
+            :set-id="set.id"
+            :name="set.name"
+            :tracks="tracks.length"
+            :gaps="gaps"
+            :exported="set.export"
+            :busy="editing || grabbed"
+            @done="set.export = $event"
+            @reread="rereadExport"
+            @expired="router.push('/entrar')"
+            @missing="gone"
+          />
+          <div class="flex flex-col gap-2">
+            <button
+              type="button"
+              class="btn self-start"
+              data-regenerate
+              :aria-disabled="editing || !free"
+              :aria-describedby="free ? undefined : 'nothing-to-regenerate'"
+              @click="askRegenerate"
+            >
+              {{ t('set.regenerate.open') }}
+            </button>
+            <p v-if="!free" id="nothing-to-regenerate" class="text-sm">
+              {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
+            </p>
+          </div>
+          <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
+        </section>
 
-      <div class="border-t border-edge pt-5 lg:col-span-2">
+        <section class="flex min-w-0 flex-col" :aria-label="t('set.list')">
+          <h2 class="sr-only">{{ t('set.list') }}</h2>
+          <div v-if="unread" ref="unreadBox" tabindex="-1">
+            <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
+          </div>
+          <p id="move-hint" class="sr-only">{{ t('set.edit.moveHint') }}</p>
+          <PhaseCard
+            v-for="(phase, phaseIndex) in shown"
+            :key="phase.key"
+            :phase="phase"
+            :phase-index="phaseIndex"
+            :lead="transitionOf(phase.entries[0])"
+            :disabled="editing || grabbed"
+            @drop="onDrop"
+          >
+            <template #default="{ entry, index }">
+              <!-- The one before the first track goes above the name of the phase. -->
+              <TransitionRow v-if="index && transitionOf(entry)" :transition="transitionOf(entry)!" />
+              <TrackRow
+                v-if="entry.type === 'track'"
+                :entry="entry"
+                :phase="phase.key"
+                :moved="moving?.id === entry.id"
+                :grabbed="grabbed"
+                :editing="editing"
+                :open="openId === entry.id"
+                @toggle="toggleDetail(entry.id)"
+                @close="closeDetail"
+                @write="askCorrection(entry)"
+                @handle-key="onHandleKey($event, entry.id)"
+                @handle-blur="onHandleBlur"
+              />
+              <!-- Keyed by the row, never by what pinning changes: it is not mounted again. -->
+              <Teleport v-if="entry.type === 'track' && openId === entry.id" :to="detailSlot" :disabled="!wide || !detailSlot">
+                <TrackDetail
+                  ref="detail"
+                  class="my-2"
+                  :entry="entry"
+                  v-bind="placed(entry.id)"
+                  :editing="editing || grabbed"
+                  @pin="pin(entry.id, $event)"
+                  @alternatives="askAlternatives(entry, placed(entry.id).phase)"
+                  @menu="openMenu(entry.id)"
+                  @close="closeDetail"
+                  @step="stepDetail"
+                />
+              </Teleport>
+              <GapCard
+                v-if="entry.type === 'gap'"
+                :entry="entry"
+                :minutes="set.trackMinutes"
+                :allow-repeated="set.settings.allowRepeated"
+                :settings="sameSettings"
+                :editing="editing"
+                @alternatives="askAlternatives(entry, phase.key)"
+                @remove="removeEntry(entry)"
+              />
+            </template>
+          </PhaseCard>
+        </section>
+      </div>
+
+      <div class="border-t border-edge pt-5">
         <button type="button" class="btn btn-danger" @click="deleteDialog?.open()">{{ t('set.delete.open') }}</button>
       </div>
     </div>
@@ -304,7 +369,6 @@ onMounted(async () => {
         ref="menu"
         :entry="menuEntry"
         :phases="set.phases"
-        @alternatives="alternativesFromMenu"
         @correct="correctFromMenu"
         @move="fromMenu"
         @remove="removeFromMenu"

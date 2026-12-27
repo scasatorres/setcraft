@@ -192,8 +192,6 @@
   },
   "tips": {
     "move": "Mover",
-    "pin": "Fijar",
-    "alternatives": "Alternativas",
     "remove": "Quitar",
     "more": "Más acciones"
   },
@@ -461,11 +459,9 @@
       "gapMark": "? hueco"
     },
     "edit": {
-      "pin": "Fijar {title}",
       "pinned": "Fijada",
       "move": "Mover {title}",
       "moveHint": "Intro para coger, flechas para mover, Intro para soltar o Escape para cancelar.",
-      "remove": "Quitar {title}",
       "more": "Más acciones para {title}",
       "up": "Subir una posición",
       "down": "Bajar una posición",
@@ -533,8 +529,6 @@
       "done": "«{name}» borrada"
     },
     "alternatives": {
-      "ask": "Pedir alternativas",
-      "of": "Alternativas a {title}",
       "title": "Alternativas a «{title}»",
       "gapTitle": "Candidatas para el hueco",
       "text": "Candidatas de {phase} que encajan entre la anterior y la siguiente.",
@@ -689,6 +683,23 @@
         "counted": "La lista está incompleta: solo hay confirmación de {added} de {total} canciones. No la cargues en rekordbox hasta completarla.",
         "text": "La lista está incompleta. No la cargues en rekordbox hasta completarla."
       }
+    },
+    "detail": {
+      "open": "Ver la ficha de {title}",
+      "of": "Ficha de {title}",
+      "position": "{phase}, {n} de {total}",
+      "close": "Cerrar la canción",
+      "closeTip": "Cerrar (Esc)",
+      "pin": "Fijar",
+      "pinHelp": "No cambia al regenerar",
+      "alternatives": "Alternativas",
+      "bpm": "BPM",
+      "energy": "Energía",
+      "unknown": "sin datos",
+      "entry": "Entrada",
+      "first": "Abre la sesión",
+      "afterGap": "Viene después de un hueco",
+      "from": "Desde «{title}»"
     }
   },
   "artists": {

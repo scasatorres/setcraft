@@ -3,6 +3,7 @@ import type { PhaseKey } from '@setcraft/shared'
 import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
 import { phaseColor } from '../phases'
+import { useToastsStore } from '../stores/toasts'
 
 defineProps<{
   entry: TrackEntry
@@ -13,26 +14,26 @@ defineProps<{
   grabbed: boolean
   /** An edit is waiting: nothing else is sent. */
   editing: boolean
+  /** Its detail is the one open. */
+  open: boolean
 }>()
 
 const emit = defineEmits<{
-  pin: [pinned: boolean]
-  remove: []
-  alternatives: []
+  toggle: []
+  close: []
   write: []
-  menu: []
   handleKey: [event: KeyboardEvent]
   handleBlur: []
 }>()
 
 const { t } = useI18n()
+const toasts = useToastsStore()
 
-const icons = {
-  move: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
-  pin: 'M9 3h6l-1 7 3 3v2H7v-2l3-3zM12 15v6',
-  remove: 'M6 6l12 12M18 6L6 18',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  swap: 'M7 7h12l-3-3M17 17H5l3 3',
+function onEscape(event: KeyboardEvent, open: boolean) {
+  // A notification goes first: it listens further out.
+  if (!open || toasts.current) return
+  event.preventDefault()
+  emit('close')
 }
 </script>
 
@@ -42,11 +43,24 @@ const icons = {
     :class="[
       phaseColor[phase].border,
       moved ? 'bg-raise outline-2 outline-neon outline-dashed' : entry.pinned && 'bg-linear-to-r from-neon/10 to-transparent',
+      open && !moved && 'bg-soft',
     ]"
   >
-    <div class="flex min-w-0 flex-col gap-1">
-      <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
-      <span class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
+    <!-- The whole block opens the detail: the button stretches over it, under its other controls. -->
+    <div class="relative flex min-w-0 flex-col gap-1">
+      <button
+        type="button"
+        data-action="open"
+        class="flex min-h-11 min-w-0 cursor-pointer flex-col justify-center text-left after:absolute after:inset-0"
+        :aria-label="t('set.detail.open', { title: entry.title })"
+        :aria-expanded="open"
+        :aria-current="open ? 'true' : undefined"
+        @click="emit('toggle')"
+        @keydown.esc="onEscape($event, open)"
+      >
+        <span class="font-semibold wrap-anywhere">{{ entry.title }}</span>
+        <span class="text-sm wrap-anywhere">{{ entry.artists.join(', ') }}</span>
+      </button>
       <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span v-if="entry.bpm !== null" class="text-xl font-[750] tabular-nums">
           {{ Math.round(entry.bpm) }}<span class="ml-1 text-xs font-medium">BPM</span>
@@ -61,7 +75,7 @@ const icons = {
           v-if="entry.bpm === null"
           type="button"
           data-action="write"
-          class="btn text-sm"
+          class="btn relative z-(--z-local) text-sm"
           aria-haspopup="dialog"
           :aria-label="t('set.correct.writeOf', { title: entry.title })"
           :aria-disabled="editing"
@@ -75,7 +89,7 @@ const icons = {
       <a
         :href="entry.url"
         rel="noreferrer"
-        class="inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
+        class="relative z-(--z-local) inline-flex min-h-11 items-center self-start text-sm text-neon underline underline-offset-3"
         :aria-label="t('set.openOf', { title: entry.title })"
       >
         {{ t('set.open') }}
@@ -97,62 +111,7 @@ const icons = {
         @blur="emit('handleBlur')"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-          <path :d="icons.move" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        data-action="pin"
-        class="btn w-11 px-0 text-muted aria-pressed:text-ink"
-        :aria-label="t('set.edit.pin', { title: entry.title })"
-        :data-tip="t('tips.pin')"
-        :aria-pressed="entry.pinned"
-        :aria-disabled="editing"
-        @click="emit('pin', !entry.pinned)"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" :fill="entry.pinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path :d="icons.pin" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        data-action="alternatives"
-        class="btn hidden w-11 px-0 text-muted lg:inline-flex"
-        :aria-label="t('set.alternatives.of', { title: entry.title })"
-        :data-tip="t('tips.alternatives')"
-        aria-haspopup="dialog"
-        :aria-disabled="editing"
-        @click="emit('alternatives')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path :d="icons.swap" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        data-action="remove"
-        class="btn btn-danger hidden w-11 px-0 lg:inline-flex"
-        :aria-label="t('set.edit.remove', { title: entry.title })"
-        :data-tip="t('tips.remove')"
-        :aria-disabled="editing"
-        @click="emit('remove')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path :d="icons.remove" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        data-action="more"
-        class="btn w-11 px-0 text-muted"
-        :aria-label="t('set.edit.more', { title: entry.title })"
-        :data-tip="t('tips.more')"
-        aria-haspopup="dialog"
-        :aria-disabled="editing"
-        @click="emit('menu')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-          <path :d="icons.more" />
+          <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
         </svg>
       </button>
     </div>

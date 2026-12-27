@@ -1,7 +1,7 @@
 // Steps shared by the set editing tests (slice 4a).
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { WEB } from './env'
-import { expect, origin, signIn, sql, test } from './helpers'
+import { expect, origin, signIn, sql } from './helpers'
 
 export interface Entry {
   id: string
@@ -84,20 +84,53 @@ export const titlesOf = (set: SetDetail) => entries(set).flatMap((e) => (e.type 
 export const marks = (page: Page) =>
   page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
 
-export const pinButton = (page: Page, title: string) => button(page, `Fijar ${title}`)
 export const moveHandle = (page: Page, title: string) => button(page, `Mover ${title}`)
-export const removeButton = (page: Page, title: string) => button(page, `Quitar ${title}`)
-export const moreActions = (page: Page, title: string, locale: 'es' | 'en' = 'es') =>
+type Locale = 'es' | 'en'
+/** The control of a row that opens its detail: there is one for every song on the list. */
+export const openButton = (page: Page, title: string, locale: Locale = 'es') =>
+  button(page, `${locale === 'es' ? 'Ver la ficha de' : 'Show details of'} ${title}`)
+export const detailOf = (page: Page, title: string, locale: Locale = 'es') =>
+  page.getByRole('article', { name: `${locale === 'es' ? 'Ficha de' : 'Details of'} ${title}`, exact: true })
+/** Only in the detail of the song. */
+export const moreActions = (page: Page, title: string, locale: Locale = 'es') =>
   button(page, `${locale === 'es' ? 'Más acciones para' : 'More actions for'} ${title}`)
+
+/** Opens the detail of a song, unless it is open already. */
+export async function openDetail(page: Page, title: string, locale: Locale = 'es') {
+  const opener = openButton(page, title, locale)
+  if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
+  const detail = detailOf(page, title, locale)
+  await expect(detail).toBeVisible()
+  return detail
+}
+
+/** The switch that pins a song, with its detail opened. */
+export async function pinButton(page: Page, title: string, locale: Locale = 'es') {
+  const detail = await openDetail(page, title, locale)
+  return detail.getByRole('switch', { name: locale === 'es' ? 'Fijar' : 'Pin', exact: true })
+}
+
+export async function openMore(page: Page, title: string, locale: Locale = 'es') {
+  await openDetail(page, title, locale)
+  return moreActions(page, title, locale)
+}
 
 /** Opens the actions of a song and presses one. */
 export async function fromMenu(page: Page, title: string, item: Locator) {
-  await moreActions(page, title).click()
+  await (await openMore(page, title)).click()
   await item.click()
 }
 
-/** Removes a song the way the screen size offers: its button, or the menu. */
-export async function removeSong(page: Page, title: string) {
-  if (test.info().project.name === 'mobile') await fromMenu(page, title, button(page, 'Quitar de esta sesión'))
-  else await removeButton(page, title).click()
+export const removeSong = (page: Page, title: string) => fromMenu(page, title, button(page, 'Quitar de esta sesión'))
+
+/** The same without a pointer. */
+export async function removeSongByKeyboard(page: Page, title: string) {
+  await (await openMore(page, title)).focus()
+  await page.keyboard.press('Enter')
+  await button(page, 'Quitar de esta sesión').focus()
+  await page.keyboard.press('Enter')
 }
+
+/** The marks of the rows, leaving out what the open detail repeats. */
+export const inRows = (page: Page, text: string) =>
+  page.getByText(text, { exact: true }).and(page.locator(':not([data-detail] *)'))

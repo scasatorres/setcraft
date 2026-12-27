@@ -1,0 +1,178 @@
+<script setup lang="ts">
+import type { PhaseKey, SetEntry } from '@setcraft/shared'
+import { computed, useId, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { TrackEntry } from '../entries'
+import { useToastsStore } from '../stores/toasts'
+import { useTransitionText } from '../useTransitionText'
+import SwitchControl from './SwitchControl.vue'
+
+/** An opened track: what it is, where it comes from and what can be done with it. */
+const props = defineProps<{
+  entry: TrackEntry
+  phase: PhaseKey
+  /** Its place in the whole set, from 1. */
+  position: number
+  total: number
+  previous: SetEntry | undefined
+  /** An edit is waiting: nothing else is sent. */
+  editing: boolean
+}>()
+
+const emit = defineEmits<{
+  pin: [pinned: boolean]
+  alternatives: []
+  menu: []
+  close: []
+  /** To the track before or after it. */
+  step: [by: -1 | 1]
+}>()
+
+const { t } = useI18n()
+const toasts = useToastsStore()
+const transitionText = useTransitionText()
+const helpId = useId()
+const root = useTemplateRef<HTMLElement>('root')
+const heading = useTemplateRef<HTMLHeadingElement>('heading')
+
+defineExpose({
+  /** For whoever opens it: the title takes the focus, and it is brought into view. */
+  reveal() {
+    heading.value?.focus({ preventScroll: true })
+    root.value?.scrollIntoView?.({ block: 'nearest' })
+  },
+})
+
+const stats = computed(() => {
+  const { bpm, camelot, energy } = props.entry
+  return [
+    { name: t('set.detail.bpm'), value: bpm === null ? null : Math.round(bpm) },
+    { name: t('set.key'), value: camelot },
+    { name: t('set.detail.energy'), value: energy === null ? null : Math.round(energy * 10) },
+  ]
+})
+
+const from = computed(() => {
+  const { previous, entry } = props
+  if (!previous) return { head: t('set.detail.entry'), text: t('set.detail.first') }
+  if (previous.type === 'gap') return { head: t('set.detail.entry'), text: t('set.detail.afterGap') }
+  return {
+    head: t('set.detail.from', { title: previous.title }),
+    text: entry.transition ? transitionText(entry.transition) : t('set.unchecked'),
+    warn: !!entry.transition?.warnings.length,
+  }
+})
+
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    // A notification goes first: it listens further out.
+    if (toasts.current) return
+    event.preventDefault()
+    emit('close')
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    emit('step', event.key === 'ArrowLeft' ? -1 : 1)
+  }
+}
+</script>
+
+<template>
+  <article
+    ref="root"
+    :data-detail="entry.id"
+    :aria-label="t('set.detail.of', { title: entry.title })"
+    class="glass-card gap-4! [@media(height<46rem)]:gap-2!"
+    @keydown="onKey"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <p class="min-w-0 text-12 font-strong leading-tight text-muted">
+        {{ t('set.detail.position', { phase: t(`phases.${phase}`), n: position, total }) }}
+      </p>
+      <div class="flex shrink-0 gap-2">
+        <button
+          type="button"
+          data-action="more"
+          class="btn btn-line w-11 px-0"
+          :aria-label="t('set.edit.more', { title: entry.title })"
+          :data-tip="t('tips.more')"
+          aria-haspopup="dialog"
+          :aria-disabled="editing"
+          @click="emit('menu')"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-action="close"
+          class="btn btn-line w-11 px-0"
+          :aria-label="t('set.detail.close')"
+          :data-tip="t('set.detail.closeTip')"
+          @click="emit('close')"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-1 wrap-anywhere">
+      <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ entry.title }}</h2>
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>{{ entry.artists.join(', ') }}</span>
+        <span v-if="entry.pinned" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
+        <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
+      </p>
+    </div>
+
+    <dl class="grid grid-cols-3">
+      <div v-for="stat in stats" :key="stat.name" class="flex min-w-0 flex-col gap-0.5 border-hair not-first:border-l not-first:pl-3">
+        <dt class="text-12 leading-tight text-muted">{{ stat.name }}</dt>
+        <dd class="text-24 font-heavy leading-tight tracking-display tabular-nums">
+          <template v-if="stat.value !== null">{{ stat.value }}</template>
+          <template v-else><span aria-hidden="true">?</span><span class="sr-only">{{ t('set.detail.unknown') }}</span></template>
+        </dd>
+      </div>
+    </dl>
+
+    <p data-from class="flex items-start gap-2 rounded-row border border-hair px-2.5 py-1.5 text-13 leading-tight wrap-anywhere" :class="from.warn && 'border-l-3 border-l-ink'">
+      <span v-if="from.warn" aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
+      <span class="flex min-w-0 flex-col">
+        <span class="text-muted">{{ from.head }}</span>
+        <strong class="font-strong">{{ from.text }}</strong>
+      </span>
+    </p>
+
+    <div class="flex flex-col gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <!-- The gap leaves room for the focus ring of the switch. -->
+        <div class="flex flex-col gap-1.5">
+          <SwitchControl
+            data-action="pin"
+            :label="t('set.detail.pin')"
+            :model-value="entry.pinned"
+            :aria-describedby="helpId"
+            :aria-disabled="editing"
+            @update:model-value="emit('pin', $event)"
+          />
+          <p :id="helpId" class="text-12 leading-tight text-muted">{{ t('set.detail.pinHelp') }}</p>
+        </div>
+        <button
+          type="button"
+          data-action="alternatives"
+          class="btn btn-line"
+          aria-haspopup="dialog"
+          :aria-disabled="editing"
+          @click="emit('alternatives')"
+        >
+          {{ t('set.detail.alternatives') }}
+        </button>
+      </div>
+      <a :href="entry.url" rel="noreferrer" class="btn btn-line" :aria-label="t('set.openOf', { title: entry.title })">
+        {{ t('set.open') }}
+      </a>
+    </div>
+  </article>
+</template>

@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 5 (export to Spotify), on screen.
 import type { Page } from '@playwright/test'
 import { expect, goTo, signIn, spotifyMode, sql, test } from './helpers'
-import { createSet, entries, fromMenu, moreActions, read } from './set-edit'
+import { createSet, entries, fromMenu, openButton, read } from './set-edit'
 import { deleteInSpotify, tracker, uris } from './set-export'
 
 let problems: string[] = []
@@ -92,7 +92,7 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
   // A song removed with the screen open: the update says so and sends what is left.
   const gone = entries(await read(page.request, id))[0]!.title!
   await fromMenu(page, gone, button(page, 'Quitar de esta sesión'))
-  await expect(moreActions(page, gone)).toHaveCount(0)
+  await expect(openButton(page, gone)).toHaveCount(0)
   const left = await uris(id)
   expect(left).toHaveLength(expected.length - 1)
 

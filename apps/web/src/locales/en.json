@@ -192,8 +192,6 @@
   },
   "tips": {
     "move": "Move",
-    "pin": "Pin",
-    "alternatives": "Alternatives",
     "remove": "Remove",
     "more": "More actions"
   },
@@ -461,11 +459,9 @@
       "gapMark": "? gap"
     },
     "edit": {
-      "pin": "Pin {title}",
       "pinned": "Pinned",
       "move": "Move {title}",
       "moveHint": "Enter to grab, arrows to move, Enter to drop or Escape to cancel.",
-      "remove": "Remove {title}",
       "more": "More actions for {title}",
       "up": "Move up one place",
       "down": "Move down one place",
@@ -533,8 +529,6 @@
       "done": "“{name}” deleted"
     },
     "alternatives": {
-      "ask": "Ask for alternatives",
-      "of": "Alternatives to {title}",
       "title": "Alternatives to “{title}”",
       "gapTitle": "Candidates for the gap",
       "text": "{phase} candidates that fit between the previous and the next track.",
@@ -689,6 +683,23 @@
         "counted": "The playlist is incomplete: only {added} of {total} tracks are confirmed. Do not load it into rekordbox until it is complete.",
         "text": "The playlist is incomplete. Do not load it into rekordbox until it is complete."
       }
+    },
+    "detail": {
+      "open": "Show details of {title}",
+      "of": "Details of {title}",
+      "position": "{phase}, {n} of {total}",
+      "close": "Close the track",
+      "closeTip": "Close (Esc)",
+      "pin": "Pin",
+      "pinHelp": "Stays when you regenerate",
+      "alternatives": "Alternatives",
+      "bpm": "BPM",
+      "energy": "Energy",
+      "unknown": "no data",
+      "entry": "Start",
+      "first": "Opens the set",
+      "afterGap": "Comes after a gap",
+      "from": "From “{title}”"
     }
   },
   "artists": {
