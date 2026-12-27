@@ -472,3 +472,57 @@ for (const [width, height] of [[375, 667], [390, 844]] as const) {
     })
   }
 }
+
+test('the answer is lost with a sheet open: the sheet closes and the notice is focused', async ({ page }) => {
+  await openCreate(page)
+  let lose = () => {}
+  const held = new Promise<void>((resolve) => (lose = resolve))
+  await page.route('**/api/sets', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.abort()
+  })
+  await submit(page).click()
+  await openControl(page, 'duration')
+  await expect(sheet(page)).toHaveCount(1)
+  lose()
+  await expect(sheet(page)).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'No sabemos si se ha creado' })).toBeFocused()
+})
+
+test('sending from a field of a sheet closes it', async ({ page }) => {
+  await openCreate(page)
+  await page.route('**/api/sets', (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
+  await openControl(page, 'duration')
+  await page.locator('#duration').press('Enter')
+  await expect(sheet(page)).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'No sabemos si se ha creado' })).toBeFocused()
+})
+
+for (const [width, height, lost] of [[844, 390, false], [375, 667, true]] as const) {
+  test(`the foot of ${width}x${height} never covers what has the focus`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openCreate(page)
+    if (lost) {
+      await page.route('**/api/sets', (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
+      await submit(page).click()
+      await expect(page.getByText('No sabemos si se ha creado')).toBeVisible()
+    }
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.locator('[data-token="duration"]').focus()
+    let rows = 0
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab')
+      const seen = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement
+        const foot = document.querySelector('[data-foot]')!
+        if (!el.matches('[data-token], [data-tape]')) return null
+        return { name: el.textContent!.trim().slice(0, 30), row: el.matches('[data-tape]'), over: el.getBoundingClientRect().bottom - foot.getBoundingClientRect().top }
+      })
+      if (!seen) continue
+      if (seen.row) rows++
+      expect(seen.over, seen.name).toBeLessThanOrEqual(1)
+    }
+    expect(rows).toBeGreaterThanOrEqual(5)
+  })
+}

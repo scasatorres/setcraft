@@ -332,6 +332,8 @@ async function create() {
   // The limit is said again to whoever presses again.
   if (failure.value === 'limit') return sayFailure()
   if (blocked.value) return
+  // A sheet would hide the progress, and Enter in one of its fields sends from it.
+  sheet.value?.close(false)
   busy.value = true
   failure.value = null
   toasts.dismiss(said)
@@ -349,6 +351,8 @@ async function create() {
   if (result === 'expired') return router.push('/entrar')
   if (typeof result !== 'string') return router.push(`/sesiones/${result.id}`)
   failure.value = result
+  // One opened while waiting would leave the notice behind a modal.
+  sheet.value?.close(false)
   sayFailure()
   await nextTick()
   unconfirmed.value?.focus()
@@ -511,7 +515,7 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidde
 
       <!-- A desktop keeps room for the notices: whatever they say, the sentence and the open card do not move. -->
       <!-- On a phone it stays at the foot of the screen, with the phases giving up the room of its notices. -->
-      <div class="flex min-w-0 flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-2 max-lg:-mx-2 max-lg:bg-canvas max-lg:px-2 max-lg:pt-1 max-lg:pb-[max(var(--sp-8),env(safe-area-inset-bottom))] max-lg:xs:-mx-4 max-lg:xs:px-4 lg:col-start-1 lg:row-start-2 lg:h-44 lg:gap-3">
+      <div data-foot class="flex min-w-0 flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-2 max-lg:-mx-2 max-lg:bg-canvas max-lg:px-2 max-lg:pt-1 max-lg:pb-[max(var(--sp-8),env(safe-area-inset-bottom))] max-lg:xs:-mx-4 max-lg:xs:px-4 lg:col-start-1 lg:row-start-2 lg:h-44 lg:gap-3">
         <div data-notices class="flex flex-col gap-3 empty:hidden lg:-m-1.5 lg:flex! lg:min-h-0 lg:flex-1 lg:justify-end-safe lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0">
           <div
             v-if="failure === 'unconfirmed'"

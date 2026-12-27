@@ -247,6 +247,16 @@ main :is(a, button, input, select, textarea, summary, [tabindex]) {
   scroll-margin-top: var(--below-toast, 0px);
 }
 
+/* The foot of «Crear» on a phone is stuck to the screen: what gets the focus is scrolled to above it. */
+@media (width < 64rem) {
+  :root:has([data-foot]) {
+    scroll-padding-bottom: 6rem;
+  }
+  :root:has([data-foot] [data-notices] > *) {
+    scroll-padding-bottom: 14rem;
+  }
+}
+
 /* Notification: comes down and leaves upwards; the one leaving stays under the one coming in. */
 .toast-enter-active {
   transition: opacity var(--dur-320) var(--spring), translate var(--dur-320) var(--spring);
