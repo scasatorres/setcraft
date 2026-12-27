@@ -90,7 +90,9 @@ export const useSessionStore = defineStore('session', () => {
     pending = { ...pending, ...change }
     const mine = ++changes
     // Signed out while the request was on its way: there is nothing left to say.
-    const failed = () => (status.value === 'signedIn' ? 'failed' : 'superseded')
+    // Unreachable is not signed out: the choice is still pending, so say so.
+    const gone = () => status.value === 'signedOut' || status.value === 'expired'
+    const failed = () => (gone() ? 'superseded' : 'failed')
     const save = async (): Promise<'saved' | 'superseded' | 'expired' | 'failed'> => {
       // A later choice carries this one, or the session is over.
       if (mine !== changes) return 'superseded'
@@ -101,7 +103,7 @@ export const useSessionStore = defineStore('session', () => {
       try {
         const response = await request('/api/me/appearance', 'PATCH', sent)
         if (response.status === 401) {
-          if (status.value !== 'signedIn') return 'superseded'
+          if (gone()) return 'superseded'
           end('expired')
           return 'expired'
         }

@@ -16,6 +16,7 @@ interface Sent {
 let account: { theme?: string; glass?: boolean }
 let signedIn: boolean
 let sent: Sent[]
+let unreachable: boolean
 let view: VueWrapper
 
 async function open(canGlass = true) {
@@ -25,6 +26,7 @@ async function open(canGlass = true) {
   await import('../public/theme.js')
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url === '/api/me') {
+      if (unreachable) return Promise.reject(new TypeError('offline'))
       return Promise.resolve(
         signedIn
           ? Response.json({ role: 'member', ...account })
@@ -58,6 +60,7 @@ beforeEach(() => {
   account = {}
   signedIn = true
   sent = []
+  unreachable = false
   vi.resetModules()
 })
 afterEach(() => {
@@ -220,4 +223,16 @@ it('says nothing about a save that fails after signing out', async () => {
   await sent[0]!.answer(500)
 
   expect(toast()).not.toContain(FAILED)
+})
+
+it('still says a save failed when the server cannot be reached', async () => {
+  const router = await open()
+  await theme('dark').setValue()
+  unreachable = true
+  await router.push('/')
+  await flushPromises()
+
+  await sent[0]!.answer(500)
+
+  expect(toast()).toContain(FAILED)
 })
