@@ -46,9 +46,9 @@ export const live = (page: Page, locator: Locator) => locator.and(page.locator('
 
 /** Takes away the notification, which sits over the header of narrow screens. */
 export async function dismissNotification(page: Page) {
-  const notification = page.locator('[data-toast]:not([inert])')
-  if (!(await notification.count())) return
-  await page.keyboard.press('Escape')
+  const notification = page.locator('[data-toast]')
+  if (await notification.and(page.locator(':not([inert])')).count()) await page.keyboard.press('Escape')
+  // Gone, not just leaving: it fades even with reduced motion.
   await expect(notification).toHaveCount(0)
 }
 
