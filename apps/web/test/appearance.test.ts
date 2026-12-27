@@ -208,3 +208,16 @@ it('disables the switch and says why where the browser cannot blur', async () =>
   const hint = document.getElementById(glass().attributes('aria-describedby')!)!
   expect(hint.textContent).toContain('Este navegador no puede mostrarlas.')
 })
+
+it('says nothing about a save that fails after signing out', async () => {
+  const router = await open()
+  await theme('dark').setValue()
+  signedIn = false
+  await router.push('/')
+  await router.push('/cuenta')
+  await flushPromises()
+
+  await sent[0]!.answer(500)
+
+  expect(toast()).not.toContain(FAILED)
+})

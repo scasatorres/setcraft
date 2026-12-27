@@ -89,6 +89,8 @@ export const useSessionStore = defineStore('session', () => {
     paint({ ...appearance.value, ...change })
     pending = { ...pending, ...change }
     const mine = ++changes
+    // Signed out while the request was on its way: there is nothing left to say.
+    const failed = () => (status.value === 'signedIn' ? 'failed' : 'superseded')
     const save = async (): Promise<'saved' | 'superseded' | 'expired' | 'failed'> => {
       // A later choice carries this one, or the session is over.
       if (mine !== changes) return 'superseded'
@@ -99,12 +101,13 @@ export const useSessionStore = defineStore('session', () => {
       try {
         const response = await request('/api/me/appearance', 'PATCH', sent)
         if (response.status === 401) {
-          if (status.value === 'signedIn') end('expired')
+          if (status.value !== 'signedIn') return 'superseded'
+          end('expired')
           return 'expired'
         }
-        if (!response.ok) return 'failed'
+        if (!response.ok) return failed()
       } catch {
-        return 'failed'
+        return failed()
       }
       for (const field of fields) if (pending[field] === sent[field]) delete pending[field]
       return 'saved'
