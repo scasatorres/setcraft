@@ -16,12 +16,12 @@ import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch }
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { noAddition } from '../additions'
-import AppNotice from '../components/AppNotice.vue'
 import ArtistPanel from '../components/ArtistPanel.vue'
 import PhaseSettings from '../components/PhaseSettings.vue'
 import PopularitySlider from '../components/PopularitySlider.vue'
 import { useArtistsStore } from '../stores/artists'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
+import { useToastsStore } from '../stores/toasts'
 import {
   phaseForms,
   phaseSettings,
@@ -37,6 +37,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
 const artistsStore = useArtistsStore()
+const toasts = useToastsStore()
 
 // A set may hand over its settings in the address: only the valid ones are taken.
 const asked = profileIdSchema.safeParse(route.query.profile)
@@ -67,7 +68,7 @@ const busy = ref(false)
 const failure = ref<Exclude<CreateFailure, 'expired'> | null>(null)
 const durationField = useTemplateRef<HTMLInputElement>('durationField')
 const bpmField = useTemplateRef<HTMLInputElement>('bpmField')
-const notice = useTemplateRef<HTMLDivElement>('notice')
+const unconfirmed = useTemplateRef<HTMLDivElement>('unconfirmed')
 const perTrackField = useTemplateRef<HTMLInputElement>('perTrackField')
 const panel = useTemplateRef('panel')
 const phasePanel = useTemplateRef('phasePanel')
@@ -175,7 +176,23 @@ function step(by: number) {
 
 // Whoever leaves while it is being made is not dragged back.
 let left = false
-onUnmounted(() => (left = true))
+/** The notification of why it could not be created. */
+let said: number | undefined
+onUnmounted(() => {
+  left = true
+  toasts.dismiss(said)
+})
+
+/** Not knowing whether it was created stays in the page; the rest is told and passes. */
+function sayFailure() {
+  const reason = failure.value
+  if (!reason || reason === 'unconfirmed') return
+  said = toasts.notify({
+    kind: reason === 'limit' ? 'warning' : 'error',
+    title: t(`create.failures.${reason}.title`),
+    text: t(`create.failures.${reason}.text`),
+  })
+}
 
 async function create() {
   if (minutes.value === null) return durationField.value?.focus()
@@ -183,9 +200,12 @@ async function create() {
   if (bpm.value === null) return bpmField.value?.focus()
   if (badPhases.value) return phasePanel.value?.focusInvalid()
   if (badArtists.value) return panel.value?.focus()
+  // The limit is said again to whoever presses again.
+  if (failure.value === 'limit') return sayFailure()
   if (blocked.value) return
   busy.value = true
   failure.value = null
+  toasts.dismiss(said)
   const day = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short' }).format(new Date())
   const result = await store.create({
     profile: profile.value,
@@ -200,8 +220,9 @@ async function create() {
   if (result === 'expired') return router.push('/entrar')
   if (typeof result !== 'string') return router.push(`/sesiones/${result.id}`)
   failure.value = result
+  sayFailure()
   await nextTick()
-  notice.value?.focus()
+  unconfirmed.value?.focus()
 }
 
 const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-2 aria-invalid:border-down'
@@ -240,7 +261,7 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="minutes === null"
                 :aria-describedby="minutes === null ? 'duration-error' : undefined"
               />
-              <span v-if="minutes === null" id="duration-error" class="text-sm font-medium text-down">
+              <span v-if="minutes === null" id="duration-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
                 {{ t('create.durationError', SET_LIMITS.duration) }}
               </span>
             </div>
@@ -256,16 +277,16 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="badPerTrack"
                 :aria-describedby="badPerTrack ? 'per-track-error' : undefined"
               />
-              <span v-if="badPerTrack" id="per-track-error" class="text-sm font-medium text-down">
+              <span v-if="badPerTrack" id="per-track-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
                 {{ tooLong ? t('create.perTrackTooLong', phases.length) : t('create.perTrackError', SET_LIMITS.trackMinutes) }}
               </span>
             </div>
           </div>
-          <p v-if="minutes !== null && !badPerTrack" class="text-sm text-muted">{{ t('create.about', count) }}</p>
+          <p v-if="minutes !== null && !badPerTrack" class="text-sm">{{ t('create.about', count) }}</p>
           <div class="flex flex-col gap-1">
             <label for="bpm" class="text-[0.9375rem] font-semibold">{{ t('create.bpm') }}</label>
             <div class="flex gap-1">
-              <button type="button" class="btn px-0" :aria-label="t('create.lower')" @click="step(-1)">
+              <button type="button" class="btn w-11 px-0" :aria-label="t('create.lower')" :data-tip="t('create.lower')" @click="step(-1)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <path d="M5 12h14" />
                 </svg>
@@ -281,18 +302,18 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
                 :aria-invalid="bpm === null"
                 :aria-describedby="bpm === null ? 'bpm-error' : undefined"
               />
-              <button type="button" class="btn px-0" :aria-label="t('create.raise')" @click="step(1)">
+              <button type="button" class="btn w-11 px-0" :aria-label="t('create.raise')" :data-tip="t('create.raise')" @click="step(1)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
             </div>
-            <span v-if="bpm === null" id="bpm-error" class="text-sm font-medium text-down">
+            <span v-if="bpm === null" id="bpm-error" class="rounded-lg bg-surface px-2 text-sm font-medium text-down">
               {{ t('create.bpmError', SET_LIMITS.bpm) }}
             </span>
           </div>
           <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
-          <p class="text-sm text-muted">{{ t('create.split') }}</p>
+          <p class="text-sm">{{ t('create.split') }}</p>
         </div>
 
         <PhaseSettings
@@ -307,13 +328,13 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           @remove="(key) => removePhase(profile, tuning, key)"
           @restore="(key) => restorePhase(profile, tuning, key)"
         />
-        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="-mt-5 text-sm text-muted">{{ t('create.breather') }}</p>
+        <p v-if="profile === 'techno' && !tuning.removed.includes('peak')" class="-mt-5 text-sm">{{ t('create.breather') }}</p>
 
         <label class="flex min-h-11 cursor-pointer items-center gap-3">
           <input v-model="allowRepeated" type="checkbox" class="size-5 shrink-0 accent-neon" aria-describedby="repeated-hint" />
           <span class="flex flex-col">
             <span class="font-semibold">{{ t('create.allowRepeated') }}</span>
-            <span id="repeated-hint" class="text-sm text-muted">{{ t('create.allowRepeatedHint') }}</span>
+            <span id="repeated-hint" class="text-sm">{{ t('create.allowRepeatedHint') }}</span>
           </span>
         </label>
       </div>
@@ -333,24 +354,26 @@ const field = 'min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-
           @restore="change(() => [...lists[profile]!.initial])"
           @reload="loadArtists(profile)"
         />
-        <div v-if="failure" ref="notice" tabindex="-1">
-          <AppNotice
-            :kind="failure === 'limit' || failure === 'unconfirmed' ? 'warning' : 'error'"
-            :title="t(`create.failures.${failure}.title`)"
-            :text="t(`create.failures.${failure}.text`)"
-          >
-            <RouterLink v-if="failure === 'unconfirmed'" to="/" class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3">
-              {{ t('set.toList') }}
-            </RouterLink>
-          </AppNotice>
+        <div
+          v-if="failure === 'unconfirmed'"
+          ref="unconfirmed"
+          tabindex="-1"
+          role="status"
+          class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-row border border-l-3 border-hair border-l-ink bg-surface px-3 py-2 text-13 leading-tight"
+        >
+          <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
+          <p class="min-w-0 flex-1">
+            <strong class="font-strong">{{ t('create.failures.unconfirmed.title') }}</strong>. {{ t('create.failures.unconfirmed.text') }}
+          </p>
+          <RouterLink to="/" class="btn btn-line">{{ t('set.toList') }}</RouterLink>
         </div>
         <div v-if="busy" role="status" class="flex flex-col gap-2">
           <strong>{{ t('create.creating') }}</strong>
           <progress class="h-2.5 w-full accent-neon" />
-          <p class="text-sm text-muted">{{ t('create.wait') }}</p>
+          <p class="text-sm">{{ t('create.wait') }}</p>
         </div>
         <button type="submit" class="btn btn-primary w-full" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined">{{ t('create.submit') }}</button>
-        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm text-muted" aria-live="polite">{{ t('create.checkingArtist') }}</p>
+        <p v-if="additions[profile].adding" id="artists-checking" class="text-sm" aria-live="polite">{{ t('create.checkingArtist') }}</p>
       </div>
     </form>
   </main>

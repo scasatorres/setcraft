@@ -89,6 +89,9 @@ const detail = {
   ],
 }
 
+/** What the notification says, if there is one. */
+const toast = () => document.querySelector('[data-toast]')?.textContent?.replace(/\s+/g, ' ').trim()
+
 const submit = async (view: Awaited<ReturnType<typeof open>>['view']) => {
   await view.find('form').trigger('submit')
   await flushPromises()
@@ -144,10 +147,26 @@ describe('creating a set', () => {
 
     await submit(view)
 
-    expect(view.text()).toContain(text)
-    expect(document.activeElement?.textContent).toContain(text)
+    expect(toast()).toContain(text)
+    expect(document.querySelector('[data-toast]')!.getAttribute('role')).toBe(status === 429 ? null : 'alert')
     expect((view.find('#duration').element as HTMLInputElement).value).toBe('45')
     expect(router.currentRoute.value.path).toBe('/crear')
+  })
+
+  it('says the daily limit again to whoever presses again, without asking', async () => {
+    const answer = vi.fn(() => Response.json({ error: 'too_many_sets' }, { status: 429 }))
+    const { view } = await open('/crear', answer)
+    await submit(view)
+    const card = document.querySelector('[data-toast]')!
+    card.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 60 }))
+    card.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 0 }))
+    await flushPromises()
+    expect(toast()).toBeUndefined()
+
+    await submit(view)
+
+    expect(toast()).toContain('Has llegado al límite de hoy')
+    expect(answer).toHaveBeenCalledTimes(1)
   })
 
   it('warns that it may exist when no answer comes', async () => {
@@ -158,6 +177,10 @@ describe('creating a set', () => {
     await submit(view)
 
     expect(view.text()).toContain('No sabemos si se ha creado')
+    // It stays in the page, with the way to look, and is no notification.
+    expect(toast()).toBeUndefined()
+    expect(document.activeElement?.textContent).toContain('No sabemos si se ha creado')
+    expect(document.activeElement?.querySelector('a')?.getAttribute('href')).toBe('/')
   })
 })
 
@@ -855,7 +878,7 @@ describe('editing a set', () => {
       [path(0), { revision: 0, trackId: 'b'.repeat(22) }],
     ])
     expect(titles(view)).toEqual([['Second', 'First'], ['Third']])
-    expect(said(view)).toBe('«Option b» colocada. Transiciones recalculadas.')
+    expect(toast()).toBe('Cambiada por «Option b». Transiciones recalculadas.')
     expect(focused()).toBe('Fijar First')
   })
 
@@ -919,6 +942,50 @@ describe('editing a set', () => {
     )
   })
 
+  it('keeps the offer to undo through a change that fails and then works', async () => {
+    let fails = false
+    const { view } = await edit(
+      (body) => {
+        if (fails) return new Response(null, { status: 500 })
+        return 'removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 3])
+      },
+      () => (fails ? answered(1, [1], [2, 3]) : Response.json(made)),
+    )
+    await click(control(view, 'Quitar First'))
+    fails = true
+    await click(control(view, 'Fijar Second'))
+    expect(toast()).toContain('No se ha confirmado el cambio')
+    fails = false
+
+    await click(control(view, 'Fijar Second'))
+
+    expect(toast()).toContain('«First» quitada')
+    expect(toast()).toContain('Deshacer')
+  })
+
+  it('says it is regenerating in place of the offer to undo, which comes back if it fails', async () => {
+    let answer: (response: Response) => void = () => {}
+    let removed = false
+    const { view } = await edit(
+      (body) => {
+        if (!('removed' in body)) return new Promise<Response>((resolve) => (answer = resolve))
+        removed = true
+        return answered(1, [1], [2, 3])
+      },
+      () => (removed ? answered(1, [1], [2, 3]) : Response.json(made)),
+    )
+    await click(control(view, 'Quitar First'))
+    await click(view.get('[data-regenerate]'))
+    await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
+    expect(toast()).toContain('Buscando canciones')
+
+    answer(new Response(null, { status: 500 }))
+    await flushPromises()
+
+    expect(toast()).toContain('No se ha confirmado el cambio')
+    expect(toast()).toContain('Deshacer')
+  })
+
   it('regenerates once confirmed, saying what changes, and drops the offer to undo', async () => {
     const { view, sent } = await edit((body) => ('removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 0])))
     await click(control(view, 'Quitar First'))
@@ -931,7 +998,7 @@ describe('editing a set', () => {
     expect(sent[1]).toEqual([`/api/sets/${id}/regenerate`, { revision: 1 }])
     expect(titles(view)).toEqual([['Second'], ['Third', 'First']])
     expect(view.text()).not.toContain('Deshacer')
-    expect(said(view)).toBe('Sesión regenerada. Transiciones recalculadas.')
+    expect(toast()).toBe('Canciones cambiadas. Transiciones recalculadas.')
   })
 })
 
@@ -1025,23 +1092,15 @@ describe('the bans of the account', () => {
     expect(document.activeElement?.textContent).toBe('Vetos')
   })
 
-  it('keeps the ban when lifting it fails, saying so in its row and bringing it into view', async () => {
-    const scrolled: Element[] = []
-    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
-      scrolled.push(this)
-    })
+  it('keeps the ban when lifting it fails, saying so', async () => {
     const { view } = await open('/cuenta', (_path, method) =>
       method === 'DELETE' ? new Response(null, { status: 500 }) : Response.json({ bans }),
     )
 
     await click(lifts(view)[1]!)
 
-    const [first, second] = view.findAll('li').filter((row) => row.find('[data-lift]').exists())
     expect(lifts(view)).toHaveLength(2)
-    expect(first!.text()).not.toContain('No se ha confirmado el cambio')
-    expect(second!.text()).toContain('No se ha confirmado el cambio')
-    expect(scrolled).toHaveLength(1)
-    expect(second!.element.contains(scrolled[0]!)).toBe(true)
+    expect(view.get('[data-toast][role="alert"]').text()).toContain('No se ha confirmado el cambio')
   })
 
   it('says that the list could not be loaded, and loads it again', async () => {
@@ -1111,7 +1170,7 @@ describe('correcting a track', () => {
     const path = `/api/sets/${id}/entries/${entryId(1)}/correction`
     expect(sent).toEqual([['PUT', path, { revision: 0, bpm: 124.5, camelot: '9A' }]])
     expect(view.text()).toContain('Corregido por ti')
-    expect(view.get('[data-announcement]').text()).toContain('Corrección guardada')
+    expect(toast()).toBe('Guardado. Transiciones recalculadas.')
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Más acciones para Second')
 
     await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
@@ -1164,14 +1223,13 @@ describe('the corrections of the account', () => {
     expect(document.activeElement).toBe(view.get('[data-restore]').element)
   })
 
-  it('keeps it when undoing fails, saying so in its row', async () => {
+  it('keeps it when undoing fails, saying so', async () => {
     const { view } = await account(() => new Response(null, { status: 500 }))
 
     await view.findAll('[data-restore]')[1]!.trigger('click')
     await flushPromises()
 
-    const [first, second] = view.findAll('li').filter((row) => row.find('[data-restore]').exists())
-    expect(first!.text()).not.toContain('No se ha confirmado el cambio')
-    expect(second!.text()).toContain('No se ha confirmado el cambio')
+    expect(view.findAll('[data-restore]')).toHaveLength(2)
+    expect(view.get('[data-toast][role="alert"]').text()).toContain('No se ha confirmado el cambio')
   })
 })

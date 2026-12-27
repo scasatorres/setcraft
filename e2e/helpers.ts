@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { expect, test as base, type APIRequestContext } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { SPOTIFY, testDatabaseUrl, WEB } from './env'
 
 interface Client {
@@ -39,6 +39,44 @@ export async function spotifyMode(mode: {
 } = {}) {
   const response = await fetch(`${SPOTIFY}/_mode`, { method: 'POST', body: JSON.stringify(mode) })
   expect(response.ok).toBe(true)
+}
+
+/** Leaves out the notification on its way out, which stays drawn while it leaves. */
+export const live = (page: Page, locator: Locator) => locator.and(page.locator(':not([inert], [inert] *)'))
+
+/** Takes away the notification, which sits over the header of narrow screens. */
+export async function dismissNotification(page: Page) {
+  const notification = page.locator('[data-toast]')
+  if (await notification.and(page.locator(':not([inert])')).count()) await page.keyboard.press('Escape')
+  // Gone, not just leaving: it fades even with reduced motion.
+  await expect(notification).toHaveCount(0)
+}
+
+/** The button of the menu, which only narrow screens show. */
+export const menuButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Men[uú]/ })
+
+/** Below 48rem the sections are behind the menu: opens it there, and says whether it did. */
+export async function openSections(page: Page) {
+  await expect(page.getByRole('banner').getByRole('navigation').or(menuButton(page))).toBeVisible()
+  if (!(await menuButton(page).isVisible())) return false
+  await dismissNotification(page)
+  await menuButton(page).click()
+  return true
+}
+
+/** The link of a section, by the start of its name: Invitaciones also says how many wait. */
+export const section = (page: Page, name: string) =>
+  page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) })
+
+export async function goTo(page: Page, name: string) {
+  await openSections(page)
+  const link = section(page, name)
+  const to = await link.getAttribute('href')
+  const from = new URL(page.url()).pathname
+  await link.click()
+  // The screen arrives after asking who is there, and closes a menu opened meanwhile: wait for it.
+  // By leaving, not by arriving: an access that ended lands elsewhere.
+  if (to !== from) await page.waitForURL((url) => url.pathname !== from)
 }
 
 export const origin = { origin: WEB }

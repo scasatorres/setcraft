@@ -99,7 +99,7 @@ async function save() {
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="submit" class="btn btn-primary">{{ t('set.correct.save') }}</button>
-        <button type="button" class="btn" @click="dialog?.close()">{{ t('set.correct.cancel') }}</button>
+        <button type="button" class="btn btn-line" @click="dialog?.close()">{{ t('set.correct.cancel') }}</button>
         <button v-if="track.correction" type="button" class="btn" data-restore @click="send({ bpm: null, camelot: null })">
           {{ t('set.correct.restore') }}
         </button>

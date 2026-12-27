@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4d (corrected BPM and key), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, sql, test } from './helpers'
+import { expect, sql, live, test } from './helpers'
 import { change, entries, fromMenu, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
 
 let problems: string[] = []
@@ -226,7 +226,7 @@ test('4 and 409: a save that fails or arrives late is said, changes nothing and 
   }
 
   await send('132')
-  await expect(page.getByText('No se ha confirmado el cambio', { exact: true })).toBeVisible()
+  await expect(live(page, page.getByText('No se ha confirmado el cambio', { exact: true }))).toBeVisible()
   await expect(mark(page)).toHaveCount(0)
   await expect.poll(() => marks(page)).toEqual(marksFor())
   await noOverflow(page)

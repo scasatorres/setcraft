@@ -77,7 +77,7 @@ defineExpose({ focusInvalid })
             <span class="text-sm text-muted tabular-nums">{{ t('minutes', { n: phase.minutes }) }}</span>
             <button
               type="button"
-              class="btn border-transparent text-muted"
+              class="btn text-muted"
               :aria-label="t('create.removeOf', { phase: t(`phases.${phase.key}`) })"
               :aria-disabled="last"
               :aria-describedby="last ? 'last-phase' : undefined"
@@ -142,12 +142,12 @@ defineExpose({ focusInvalid })
         </details>
       </li>
     </ul>
-    <p v-if="last" id="last-phase" class="text-sm text-muted">{{ t('create.lastPhase') }}</p>
+    <p v-if="last" id="last-phase" class="text-sm">{{ t('create.lastPhase') }}</p>
     <!-- Always there, so that what appears in them is announced. -->
-    <p id="shares-error" aria-live="polite" class="text-sm font-medium text-down" :class="{ 'sr-only': total === null }">
+    <p id="shares-error" aria-live="polite" class="rounded-lg bg-surface px-2 text-sm font-medium text-down" :class="{ 'sr-only': total === null }">
       {{ total === null ? '' : t('create.totalError', { total }) }}
     </p>
-    <p aria-live="polite" class="text-sm text-muted" :class="{ 'sr-only': !said }">{{ said }}</p>
+    <p aria-live="polite" class="text-sm" :class="{ 'sr-only': !said }">{{ said }}</p>
     <div v-if="removed.length" class="flex flex-wrap gap-2">
       <button v-for="key in removed" :key="key" type="button" class="btn" :data-restore="key" @click="restore(key)">
         {{ t('create.restore', { phase: t(`phases.${key}`) }) }}

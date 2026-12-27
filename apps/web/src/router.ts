@@ -17,11 +17,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title', wide: true, nav: 'sessions' } },
       { path: '/crear', component: CreateView, meta: { signedIn: true, title: 'create.title', wide: true, nav: 'sessions' } },
       { path: '/sesiones/:id', component: SetView, meta: { signedIn: true, title: 'set.tab', wide: true, nav: 'sessions' } },
-      { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title' } },
+      { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title', nav: 'account' } },
       {
         path: '/invitaciones',
         component: InvitationsView,
-        meta: { signedIn: true, ownerOnly: true, title: 'invitations.title' },
+        meta: { signedIn: true, ownerOnly: true, title: 'invitations.title', nav: 'invitations' },
       },
       // Never shown: the guard keeps the code and moves on.
       { path: '/invitacion', component: AccessView },

@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 5 (export to Spotify), on screen.
 import type { Page } from '@playwright/test'
-import { expect, signIn, spotifyMode, sql, test } from './helpers'
+import { expect, goTo, signIn, spotifyMode, sql, test } from './helpers'
 import { createSet, entries, fromMenu, moreActions, read } from './set-edit'
 import { deleteInSpotify, tracker, uris } from './set-export'
 
@@ -65,7 +65,8 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
 
   await expect(text(page, 'Lista creada en Spotify')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(focused(page)).toContainText('Lista creada en Spotify')
+  // The success is a notification; the focus stays on what the page says of the playlist.
+  await expect(focused(page)).toContainText('En una lista de Spotify')
   let made = await playlists()
   expect(made).toHaveLength(1)
   expect(posts).toBe(1)
@@ -215,7 +216,7 @@ test.describe('failures and late answers', () => {
     await expect(button(page, 'Exportar a Spotify')).toBeDisabled()
 
     // Leaves through the links of the app, without reloading it.
-    await page.getByRole('link', { name: 'Sesiones', exact: true }).click()
+    await goTo(page, 'Sesiones')
     await page.getByRole('link', { name: /Segunda/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Segunda' })).toBeVisible()
     const answered = page.waitForResponse((r) => r.url().endsWith(`${first}/export`))
@@ -226,7 +227,7 @@ test.describe('failures and late answers', () => {
     await expect(text(page, 'Lista creada en Spotify')).toHaveCount(0)
     await expect(link(page)).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'Sesiones', exact: true }).click()
+    await goTo(page, 'Sesiones')
     await page.getByRole('link', { name: /Primera/ }).click()
     await expect(button(page, 'Actualizar la lista')).toBeVisible()
     await expect(link(page)).toBeVisible()

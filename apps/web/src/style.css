@@ -13,6 +13,8 @@
   --ink: #101012; --muted: #3f404a; --line: #6c6e78;
   --solid: #101012; --on-solid: #fff; --thumb: #fff;
   --warn: #101012; --on-warn: #ffd84d; --mark: #101012;
+  /* The "!" of a notification or a status line: the same in both themes. */
+  --alert: #ffd84d; --on-alert: #181200;
 
   /* Phases */
   --danger: #a3122a;
@@ -98,6 +100,8 @@
   --color-warn: var(--warn);
   --color-on-warn: var(--on-warn);
   --color-mark: var(--mark);
+  --color-alert: var(--alert);
+  --color-on-alert: var(--on-alert);
   --color-danger: var(--danger);
   --color-scrim: var(--scrim);
   --color-glass: var(--glass);
@@ -140,6 +144,10 @@
   --radius-sheet: var(--r-28);
   --shadow-card: var(--shadow-card);
   --shadow-float: var(--shadow-float);
+  --font-weight-strong: var(--fw-strong);
+  --font-weight-heavy: var(--fw-heavy);
+  --tracking-title: var(--ls-title);
+  --tracking-display: var(--ls-display);
   --ease-spring: var(--spring);
   --breakpoint-xs: 26rem;
 }
@@ -147,6 +155,19 @@
 @theme {
   /* Entry of the dialogs. */
   --animate-rise: rise 0.2s ease-out;
+  /* Entry of the menu, from the right. */
+  --animate-slide: slide 0.32s ease-out;
+  --animate-skeleton: skeleton 1.1s ease-in-out infinite alternate;
+  @keyframes slide {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes skeleton {
+    to {
+      opacity: 0.45;
+    }
+  }
   @keyframes rise {
     from {
       transform: translateY(1.5rem);
@@ -156,7 +177,76 @@
 }
 
 body {
-  @apply bg-booth text-ink antialiased;
+  @apply bg-canvas text-ink antialiased;
+}
+
+/* Utilities such as the grab cursor still win. */
+@layer base {
+  button:not(:disabled, [aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+}
+
+/* Background rings: one fixed layer behind everything, painted once. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--rings);
+}
+
+/* Reduced motion: everything lands at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    /* Not 1ms: that still starts a transition. */
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-toast].toast-enter-active,
+  [data-toast].toast-leave-active {
+    transition: opacity var(--dur-160) linear !important;
+  }
+  [data-toast].toast-enter-from,
+  [data-toast].toast-leave-to {
+    translate: none;
+  }
+}
+
+/* While a notification is up, what gets the focus is scrolled to below it. */
+main :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: var(--below-toast, 0px);
+}
+
+/* Notification: comes down and leaves upwards; the one leaving stays under the one coming in. */
+.toast-enter-active {
+  transition: opacity var(--dur-320) var(--spring), translate var(--dur-320) var(--spring);
+}
+.toast-leave-active {
+  transition: opacity var(--dur-320) cubic-bezier(.4, 0, .6, 1), translate var(--dur-320) cubic-bezier(.4, 0, .6, 1);
+  z-index: -1;
+  pointer-events: none;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  translate: 0 -12px;
 }
 
 /* The browser draws it in its own blue. */
@@ -174,16 +264,45 @@ input[type='search']::-webkit-search-cancel-button {
   outline-offset: var(--sp-2);
 }
 
+/* Buttons: soft pills by default; an icon alone adds `w-11 px-0`. */
 @utility btn {
-  @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-4 py-2 font-semibold hover:bg-raise disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+  @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-transparent bg-soft px-4 py-2 font-strong tracking-title transition-transform duration-(--dur-240) ease-spring active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+  /* Hover: a veil over whatever fill the button has. Not `--soft`, opaque without transparencies. */
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      --veil: color-mix(in srgb, var(--ink) 8%, transparent);
+      background-image: linear-gradient(var(--veil), var(--veil));
+    }
+  }
 }
 
+/* The veil does not show on a solid fill: it lets the ground through instead. */
 @utility btn-primary {
-  @apply border-neon bg-neon text-booth hover:bg-neon/80;
+  @apply bg-solid text-on-solid [&:not(:disabled,[aria-disabled=true])]:hover:bg-solid/85;
 }
 
+@utility btn-line {
+  @apply border-line bg-transparent;
+}
+
+/* Solid ground: the red does not reach AA straight on the rings. */
 @utility btn-danger {
-  @apply border-down text-down;
+  @apply border-danger bg-surface text-danger;
+}
+
+/* Only to confirm inside a dialog. */
+@utility btn-danger-solid {
+  @apply bg-danger text-surface [&:not(:disabled,[aria-disabled=true])]:hover:bg-danger/85;
+}
+
+/* One level of glass only: dialogs and the menu. Without transparencies, solid and no blur. */
+@utility glass-strip {
+  background: var(--glass-strip);
+  border: var(--bw-1) solid var(--rim);
+  :root[data-glass='on'] & {
+    -webkit-backdrop-filter: blur(var(--blur-card)) saturate(1.4);
+    backdrop-filter: blur(var(--blur-card)) saturate(1.4);
+  }
 }
 
 /* A seat held by a link not used yet: striped, so it does not rely on color. */

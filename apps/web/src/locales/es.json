@@ -20,6 +20,8 @@
     "retry": "Comprobar de nuevo"
   },
   "nav": {
+    "menu": "Menú",
+    "closeMenu": "Cerrar el menú",
     "label": "Principal",
     "sessions": "Sesiones",
     "invitations": "Invitaciones",
@@ -139,7 +141,7 @@
       "lift": "Quitar veto",
       "liftArtist": "Quitar veto al artista {name}",
       "liftTrack": "Quitar veto a la canción {name}, de {artists}",
-      "lifted": "Veto de «{name}» quitado.",
+      "lifted": "Ya no está vetado: {name}",
       "error": {
         "title": "No se han podido cargar tus vetos",
         "text": "Siguen guardados. Comprueba tu conexión y vuelve a intentarlo.",
@@ -168,6 +170,13 @@
         "text": "Comprueba tu conexión y vuelve a intentarlo."
       }
     }
+  },
+  "tips": {
+    "move": "Mover",
+    "pin": "Fijar",
+    "alternatives": "Alternativas",
+    "remove": "Quitar",
+    "more": "Más acciones"
   },
   "dialog": {
     "close": "Cerrar"
@@ -380,7 +389,8 @@
     "attribution": "Títulos y artistas de Spotify, a través de ReccoBeats.",
     "incomplete": {
       "title": "El catálogo no respondió entero",
-      "text": "Esta sesión se hizo sin canciones de: {artists}."
+      "text": "Esta sesión se hizo sin canciones de: {artists}.",
+      "line": "Catálogo incompleto"
     },
     "loading": "Cargando la sesión",
     "toList": "Ir a mis sesiones",
@@ -478,7 +488,8 @@
       "failed": {
         "title": "No se ha confirmado el borrado",
         "text": "Comprueba tu conexión y vuelve a intentarlo."
-      }
+      },
+      "done": "«{name}» borrada"
     },
     "alternatives": {
       "ask": "Pedir alternativas",
@@ -494,7 +505,7 @@
       "more": "Ver otras tres",
       "noMore": "No hay más candidatas.",
       "none": "No hay candidatas para este sitio entre los artistas de la sesión.",
-      "used": "«{title}» colocada. Transiciones recalculadas.",
+      "used": "Cambiada por «{title}». Transiciones recalculadas.",
       "retry": "Volver a intentar",
       "incomplete": "Faltan candidatas de: {artists}.",
       "catalog": {
@@ -517,7 +528,7 @@
       "cancel": "Cancelar",
       "searching": "Buscando canciones nuevas…",
       "pinnedStay": "Las fijadas se quedan.",
-      "done": "Sesión regenerada. Transiciones recalculadas.",
+      "done": "Canciones cambiadas. Transiciones recalculadas.",
       "allPinned": "Todo está fijado: suelta alguna canción para regenerar.",
       "empty": "No queda nada que regenerar."
     },
@@ -553,7 +564,7 @@
       "save": "Guardar",
       "cancel": "Cancelar",
       "restore": "Volver a los datos originales",
-      "saved": "Corrección guardada. Transiciones recalculadas.",
+      "saved": "Guardado. Transiciones recalculadas.",
       "restored": "Datos originales recuperados. Transiciones recalculadas."
     },
     "export": {
@@ -571,7 +582,8 @@
       "retry": "Reintentar",
       "created": {
         "title": "Lista creada en Spotify",
-        "text": "«{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canción. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox."
+        "text": "«{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canción. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox.",
+        "short": "{n} canciones. Lista para rekordbox. | {n} canción. Lista para rekordbox. | {n} canciones. Lista para rekordbox."
       },
       "updated": {
         "title": "Lista actualizada en Spotify",
@@ -594,7 +606,9 @@
       "partial": {
         "title": "La exportación se quedó a medias",
         "text": "La lista existe, pero no está completa. Al reintentar se completa la misma lista, sin duplicar.",
-        "counted": "Solo hay confirmación de {added} de {total} canciones. Al reintentar se completa la misma lista, sin duplicar."
+        "counted": "Solo hay confirmación de {added} de {total} canciones. Al reintentar se completa la misma lista, sin duplicar.",
+        "short": "Exportación a medias",
+        "progress": "Van {added} de {total}. No se duplica."
       },
       "permission": {
         "title": "Entra otra vez en Spotify",

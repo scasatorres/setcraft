@@ -6,6 +6,8 @@ import { useSessionStore } from '../stores/session'
 import { useSetsStore, type ExportFailure } from '../stores/sets'
 import AppDialog from './AppDialog.vue'
 import AppNotice from './AppNotice.vue'
+import SetLine from './SetLine.vue'
+import { useToastsStore } from '../stores/toasts'
 
 const props = defineProps<{
   setId: string
@@ -29,6 +31,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const store = useSetsStore()
 const session = useSessionStore()
+const toasts = useToastsStore()
 
 const exportDialog = useTemplateRef('exportDialog')
 const updateDialog = useTemplateRef('updateDialog')
@@ -39,9 +42,10 @@ const invalidName = ref(false)
 const sending = ref(false)
 /** What was asked for last, to ask again. */
 let asked: ExportRequest = {}
-type Outcome = ExportFailure | { reason: 'created' | 'updated'; name: string; total: number }
-/** Of the last attempt made here. */
-const outcome = ref<Outcome | null>(null)
+/** The failure of the last attempt made here: success is only a notification. */
+const outcome = ref<ExportFailure | null>(null)
+/** The notification of a half export, to take it back when trying again. */
+let halfway: number | undefined
 const loginFailure = ref<'intentos' | 'no-disponible' | null>(null)
 
 // An answer that arrives after leaving must not move whoever is elsewhere.
@@ -87,6 +91,7 @@ async function run(request: ExportRequest) {
   sending.value = true
   outcome.value = null
   loginFailure.value = null
+  toasts.dismiss(halfway)
   // The control that was pressed goes away with its notice.
   await nextTick()
   box.value?.focus()
@@ -94,13 +99,27 @@ async function run(request: ExportRequest) {
   if (!here) return
   sending.value = false
   if ('url' in result) {
-    outcome.value = { reason: result.created ? 'created' : 'updated', name: request.name ?? props.name, total: result.total }
+    const kind = result.created ? 'created' : 'updated'
+    const said = { name: request.name ?? props.name, n: result.total }
+    toasts.notify({
+      kind: 'done',
+      title: t(`set.export.${kind}.title`),
+      text: t(`set.export.${kind}.text`, said, result.total),
+      short: result.created ? t('set.export.created.short', said, result.total) : undefined,
+    })
     emit('done', { state: 'done', url: result.url })
   } else if (result.reason === 'expired') return emit('expired')
   else if (result.reason === 'missing') return emit('missing')
   else {
     // `confirm`: there was a whole playlist this screen did not know of. It is read, and asked about.
     if (result.reason !== 'confirm') outcome.value = result
+    if (result.reason === 'partial') {
+      halfway = toasts.notify({
+        kind: 'error',
+        title: t('set.export.partial.short'),
+        text: t('set.export.partial.progress', { added: result.added, total: result.total }),
+      })
+    }
     emit('reread')
   }
   await nextTick()
@@ -132,7 +151,7 @@ function waitText(seconds: number) {
 /** To be said with any failure that leaves the playlist incomplete. */
 const incomplete = computed(() => {
   const last = outcome.value
-  if (!last || ['created', 'updated', 'partial', 'gone', 'running'].includes(last.reason)) return ''
+  if (!last || ['partial', 'gone', 'running'].includes(last.reason)) return ''
   if ('added' in last && last.added !== undefined) {
     return t('set.export.incomplete.counted', { added: last.added, total: last.total })
   }
@@ -166,19 +185,14 @@ const failure = computed(() => {
         <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.export.progress')" />
       </div>
       <template v-else>
-        <AppNotice
-          v-if="outcome?.reason === 'created' || outcome?.reason === 'updated'"
-          kind="success"
-          :title="t(`set.export.${outcome.reason}.title`)"
-          :text="t(`set.export.${outcome.reason}.text`, { name: outcome.name, n: outcome.total }, outcome.total)"
-        />
-        <AppNotice v-else-if="notice === 'exported'" kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
+        <AppNotice v-if="notice === 'exported'" kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
         <AppNotice v-else-if="notice === 'running'" kind="warning" :title="t('set.export.running.title')" :text="t('set.export.running.text')">
           <div><button type="button" class="btn" @click="check">{{ t('set.export.running.check') }}</button></div>
         </AppNotice>
-        <AppNotice v-else-if="notice === 'gone'" kind="warning" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')">
-          <div><button type="button" class="btn btn-primary" data-create-another @click="createAnother">{{ t('set.export.gone.create') }}</button></div>
-        </AppNotice>
+        <template v-else-if="notice === 'gone'">
+          <SetLine :title="t('set.export.gone.title')" :text="t('set.export.gone.text')" />
+          <button type="button" class="btn btn-primary self-start" data-create-another @click="createAnother">{{ t('set.export.gone.create') }}</button>
+        </template>
         <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="withIncomplete(t('set.export.permission.text'))">
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
           <p v-if="loginFailure" role="alert" class="text-sm text-down">{{ t(`access.states.${loginFailure}.text`) }}</p>
@@ -191,7 +205,7 @@ const failure = computed(() => {
     <a v-if="url && !sending && notice !== 'gone'" :href="url" rel="noreferrer" class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3" data-playlist>
       {{ t('set.open') }}
     </a>
-    <!-- There is no list to update: the notice offers to create another. -->
+    <!-- There is no list to update: the button under the line creates another. -->
     <button
       v-if="notice !== 'gone'"
       type="button"
@@ -225,7 +239,7 @@ const failure = computed(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary">{{ t('set.export.confirm') }}</button>
-          <button type="button" class="btn" @click="exportDialog?.close()">{{ t('set.export.cancel') }}</button>
+          <button type="button" class="btn btn-line" @click="exportDialog?.close()">{{ t('set.export.cancel') }}</button>
         </div>
       </form>
     </AppDialog>
@@ -234,7 +248,7 @@ const failure = computed(() => {
       <p class="wrap-anywhere">{{ [t('set.export.replaces', { name, n: tracks }, tracks), gapsText].filter(Boolean).join(' ') }}</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.update') }}</button>
-        <button type="button" class="btn" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
+        <button type="button" class="btn btn-line" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
       </div>
     </AppDialog>
   </div>

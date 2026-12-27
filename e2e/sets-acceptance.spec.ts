@@ -175,8 +175,8 @@ test('7: with the catalog down it says so, keeps the settings, counts nothing an
   await shot(page, 'crear-error-catalogo')
   await language(page, 'en')
   await page.getByRole('button', { name: 'Create set', exact: true }).click()
-  await expect(page.locator('main')).toContainText(/catalog/i)
-  await expect(page.locator('main')).not.toContainText('El catálogo')
+  await expect(page.getByRole('alert')).toContainText(/catalog/i)
+  await expect(page.locator('body')).not.toContainText('El catálogo')
   await language(page, 'es')
   await page.getByLabel('Techno').check()
   await duration(page).fill('90')
@@ -204,8 +204,8 @@ test('7: the 21st generation is refused and explained, with the settings kept', 
   await shot(page, 'crear-limite')
   await language(page, 'en')
   await page.getByRole('button', { name: 'Create set', exact: true }).click()
-  await expect(page.locator('main')).toContainText('20 sets')
-  await expect(page.locator('main')).not.toContainText('límite')
+  await expect(page.locator('[data-toasts]')).toContainText('20 sets')
+  await expect(page.locator('body')).not.toContainText('límite')
 })
 
 test('a second submit while creating sends nothing, and the wait is announced', async ({ page }) => {

@@ -6,6 +6,8 @@ import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { useInvitationsStore, type ActionResult } from '../stores/invitations'
+import { useToastsStore } from '../stores/toasts'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -13,7 +15,9 @@ const store = useInvitationsStore()
 
 const label = ref('')
 const missingLabel = ref(false)
-const failed = ref(false)
+const toasts = useToastsStore()
+/** The notification of the last failure, to take it back when trying again. */
+let failure: number | undefined
 const busy = ref(false)
 const copied = ref<'yes' | 'no' | null>(null)
 /** Whose invitation the dialog is about. */
@@ -23,7 +27,6 @@ const labelField = useTemplateRef<HTMLInputElement>('labelField')
 const linkField = useTemplateRef<HTMLInputElement>('linkField')
 const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
 const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
-const failureNotice = useTemplateRef<HTMLDivElement>('failureNotice')
 const fullNotice = useTemplateRef<HTMLDivElement>('fullNotice')
 const withdrawnNotice = useTemplateRef<HTMLDivElement>('withdrawnNotice')
 
@@ -60,16 +63,20 @@ function when(invitation: Invitation) {
   return t(`invitations.when.${status}`, { date: day(expiresAt) })
 }
 
+// An answer that arrives after leaving must not move whoever is elsewhere.
+let here = true
+onUnmounted(() => (here = false))
+
 /** Runs one action at a time, and says if it could not be done. */
 async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
   busy.value = true
-  failed.value = false
+  toasts.dismiss(failure)
   store.dismissWithdrawn()
   const result = await action()
   busy.value = false
+  if (!here) return null
   if (result === 'expired') await router.push('/entrar')
-  failed.value = result === 'failed'
   return result
 }
 
@@ -78,7 +85,7 @@ async function create() {
   if (missingLabel.value) return labelField.value?.focus()
   copied.value = null
   const result = await run(() => store.create(label.value))
-  if (result === 'failed') return focusFailure()
+  if (result === 'failed') return sayFailure()
   if (result === 'conflict') {
     // The seats ran out meanwhile: the form is gone, and the notice says why.
     await nextTick()
@@ -101,15 +108,14 @@ async function copy() {
   }
 }
 
-/** The notice is at the top, maybe out of sight: focusing it also scrolls to it. */
-async function focusFailure() {
-  await nextTick()
-  failureNotice.value?.focus()
+/** Takes the focus, so it is said once the dialog, which gives the focus back, is closed. */
+function sayFailure() {
+  failure = toasts.notify({ kind: 'error', title: t('invitations.failed.title'), text: t('invitations.failed.text'), focus: 'toast' })
 }
 
 /** After a change the button that was used is gone, so the focus goes to the list. */
 async function follow(result: ActionResult | null) {
-  if (result === 'failed') return focusFailure()
+  if (result === 'failed') return sayFailure()
   if (result !== 'done' && result !== 'conflict') return
   await nextTick()
   listTitle.value?.focus()
@@ -171,15 +177,11 @@ onUnmounted(() => {
         <p class="text-sm">
           <strong class="tabular-nums">{{ t('invitations.seats', { taken, max: store.seats.max }) }}</strong>
           {{ ' ' }}
-          <span class="text-muted">
+          <span>
             ({{ t('invitations.people', store.seats.people) }}, {{ t('invitations.pending', store.seats.pending) }})
           </span>
         </p>
       </div>
-    </div>
-
-    <div v-if="failed" ref="failureNotice" tabindex="-1">
-      <AppNotice kind="error" :title="t('invitations.failed.title')" :text="t('invitations.failed.text')" />
     </div>
 
     <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2">
@@ -202,8 +204,8 @@ onUnmounted(() => {
 
     <div v-if="store.status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('invitations.loading') }}</span>
-      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
-      <div class="h-20 rounded-md bg-raise motion-safe:animate-pulse" />
+      <SkeletonBlock class="h-20" />
+      <SkeletonBlock class="h-20" />
     </div>
 
     <AppNotice
@@ -283,7 +285,7 @@ onUnmounted(() => {
 
       <div v-if="!store.list.length" class="flex flex-col gap-2">
         <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.empty.title') }}</h2>
-        <p class="text-muted">{{ t('invitations.empty.text') }}</p>
+        <p>{{ t('invitations.empty.text') }}</p>
       </div>
       <section v-else class="flex flex-col gap-2">
         <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.list') }}</h2>
@@ -380,13 +382,13 @@ onUnmounted(() => {
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          class="btn border-down bg-down text-booth hover:bg-down/90"
+          class="btn btn-danger-solid"
           :aria-disabled="busy"
           @click="confirm"
         >
           {{ t(`invitations.${ending}.confirm`) }}
         </button>
-        <button type="button" class="btn" :aria-disabled="busy" @click="busy || dialog?.close()">
+        <button type="button" class="btn btn-line" :aria-disabled="busy" @click="busy || dialog?.close()">
           {{ t(`invitations.${ending}.cancel`) }}
         </button>
       </div>

@@ -22,7 +22,7 @@ const { t } = useI18n()
       :aria-valuetext="t(`create.popularityWords.${popularityWord(value)}`)"
       @input="value = Number(($event.target as HTMLInputElement).value)"
     />
-    <span class="flex justify-between gap-4 text-[0.8125rem] text-muted" aria-hidden="true">
+    <span class="flex justify-between gap-4 text-[0.8125rem]" aria-hidden="true">
       <span>{{ t('create.littleKnown') }}</span>
       <span class="text-right">{{ t('create.veryKnown') }}</span>
     </span>

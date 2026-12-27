@@ -44,13 +44,13 @@ onMounted(health.check)
         </span>
       </li>
     </ul>
-    <p v-if="failed" role="alert" class="rounded-xl border border-down px-4 py-3 text-down">
+    <p v-if="failed" role="alert" class="rounded-xl border border-down bg-surface px-4 py-3 text-down">
       {{ t('status.error') }}
     </p>
     <button
       type="button"
       :aria-disabled="checking"
-      class="min-h-11 rounded-lg bg-neon px-4 font-semibold text-booth aria-disabled:opacity-50"
+      class="btn btn-primary"
       @click="retry"
     >
       {{ t('status.retry') }}

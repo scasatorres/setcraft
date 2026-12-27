@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4c (bans), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, signIn, sql, test } from './helpers'
+import { expect, signIn, sql, live, test } from './helpers'
 import { addArtist, artistOf, ban, bans, lift, songs, tracksOf } from './set-bans'
 import {
   createSet, edit, entries, fromMenu, makeGap, moreActions, openSet, read, removeButton, titles, titlesOf,
@@ -18,7 +18,7 @@ test.afterEach(() => {
 })
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const text = (page: Page, value: string) => page.getByText(value, { exact: true })
+const text = (page: Page, value: string) => live(page, page.getByText(value, { exact: true }))
 const dialog = (page: Page) => page.getByRole('dialog')
 const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Vetar', exact: true })
 const radio = (page: Page, name: string) => dialog(page).getByRole('radio', { name, exact: true })
@@ -273,14 +273,14 @@ test('3: the account lists the bans and lifts them one by one, by keyboard', asy
 
   await liftTrack.focus()
   await page.keyboard.press('Enter')
-  await expect(text(page, `Veto de «${track.name}» quitado.`)).toBeVisible()
+  await expect(text(page, `Ya no está vetado: ${track.name}`)).toBeVisible()
   await expect(lifts(page)).toHaveCount(1)
   await focusKept(page)
   expect(await bans(page.request)).toEqual([artist])
 
   await liftArtist.focus()
   await page.keyboard.press('Enter')
-  await expect(text(page, `Veto de «${artist.name}» quitado.`)).toBeVisible()
+  await expect(text(page, `Ya no está vetado: ${artist.name}`)).toBeVisible()
   await expect(lifts(page)).toHaveCount(0)
   await expect(text(page, EMPTY)).toBeVisible()
   await focusKept(page)

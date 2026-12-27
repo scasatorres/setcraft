@@ -46,9 +46,9 @@ describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
 
   // With the strength of their hover, the weakest of the two states.
   it.each([
-    ['neon', 0.8],
+    ['neon', 0.85],
     ['warn', 0.8],
-    ['down', 0.9],
+    ['down', 0.85],
   ])('reads the text on a %s fill, also on hover', (fill, hover) => {
     for (const ground of grounds) {
       expect(contrast(color('booth'), mix(color(fill), color(ground), hover))).toBeGreaterThanOrEqual(4.5)
@@ -73,4 +73,27 @@ describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
   it.each(['line', 'ink', 'warm', 'rise', 'known', 'peak', 'close'])('tells %s apart from the ground', (name) => {
     for (const ground of grounds) expect(contrast(color(name), color(ground))).toBeGreaterThanOrEqual(3)
   })
+})
+
+// Text on the background rings, worst case: the three rings on top of each other.
+describe.each(Object.entries(themes))('%s theme over the rings', (_, tokens) => {
+  const rgba = (name: string) => tokens[name]!.match(/[\d.]+/g)!.map(Number)
+  const grounds = ['ring-a', 'ring-b', 'ring-c'].reduce<Rgb[]>(
+    (under, name) => {
+      const [r, g, b, alpha] = rgba(name)
+      return [...under, ...under.map((ground) => mix([r!, g!, b!], ground, alpha!))]
+    },
+    [colorOf(tokens, 'canvas')],
+  )
+
+  it('reads ink', () => {
+    for (const ground of grounds) expect(contrast(colorOf(tokens, 'ink'), ground)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+// The veil is painted over the fill: opaque, it would hide the text.
+it('hovers buttons with a veil that stays translucent without transparencies', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  expect(css).toMatch(/--veil: color-mix\(in srgb, var\(--ink\) \d%, transparent\)/)
+  expect(css).toContain('background-image: linear-gradient(var(--veil), var(--veil))')
 })
