@@ -85,7 +85,7 @@ describe('the artists of a new set', () => {
 
     await page.press('Añadir a Nuevo')
 
-    expect(page.text()).toContain('4 artistas elegidos')
+    expect(page.text()).toContain('4 elegidos, entre 3 y 20')
     expect(page.button('Quitar a Del catálogo')).toBeDefined()
     expect(page.button('Añadido: Nuevo').attributes('aria-disabled')).toBe('true')
     await page.create()
@@ -146,12 +146,12 @@ describe('the artists of a new set', () => {
     await page.view.find('input[value="house"]').setValue(true)
     await flushPromises()
 
-    expect(page.text()).toContain('2 artistas elegidos')
+    expect(page.text()).toContain('2 elegidos, entre 3 y 20')
     expect(page.sent.filter((r) => r.path === '/api/artists/reference/house')).toHaveLength(1)
   })
 
   it.each([
-    [200, { id: id('n'), name: 'Nuevo' }, '4 artistas elegidos'],
+    [200, { id: id('n'), name: 'Nuevo' }, '4 elegidos, entre 3 y 20'],
     [503, { error: 'catalog_unavailable' }, 'No se ha podido comprobar a Nuevo'],
   ])('keeps for its profile an addition answered %i after changing to the other', async (status, body, expected) => {
     let release!: () => void
@@ -172,7 +172,7 @@ describe('the artists of a new set', () => {
     release()
     await flushPromises()
 
-    expect(page.text()).toContain('3 artistas elegidos')
+    expect(page.text()).toContain('3 elegidos, entre 3 y 20')
     expect(page.text()).not.toContain('Nuevo')
     await show('house')
     expect(page.text()).toContain(expected)
@@ -259,7 +259,7 @@ describe('the artists of a new set', () => {
     await page.press('Añadir a Nuevo')
 
     expect(page.text()).toContain(title)
-    expect(page.text()).toContain('3 artistas elegidos')
+    expect(page.text()).toContain('3 elegidos, entre 3 y 20')
   })
 
   it('creates with the saved list when it cannot be read, and reads it again', async () => {
@@ -275,7 +275,7 @@ describe('the artists of a new set', () => {
 
     await page.press('Volver a cargar')
 
-    expect(page.text()).toContain('3 artistas elegidos')
+    expect(page.text()).toContain('3 elegidos, entre 3 y 20')
   })
 
   it('is in English too', async () => {
@@ -284,7 +284,7 @@ describe('the artists of a new set', () => {
     const page = await open()
 
     expect(page.text()).toContain('Reference artists')
-    expect(page.text()).toContain('3 artists chosen')
+    expect(page.text()).toContain('3 chosen, between 3 and 20')
     expect(page.button('Remove Mau P')).toBeDefined()
   })
 })

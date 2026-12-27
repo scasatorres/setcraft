@@ -74,7 +74,7 @@ describe('popularity', () => {
     expect(popularityWord(popularity)).toBe(word)
   })
 
-  it('says the same word in the token, the sliders and the phase summaries, and never the number', async () => {
+  it('says the same word in the token, the sliders and the phase names, and never the number', async () => {
     const view = await open()
 
     await view.get('#popularity').setValue('70')
@@ -83,7 +83,6 @@ describe('popularity', () => {
     expect(token(view, 'popularity').text()).toBe('Popularidad: alta')
     expect(view.get('#popularity').attributes('aria-valuetext')).toBe('alta')
     expect(view.get('#popularity-warm').attributes('aria-valuetext')).toBe('baja')
-    expect(view.get('[data-phase="warm"] summary').text()).toContain('popularidad baja.')
     expect(view.get('[data-tape="warm"]').attributes('aria-label')).toContain('popularidad baja.')
     expect(view.get('[data-editor="popularity"]').text()).not.toContain('70')
   })
@@ -243,18 +242,6 @@ describe('the place of the open control', () => {
 
     expect(cards().filter(Boolean)).toEqual([])
     resize(1024)
-  })
-
-  it('shows the fields of the open phase again when they were closed on a narrower window', async () => {
-    const view = await open()
-    await view.get('[data-tape="rise"]').trigger('click')
-    const details = view.get('[data-phase="rise"] details').element as HTMLDetailsElement
-
-    resize(390)
-    details.open = false
-    resize(1024)
-
-    expect(details.open).toBe(true)
   })
 
   // Whether the line stays still is a matter of layout, for the browser: here, that no notice is outside the kept room.

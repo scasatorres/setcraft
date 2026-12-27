@@ -2,7 +2,7 @@
 // in production, so its answer is simulated here, on the creation of a set.
 import type { Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, live, openControl, origin, signIn, sql, test } from './helpers'
+import { closeControl, count, expect, live, openControl, origin, signIn, sql, test } from './helpers'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -12,7 +12,7 @@ test.beforeEach(async () => {
 
 const submit = (page: Page) => page.getByRole('button', { name: 'Crear sesión', exact: true })
 const duration = (page: Page) => page.getByLabel('Duración (min)')
-const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true })
+const bpm = (page: Page) => page.getByLabel('BPM central', { exact: true }).and(page.locator('input'))
 const limitNotice = (page: Page) => page.getByText(/Has llegado al límite de hoy|Puedes crear 20 sesiones/)
 const failedText = (page: Page) => live(page, page.getByText('Algo ha fallado. Tus ajustes siguen aquí.'))
 
@@ -68,6 +68,7 @@ for (const [kind, answer] of Object.entries(ANSWERS)) {
 
     // Twice in a row: nothing may stay locked after the first failure.
     for (const attempt of [1, 2]) {
+      await closeControl(page)
       await submit(page).click()
       await expect.poll(() => wall.posts).toBe(attempt)
       await expect(failedText(page)).toBeVisible()
@@ -80,6 +81,7 @@ for (const [kind, answer] of Object.entries(ANSWERS)) {
     expect(await count('sets')).toBe(0)
 
     wall.on = false
+    await closeControl(page)
     await submit(page).click()
     await expect(page).toHaveURL(/\/sesiones\/[0-9a-f-]{36}$/)
     await expect(page.locator('main')).toContainText('Techno, 90 min, 131 BPM')
@@ -93,6 +95,7 @@ test('the failure after a 429 is told, the focus stays on the button and the ret
   await openCreate(page)
   const wall = await firewall(page, ANSWERS['plain text'])
   await fillForm(page)
+  await closeControl(page)
   await submit(page).focus()
   await page.keyboard.press('Enter')
 
@@ -126,11 +129,13 @@ test('too_many_sets after a firewall 429 still shows the daily limit and blocks 
   }
   const wall = await firewall(page, ANSWERS.HTML)
   await fillForm(page)
+  await closeControl(page)
   await submit(page).click()
   await expect(failedText(page)).toBeVisible()
   await expect(limitNotice(page)).toHaveCount(0)
 
   wall.on = false
+  await closeControl(page)
   await submit(page).click()
   await expect(live(page, page.getByText('Has llegado al límite de hoy'))).toBeVisible()
   await expect(live(page, page.getByText('Puedes crear 20 sesiones al día. Vuelve mañana.'))).toBeVisible()
@@ -138,7 +143,11 @@ test('too_many_sets after a firewall 429 still shows the daily limit and blocks 
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true')
   await expectKept(page)
 
+  await closeControl(page)
   await submit(page).click({ force: true })
+  // Enter from inside the field: a hidden one would not get it.
+  await openControl(page, 'bpm')
+  await expect(bpm(page)).toBeVisible()
   await bpm(page).press('Enter')
   await expect(live(page, page.getByText('Has llegado al límite de hoy'))).toBeVisible()
   expect(wall.posts).toBe(2)

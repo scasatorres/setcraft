@@ -39,8 +39,8 @@ function nudge(by: number) {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="flex flex-wrap items-center justify-end gap-2">
-      <label :for="id" class="mr-auto font-strong">{{ label }}</label>
+    <div class="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
+      <label :for="id" class="mr-auto font-strong max-lg:sr-only">{{ label }}</label>
       <div class="flex items-center gap-2">
         <StepButton :label="lower" @click="nudge(-step)" />
         <input

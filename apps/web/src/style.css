@@ -42,7 +42,7 @@
   --fs-20: 1.25rem; --fs-24: 1.5rem; --fs-28: 1.75rem; --fs-36: 2.25rem; --fs-44: 2.75rem;
   --fs-input: 1rem;            /* Only text fields: under 16px iOS zooms in on focus. */
   --fw-regular: 400; --fw-strong: 650; --fw-heavy: 800;
-  --lh-solid: 1; --lh-tight: 1.15; --lh-body: 1.35; --lh-sentence: 2.3; --lh-sentence-wide: 1.9;
+  --lh-solid: 1; --lh-tight: 1.15; --lh-body: 1.35; --lh-sentence: 2.05; --lh-sentence-wide: 1.9;
   --ls-title: -.015em; --ls-display: -.035em;
 
   /* Space */
@@ -262,9 +262,9 @@ main :is(a, button, input, select, textarea, summary, [tabindex]) {
   translate: 0 -12px;
 }
 
-/* The browser draws it in its own blue. */
+/* The browser's own cross is too small to press: Escape or deleting empties the field. */
 input[type='search']::-webkit-search-cancel-button {
-  filter: grayscale(1);
+  appearance: none;
 }
 
 /* The default is the text color at half strength, unreadable in the light theme. */
@@ -359,9 +359,9 @@ input[type='search']::-webkit-search-cancel-button {
   align-items: center;
   justify-content: center;
   gap: var(--sp-8);
-  min-height: var(--token-wide);
+  min-height: var(--control);
   min-width: var(--control);
-  padding: 0 var(--sp-20);
+  padding: 0 var(--sp-12);
   margin: 0 var(--sp-2);
   vertical-align: middle;
   border-radius: var(--r-full);
@@ -370,6 +370,10 @@ input[type='search']::-webkit-search-cancel-button {
   box-shadow: inset 0 1px 0 var(--lit), inset 0 0 0 var(--bw-1) var(--line);
   font-weight: var(--fw-heavy);
   font-variant-numeric: tabular-nums;
+  @media (width >= 64rem) {
+    min-height: var(--token-wide);
+    padding: 0 var(--sp-20);
+  }
   &[aria-expanded='true'] {
     background: var(--solid);
     color: var(--on-solid);

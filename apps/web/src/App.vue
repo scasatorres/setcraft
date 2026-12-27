@@ -27,8 +27,8 @@ watchEffect(() => {
     <AppHeader />
     <!-- Here, so that Tab goes on from it to the page. -->
     <AppToast />
-    <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="[width, { 'fit:min-h-0 fit:flex-1 fit:pb-3': fit }]">
-      <div class="flex flex-col pt-6" :class="{ 'border-t border-line': !route.meta.bare, 'fit:min-h-0 fit:flex-1 fit:pt-3': fit }">
+    <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="[width, { 'max-lg:flex-1 max-lg:pb-0 fit:min-h-0 fit:flex-1 fit:pb-3': fit }]">
+      <div class="flex flex-col" :class="[fit ? 'max-lg:flex-1 max-lg:pt-1 lg:pt-6 fit:min-h-0 fit:flex-1 fit:pt-3' : 'pt-6', { 'border-t border-line': !route.meta.bare }]">
         <RouterView />
       </div>
     </div>
