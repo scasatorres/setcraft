@@ -338,6 +338,5 @@ input[type='search']::-webkit-search-cancel-button {
 
 /* A seat held by a link not used yet: striped, so it does not rely on color. */
 @utility seat-pending {
-  @apply border-warn;
-  background: repeating-linear-gradient(135deg, var(--warn) 0 3px, transparent 3px 6px);
+  background: repeating-linear-gradient(135deg, var(--ink) 0 3px, var(--surface) 3px 6px);
 }

@@ -141,6 +141,9 @@ describe('the invitations screen', () => {
     await press('Volver a cargar')
 
     expect(view.text()).toContain('Noa')
+    // The button is gone with the notice.
+    expect(document.activeElement?.tagName).toBe('H1')
+    view.unmount()
   })
 
   it.each([
@@ -162,18 +165,43 @@ describe('the invitations screen', () => {
     expect(view.find('li').text()).toContain(text)
   })
 
-  it('puts the panel of Spotify and the removal of who left in one row', async () => {
+  it('tells the seats apart by filled, striped and empty', async () => {
+    network(() => Response.json({ ...list, seats: { people: 2, pending: 1, max: 5 } }))
+
+    const { view } = await open()
+
+    expect(view.findAll('[data-seat]').map((seat) => seat.attributes('data-seat'))).toEqual([
+      'taken', 'taken', 'pending', 'free', 'free',
+    ])
+  })
+
+  it.each([
+    ['pending', 'Pendiente'],
+    ['used', 'Usada'],
+    ['expired', 'Caducada'],
+    ['revoked', 'Anulada'],
+    ['left', 'Se fue'],
+  ])('shows the status %s with a mark and its name', async (status, name) => {
+    const at = entry.createdAt
+    network(() => Response.json({ ...list, invitations: [{ ...entry, status, usedAt: at, revokedAt: at }] }))
+
+    const { view } = await open()
+
+    const mark = view.get('li [data-mark]')
+    expect(mark.attributes('data-mark')).toBe(status)
+    expect(mark.element.parentElement!.textContent!.trim()).toBe(name)
+  })
+
+  it('puts the panel of Spotify of who left under their removal', async () => {
     network(() =>
       Response.json({ ...list, invitations: [{ ...entry, status: 'left', usedAt: entry.createdAt }] }),
     )
 
     const { view } = await open()
 
-    const row = view.find('li a').element.parentElement!
-    expect([...row.children].map((child) => child.textContent!.trim())).toEqual([
-      'Abrir el panel de Spotify',
-      'Quitar de la lista',
-    ])
+    const link = view.get('li a').element
+    expect(link.textContent!.trim()).toBe('Abrir el panel de Spotify')
+    expect(link.previousElementSibling!.textContent).toContain('Quitar de la lista')
   })
 
   it('does not let the revocation be cancelled while it is being done', async () => {
@@ -320,6 +348,100 @@ describe('withdrawing an access', () => {
 
     expect(view.find('dialog').element.open).toBe(false)
     expect(posted).toEqual([])
+    view.unmount()
+  })
+
+  it('keeps the line through other actions, until another access is withdrawn', async () => {
+    const used3 = { ...used(ids[0]!), label: 'Marta' }
+    const used4 = { ...used(ids[1]!), label: 'Sergio' }
+    const revoked = list.invitations[1]!
+    let left: { id: string }[] = [used3, used4, revoked]
+    network((method, path) => {
+      if (method === 'GET') return Response.json({ seats: { people: 2, pending: 0, max: 5 }, invitations: left })
+      left = left.filter(({ id }) => !path.includes(id))
+      return new Response(null, { status: 204 })
+    })
+    const { view, press } = await open()
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    await press('Quitar de la lista')
+
+    expect(view.text()).toContain('Acceso de «Marta» retirado')
+
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    expect(view.text()).toContain('Acceso de «Sergio» retirado')
+    expect(view.text()).not.toContain('«Marta»')
+    expect(document.activeElement?.textContent).toContain('«Sergio»')
+    view.unmount()
+  })
+
+  it('keeps the earlier line and says the failure when the next withdrawal fails', async () => {
+    let left = ids.map(used)
+    let sends = 0
+    network((method, path) => {
+      if (method === 'GET') return Response.json({ seats: { people: left.length, pending: 0, max: 5 }, invitations: left })
+      if (sends++) return new Response(null, { status: 500 })
+      left = left.filter(({ id }) => !path.includes(id))
+      return new Response(null, { status: 204 })
+    })
+    const { view, press } = await open()
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    expect(view.text()).toContain('Acceso de «Noa» retirado')
+    expect(document.activeElement?.textContent).toContain('No se ha podido completar')
+    view.unmount()
+  })
+
+  it('replaces the earlier line when a lost withdrawal is sent again and found done', async () => {
+    let left = ids.map((id, i) => ({ ...used(id), label: ['Marta', 'Sergio'][i]! }))
+    let sends = 0
+    network((method, path) => {
+      if (method === 'GET') return Response.json({ seats: { people: left.length, pending: 0, max: 5 }, invitations: left })
+      left = left.filter(({ id }) => !path.includes(id))
+      // Marta is withdrawn; Sergio too, but that answer is lost.
+      if (++sends === 2) throw new TypeError('lost')
+      return new Response(null, { status: sends === 1 ? 204 : 409 })
+    })
+    const { view, press } = await open()
+    for (let i = 0; i < 2; i++) {
+      await press('Retirar acceso')
+      await press('Retirar y borrar datos')
+    }
+    expect(view.text()).toContain('«Marta» retirado')
+
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+
+    expect(view.text()).toContain('«Sergio» retirado')
+    expect(view.text()).not.toContain('«Marta»')
+    view.unmount()
+  })
+
+  it('adds a line for a lost withdrawal that only reading the list brings to light', async () => {
+    let left = ids.map((id, i) => ({ ...used(id), label: ['Marta', 'Sergio'][i]! }))
+    let sends = 0
+    network((method, path) => {
+      if (method === 'GET') return Response.json({ seats: { people: left.length, pending: 0, max: 5 }, invitations: left })
+      left = left.filter(({ id }) => !path.includes(id))
+      if (!sends++) throw new TypeError('lost')
+      return new Response(null, { status: 204 })
+    })
+    const { view, press } = await open()
+    await press('Retirar acceso')
+    await press('Retirar y borrar datos')
+    // The list was not read again: Sergio is the second one on screen.
+    await view.findAll('button').filter((b) => b.text() === 'Retirar acceso')[1]!.trigger('click')
+    await press('Retirar y borrar datos')
+
+    expect(view.text()).toContain('«Marta» retirado')
+    expect(view.text()).toContain('«Sergio» retirado')
     view.unmount()
   })
 

@@ -5,9 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppDialog from '../components/AppDialog.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SetLine from '../components/SetLine.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 import { useInvitationsStore, type ActionResult } from '../stores/invitations'
 import { useToastsStore } from '../stores/toasts'
-import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -26,6 +27,7 @@ const dialog = useTemplateRef('dialog')
 const labelField = useTemplateRef<HTMLInputElement>('labelField')
 const linkField = useTemplateRef<HTMLInputElement>('linkField')
 const copyButton = useTemplateRef<HTMLButtonElement>('copyButton')
+const title = useTemplateRef<HTMLHeadingElement>('title')
 const listTitle = useTemplateRef<HTMLHeadingElement>('listTitle')
 const fullNotice = useTemplateRef<HTMLDivElement>('fullNotice')
 const withdrawnNotice = useTemplateRef<HTMLDivElement>('withdrawnNotice')
@@ -34,15 +36,17 @@ const withdrawnNotice = useTemplateRef<HTMLDivElement>('withdrawnNotice')
 const ending = computed(() => (asking.value?.status === 'used' ? 'withdraw' : 'revoke'))
 const taken = computed(() => store.seats.people + store.seats.pending)
 const full = computed(() => taken.value >= store.seats.max)
-const seatKind = (index: number) =>
-  index < store.seats.people ? 'bg-up border-up' : index < taken.value ? 'seat-pending' : 'border-line'
+const seat = (index: number) =>
+  index < store.seats.people ? 'taken' : index < taken.value ? 'pending' : 'free'
+const seatStyle = { taken: 'bg-ink', pending: 'seat-pending', free: 'bg-surface' }
 
+// Ring, disc and dash, next to the name of the state.
 const marks = {
-  pending: 'text-warn before:rounded-full',
-  used: 'text-up before:rounded-full before:bg-current',
-  expired: 'text-muted before:h-0',
-  revoked: 'text-muted before:h-0',
-  left: 'text-muted before:h-0',
+  pending: 'size-2 rounded-full border-2',
+  used: 'size-2 rounded-full bg-current',
+  expired: 'w-2 border-t-2',
+  revoked: 'w-2 border-t-2',
+  left: 'w-2 border-t-2',
 }
 
 const day = (date: string, month: 'short' | 'long' = 'short') =>
@@ -72,7 +76,6 @@ async function run(action: () => Promise<ActionResult>) {
   if (busy.value) return null
   busy.value = true
   toasts.dismiss(failure)
-  store.dismissWithdrawn()
   const result = await action()
   busy.value = false
   if (!here) return null
@@ -131,19 +134,20 @@ function ask(invitation: Invitation) {
 async function confirm() {
   const { id, label } = asking.value!
   const how = ending.value
+  const reminded = new Set(store.withdrawn)
   const result = await run(() => (how === 'withdraw' ? store.withdraw(id, label) : store.revoke(id)))
   // Closing gives the focus back to the opener, so it is moved afterwards.
   dialog.value?.close()
-  if (await focusWithdrawn()) return
+  // Only a new reminder takes the focus: an earlier one stays where it is.
+  if (store.withdrawn.some((person) => !reminded.has(person))) return focusWithdrawn()
   await follow(result)
 }
 
-/** Says whether there is a withdrawal to remind of, and takes the user to it. */
+/** Takes the user to the reminder of a withdrawal, if there is one. */
 async function focusWithdrawn() {
-  if (!store.withdrawn.length) return false
+  if (!store.withdrawn.length) return
   await nextTick()
   withdrawnNotice.value?.focus()
-  return true
 }
 
 async function remove(id: string) {
@@ -159,6 +163,12 @@ async function load() {
   else await focusWithdrawn()
 }
 
+async function reload() {
+  // The button goes away with the notice, so the focus goes to the title.
+  title.value?.focus()
+  await load()
+}
+
 onMounted(load)
 onUnmounted(() => {
   store.forgetLink()
@@ -167,45 +177,25 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="flex flex-col gap-8">
-    <div class="flex flex-col gap-4">
-      <h1 class="text-[1.75rem] leading-tight font-bold">{{ t('invitations.title') }}</h1>
-      <div v-if="store.status === 'ready'" class="flex flex-col gap-2">
-        <div class="grid grid-cols-5 gap-1" aria-hidden="true">
-          <span v-for="(_, index) in store.seats.max" :key="index" class="h-3 rounded-xs border" :class="seatKind(index)" />
-        </div>
-        <p class="text-sm">
-          <strong class="tabular-nums">{{ t('invitations.seats', { taken, max: store.seats.max }) }}</strong>
-          {{ ' ' }}
-          <span>
-            ({{ t('invitations.people', store.seats.people) }}, {{ t('invitations.pending', store.seats.pending) }})
-          </span>
-        </p>
-      </div>
-    </div>
+  <main class="flex flex-col gap-3">
+    <h1 ref="title" tabindex="-1" class="text-28 leading-tight font-heavy tracking-display">{{ t('invitations.title') }}</h1>
 
-    <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2">
-      <AppNotice
+    <div v-if="store.withdrawn.length" ref="withdrawnNotice" tabindex="-1" class="flex flex-col gap-2 rounded-row">
+      <SetLine
         v-for="person in store.withdrawn"
         :key="person.id"
-        kind="success"
         :title="t('invitations.withdrawn.title', { label: person.label })"
         :text="t('invitations.withdrawn.text')"
       >
-        <a
-          href="https://developer.spotify.com/dashboard"
-          rel="noreferrer"
-          class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3"
-        >
+        <a href="https://developer.spotify.com/dashboard" rel="noreferrer" class="btn btn-line ml-auto px-3 text-13">
           {{ t('invitations.panel') }}
         </a>
-      </AppNotice>
+      </SetLine>
     </div>
 
     <div v-if="store.status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('invitations.loading') }}</span>
-      <SkeletonBlock class="h-20" />
-      <SkeletonBlock class="h-20" />
+      <SkeletonBlock v-for="n in 3" :key="n" class="h-24" />
     </div>
 
     <AppNotice
@@ -215,13 +205,28 @@ onUnmounted(() => {
       :text="t('invitations.error.text')"
     >
       <div>
-        <button type="button" class="btn" @click="load">{{ t('invitations.error.reload') }}</button>
+        <button type="button" class="btn btn-line" @click="reload">{{ t('invitations.error.reload') }}</button>
       </div>
     </AppNotice>
 
     <template v-else>
-      <div v-if="store.created" class="flex flex-col gap-2 rounded-lg border border-l-4 border-up bg-deck px-4 py-3">
-        <strong class="text-up wrap-anywhere" role="status">
+      <div class="grid grid-cols-5 gap-1" aria-hidden="true">
+        <span
+          v-for="(_, index) in store.seats.max"
+          :key="index"
+          :data-seat="seat(index)"
+          class="h-3 rounded-(--r-4) border border-ink"
+          :class="seatStyle[seat(index)]"
+        />
+      </div>
+      <p class="text-13">
+        <strong class="font-strong tabular-nums">{{ t('invitations.seats', { taken, max: store.seats.max }) }}</strong>
+        {{ ' ' }}
+        <span>({{ t('invitations.people', store.seats.people) }}, {{ t('invitations.pending', store.seats.pending) }})</span>
+      </p>
+
+      <div v-if="store.created" class="flex flex-col items-start gap-1.5 rounded-row border border-l-3 border-hair border-l-ink bg-surface px-4 py-3 wrap-anywhere">
+        <strong class="font-strong" role="status">
           {{ t('invitations.created.title', { label: store.created.label }) }}
         </strong>
         <p id="invitation-once">
@@ -232,7 +237,7 @@ onUnmounted(() => {
           id="invitation-link"
           ref="linkField"
           readonly
-          class="min-h-11 w-full rounded-lg border border-line bg-booth px-3"
+          class="min-h-11 w-full rounded-full border border-line bg-surface px-4 text-(length:--fs-input)"
           :value="store.created.link"
         />
         <div class="flex flex-wrap items-center gap-2">
@@ -247,20 +252,20 @@ onUnmounted(() => {
           </button>
           <span role="status">{{ copied ? t(`invitations.created.copied.${copied}`) : '' }}</span>
         </div>
-        <p class="text-sm text-muted">{{ t('invitations.created.reminder') }}</p>
+        <p class="text-13 text-muted">{{ t('invitations.created.reminder') }}</p>
       </div>
 
-      <div v-if="full" ref="fullNotice" tabindex="-1">
+      <div v-if="full" ref="fullNotice" tabindex="-1" class="rounded-row">
         <AppNotice
           kind="warning"
           :title="t('invitations.full.title')"
           :text="t(store.seats.pending ? 'invitations.full.text' : 'invitations.full.textNoPending')"
         />
       </div>
-      <form v-else class="flex flex-col gap-4 rounded-xl border border-edge bg-deck p-4" novalidate @submit.prevent="create">
-        <h2 class="text-xl font-semibold">{{ t('invitations.form.title') }}</h2>
-        <div class="flex flex-col gap-1">
-          <label for="invitation-label" class="text-[0.9375rem] font-semibold">{{ t('invitations.form.label') }}</label>
+      <form v-else class="glass-card items-start" novalidate @submit.prevent="create">
+        <h2 class="text-17 font-strong tracking-title">{{ t('invitations.form.title') }}</h2>
+        <div class="flex flex-col gap-1 self-stretch">
+          <label for="invitation-label" class="font-strong">{{ t('invitations.form.label') }}</label>
           <input
             id="invitation-label"
             ref="labelField"
@@ -268,54 +273,50 @@ onUnmounted(() => {
             maxlength="40"
             autocomplete="off"
             required
-            class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-2 aria-invalid:border-down"
+            class="min-h-11 w-full rounded-full border border-line bg-surface px-4 text-(length:--fs-input) aria-invalid:border-2 aria-invalid:border-danger"
             :placeholder="t('invitations.form.placeholder')"
             :aria-invalid="missingLabel"
             :aria-describedby="missingLabel ? 'label-error label-hint' : 'label-hint'"
           />
-          <span v-if="missingLabel" id="label-error" role="alert" class="text-sm font-medium text-down">
+          <span v-if="missingLabel" id="label-error" role="alert" class="text-13 font-strong text-danger">
             {{ t('invitations.form.missing') }}
           </span>
         </div>
-        <span id="label-hint" class="text-sm text-muted">{{ t('invitations.form.hint') }}</span>
-        <div>
-          <button type="submit" class="btn btn-primary" :aria-disabled="busy">{{ t('invitations.form.create') }}</button>
-        </div>
+        <span id="label-hint" class="text-13 text-muted">{{ t('invitations.form.hint') }}</span>
+        <button type="submit" class="btn btn-primary" :aria-disabled="busy">{{ t('invitations.form.create') }}</button>
       </form>
 
-      <div v-if="!store.list.length" class="flex flex-col gap-2">
-        <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.empty.title') }}</h2>
+      <div v-if="!store.list.length" class="glass-card">
+        <h2 ref="listTitle" tabindex="-1" class="text-17 font-strong tracking-title">{{ t('invitations.empty.title') }}</h2>
         <p>{{ t('invitations.empty.text') }}</p>
       </div>
       <section v-else class="flex flex-col gap-2">
-        <h2 ref="listTitle" tabindex="-1" class="text-xl font-semibold">{{ t('invitations.list') }}</h2>
+        <h2 ref="listTitle" tabindex="-1" class="text-17 font-strong tracking-title">{{ t('invitations.list') }}</h2>
         <ul class="flex flex-col gap-2">
-          <li v-for="invitation in store.list" :key="invitation.id" class="flex flex-col gap-2.5 rounded-xl border border-edge bg-deck p-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-semibold wrap-anywhere">{{ invitation.label }}</h3>
-              <span
-                class="inline-flex items-center gap-1.5 text-sm font-semibold before:size-2.5 before:border-2 before:border-current"
-                :class="marks[invitation.status]"
-              >
+          <li v-for="invitation in store.list" :key="invitation.id" class="glass-card">
+            <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">
+              <h3 class="min-w-0 text-17 font-strong tracking-title wrap-anywhere">{{ invitation.label }}</h3>
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-12 font-strong whitespace-nowrap">
+                <span aria-hidden="true" :data-mark="invitation.status" :class="marks[invitation.status]" />
                 {{ t(`invitations.status.${invitation.status}`) }}
               </span>
             </div>
-            <div v-if="invitation.rejectedAt" class="flex flex-col gap-1">
-              <p class="text-sm text-warn">
-                <strong aria-hidden="true">! </strong>
-                {{ t('invitations.rejected.text', { date: day(invitation.rejectedAt) }) }}
+            <template v-if="invitation.rejectedAt">
+              <p class="flex items-start gap-2 text-13">
+                <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert font-heavy text-on-alert">!</span>
+                <span class="min-w-0">{{ t('invitations.rejected.text', { date: day(invitation.rejectedAt) }) }}</span>
               </p>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <a
                   href="https://developer.spotify.com/dashboard"
                   rel="noreferrer"
-                  class="inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3"
+                  class="inline-flex min-h-11 items-center underline underline-offset-3"
                 >
                   {{ t('invitations.panel') }}
                 </a>
                 <button
                   type="button"
-                  class="btn"
+                  class="btn btn-line"
                   :aria-label="t('invitations.rejected.doneOf', { label: invitation.label })"
                   :aria-disabled="busy"
                   @click="registered(invitation.id)"
@@ -323,23 +324,9 @@ onUnmounted(() => {
                   {{ t('invitations.rejected.done') }}
                 </button>
               </div>
-            </div>
-            <!-- Who left has more to read: the text goes on its own, above the two actions. -->
-            <p v-if="invitation.status === 'left'" class="text-sm text-muted">{{ when(invitation) }}</p>
-            <!-- One row even on narrow screens: there the text of the link wraps instead. -->
-            <div
-              class="flex items-center justify-between gap-2"
-              :class="invitation.status === 'left' ? '' : 'flex-wrap'"
-            >
-              <a
-                v-if="invitation.status === 'left'"
-                href="https://developer.spotify.com/dashboard"
-                rel="noreferrer"
-                class="inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3"
-              >
-                {{ t('invitations.panel') }}
-              </a>
-              <span v-else class="text-sm text-muted">{{ when(invitation) }}</span>
+            </template>
+            <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">
+              <span class="text-13 text-muted">{{ when(invitation) }}</span>
               <button
                 v-if="invitation.status === 'pending'"
                 type="button"
@@ -363,7 +350,7 @@ onUnmounted(() => {
               <button
                 v-else
                 type="button"
-                class="btn shrink-0"
+                class="btn btn-line"
                 :aria-label="t('invitations.removeOf', { label: invitation.label })"
                 :aria-disabled="busy"
                 @click="remove(invitation.id)"
@@ -371,6 +358,14 @@ onUnmounted(() => {
                 {{ t('invitations.remove') }}
               </button>
             </div>
+            <a
+              v-if="invitation.status === 'left'"
+              href="https://developer.spotify.com/dashboard"
+              rel="noreferrer"
+              class="inline-flex min-h-11 items-center self-start underline underline-offset-3"
+            >
+              {{ t('invitations.panel') }}
+            </a>
           </li>
         </ul>
       </section>
@@ -378,7 +373,7 @@ onUnmounted(() => {
 
     <AppDialog ref="dialog" :title="t(`invitations.${ending}.title`, { label: asking?.label })" :busy="busy">
       <p>{{ t(`invitations.${ending}.text`) }}</p>
-      <p v-if="ending === 'withdraw'" class="text-sm text-muted">{{ t('invitations.withdraw.kept') }}</p>
+      <p v-if="ending === 'withdraw'" class="text-13 text-muted">{{ t('invitations.withdraw.kept') }}</p>
       <div class="flex flex-wrap gap-2">
         <button
           type="button"

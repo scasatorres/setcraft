@@ -1,4 +1,4 @@
-// Acceptance criteria of the visual refresh, slice 6: access, my sets, account and status.
+// Acceptance criteria of the visual refresh: access, my sets, account, status (slice 6) and invitations (slice 7).
 import type { Page, Route } from '@playwright/test'
 import { WEB_WITHOUT_SPOTIFY } from './env'
 import { expect, signIn, spotifyMode, sql, test } from './helpers'
@@ -542,6 +542,16 @@ async function everyScreen(page: Page, check: (name: string) => Promise<void>) {
   await page.goto('/estado')
   await expect(page.getByTestId('status-api')).toContainText('Operativa')
   await check('status')
+  await seedInvitations()
+  await page.goto('/invitaciones')
+  await expect(page.locator('main li')).toHaveCount(6)
+  await check('invitations')
+  await opener(page, 'Marta', 'Retirar acceso').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await check('withdraw dialog')
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirar y borrar datos' }).click()
+  await expect(withdrawnLine(page)).toHaveCount(1)
+  await check('withdrawn line')
 }
 
 test('without transparencies: no backdrop-filter, in light and dark', async ({ page }) => {
@@ -560,6 +570,7 @@ test('without transparencies: no backdrop-filter, in light and dark', async ({ p
       expect(await blurred(page), `${scheme} ${name}`).toEqual([])
     })
     await sql('delete from sets; delete from bans; delete from track_overrides; delete from tracks; delete from artists; delete from usage_counters')
+    await sql("delete from invitations; delete from users where role = 'member'")
   }
 })
 
@@ -621,4 +632,414 @@ test('account with a few ordinary bans and corrections', async ({ page }) => {
   await expect(card(page, 'Tus correcciones').locator('li')).toHaveCount(3)
   await fits(page, 'account with data')
   await shots(page, 'cuenta-datos-normales')
+})
+
+// ---------- Invitations (slice 7) ----------
+
+const MAX = 'W'.repeat(40)
+const WORDS = 'Lucía del barrio de toda la vida, la DJ!'
+
+/** One invitation of each status, plus one whose account Spotify refused. Two seats are people or pending. */
+async function seedInvitations(used = 'Marta', pending = 'Rafa') {
+  await sql("insert into users (spotify_id, role) values ('member-1', 'member') on conflict do nothing")
+  const rows = [
+    [pending, "now() + interval '7 days'", 'null', 'null', 'null', 'null'],
+    ['Nico', "now() + interval '5 days'", 'null', 'null', 'null', 'now()'],
+    [used, "now() + interval '7 days'", 'null', 'now()', "(select id from users where spotify_id = 'member-1')", 'null'],
+    ['Primo', "now() - interval '1 day'", 'null', 'null', 'null', 'null'],
+    ['Noa', "now() + interval '7 days'", 'now()', 'null', 'null', 'null'],
+    ['Iván', "now() + interval '7 days'", 'null', 'now()', 'null', 'null'],
+  ]
+  for (const [i, [label, expires, revoked, usedAt, user, rejected]] of rows.entries()) {
+    await sql(`insert into invitations (token_hash, label, created_at, expires_at, revoked_at, used_at, user_id, rejected_at)
+      values ('hash-${label}-${i}', '${label}', now() - interval '${i} minutes', ${expires}, ${revoked}, ${usedAt}, ${user}, ${rejected})`)
+  }
+}
+
+/** A person who already got in, without going through the login. */
+async function seedPerson(label: string, n: number) {
+  await sql(`insert into users (spotify_id, role) values ('person-${n}', 'member')`)
+  await sql(`insert into invitations (token_hash, label, expires_at, used_at, user_id)
+    values ('person-${n}', '${label}', now() + interval '7 days', now(), (select id from users where spotify_id = 'person-${n}'))`)
+}
+
+const entry = (page: Page, label: string) =>
+  page.locator('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name: label, exact: true }) })
+const opener = (page: Page, label: string, name: string) => entry(page, label).getByRole('button', { name: new RegExp(`^${name}`) })
+const withdrawnLine = (page: Page) => page.locator('main').getByRole('status').filter({ hasText: /Acceso de «.*» retirado|Access of “.*” withdrawn/ })
+const lineText = (label: string) => `Acceso de «${label}» retirado. Sus datos se han borrado. Quita también su cuenta en el panel de Spotify para liberar la plaza allí.`
+
+async function withdraw(page: Page, label: string) {
+  await opener(page, label, 'Retirar acceso').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirar y borrar datos' }).click()
+}
+
+/** The line, exactly once, with its whole text, its link and visible under the title. */
+async function lineFor(page: Page, label: string) {
+  // The dialog closes when the action is over, list read again included: what stays is what counts.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const line = withdrawnLine(page)
+  await expect(line).toHaveCount(1)
+  await expect(line).toBeVisible()
+  await expect.poll(async () => (await line.locator('p').innerText()).replace(/\s+/g, ' ')).toBe(lineText(label))
+  await expect(line.getByRole('link', { name: 'Abrir el panel de Spotify' })).toHaveAttribute('href', 'https://developer.spotify.com/dashboard')
+}
+
+const expectLineFocused = (page: Page) =>
+  expect.poll(() => withdrawnLine(page).evaluate((line) => document.activeElement !== document.body && document.activeElement!.contains(line))).toBe(true)
+
+/** Where the focus is, and whether it shows. */
+const focusNow = (page: Page) =>
+  page.evaluate(() => {
+    const e = document.activeElement as HTMLElement
+    if (!e || e === document.body) return 'body'
+    return `${e.tagName} ${e.textContent!.trim().slice(0, 60)}`
+  })
+const ringed = (page: Page) =>
+  page.evaluate(() => {
+    const s = getComputedStyle(document.activeElement!)
+    return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2
+  })
+
+/** Everything that draws a mark except its color. */
+const shape = (element: Element) =>
+  ['', '::before', '::after']
+    .map((pseudo) => {
+      const s = getComputedStyle(element, pseudo || null)
+      const clear = s.backgroundColor === 'rgba(0, 0, 0, 0)'
+      return [s.content, s.width, s.height, s.borderRadius, s.borderTopStyle, s.borderTopWidth, clear ? 'hollow' : 'filled',
+        s.backgroundImage.replace(/(rgba?|oklch|color)\([^)]*\)/g, 'c'), s.clipPath, s.transform, s.maskImage].join(',')
+    })
+    .join('|') + [...element.querySelectorAll('svg')].map((svg) => svg.innerHTML).join()
+
+const seats = (page: Page) =>
+  page.locator('main [aria-hidden=true]').filter({ has: page.locator(':scope > :nth-child(5):last-child') }).locator(':scope > *')
+
+test('invitations: loading, load error with retry, empty', async ({ page }) => {
+  await signIn(page.request)
+  let sent = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/invitations', async (route) => {
+    if (route.request().method() !== 'GET' || !page.url().endsWith('/invitaciones')) return route.continue()
+    if (++sent > 1) return route.continue()
+    await held
+    return route.fulfill({ status: 500, json: {} })
+  })
+  await page.goto('/invitaciones')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Invitaciones')
+  await expect(page.locator('main').getByRole('status').filter({ hasText: 'Cargando invitaciones' })).toHaveCount(1)
+  expect(await page.locator('main [aria-hidden=true]').count()).toBeGreaterThan(0)
+  await expect(page.getByText('Aún no has invitado a nadie')).toHaveCount(0)
+  await fits(page, 'invitations loading')
+  await shots(page, 'invitaciones-cargando')
+  release()
+  await notice(page, 'No se han podido cargar las invitaciones', 'Comprueba tu conexión y vuelve a intentarlo.')
+  await fits(page, 'invitations error')
+  await shots(page, 'invitaciones-error')
+  await tabbed(page, 1)
+  await page.getByRole('button', { name: 'Volver a cargar' }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Aún no has invitado a nadie' })).toBeVisible()
+  await expect(page.getByText('Crea un enlace y envíaselo a quien quieras. Caduca a los 7 días.')).toBeVisible()
+  await expect(page.getByText('0 de 5 plazas ocupadas')).toBeVisible()
+  await expect(seats(page)).toHaveCount(5)
+  await expect(page.locator('main li')).toHaveCount(0)
+  expect(sent).toBe(2)
+  await fits(page, 'invitations empty')
+  await shots(page, 'invitaciones-vacia')
+  // Label, create.
+  await tabbed(page, 2)
+})
+
+test('invitations: retrying the load by keyboard does not drop the focus', async ({ page }) => {
+  await signIn(page.request)
+  let sent = 0
+  await page.route('**/api/invitations', (route) =>
+    route.request().method() === 'GET' && ++sent === 1 ? route.fulfill({ status: 500, json: {} }) : route.continue())
+  await page.goto('/invitaciones')
+  await page.getByRole('button', { name: 'Volver a cargar' }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Aún no has invitado a nadie' })).toBeVisible()
+  await expect.poll(() => focusNow(page)).not.toBe('body')
+})
+
+test('invitations: every status and seat with shape and text, with names of 40 letters', async ({ page }) => {
+  test.setTimeout(90_000)
+  await signIn(page.request)
+  await seedInvitations(MAX, WORDS)
+  await page.goto('/invitaciones')
+  await expect(page.locator('main li')).toHaveCount(6)
+  const marks: string[] = []
+  for (const [label, status, when, action] of [
+    [WORDS, 'Pendiente', /^Caduca en 7 días$/, 'Anular'],
+    ['Nico', 'Pendiente', /^Caduca en 5 días$/, 'Anular'],
+    [MAX, 'Usada', /^Entró el \d/, 'Retirar acceso'],
+    ['Primo', 'Caducada', /^Caducó el \d/, 'Quitar de la lista'],
+    ['Noa', 'Anulada', /^Anulada el \d/, 'Quitar de la lista'],
+    ['Iván', 'Se fue', /^Borró sus datos\. Quita su cuenta en el panel de Spotify\.$/, 'Quitar de la lista'],
+  ] as const) {
+    const item = entry(page, label)
+    const chip = item.getByText(status, { exact: true })
+    await expect(chip).toBeVisible()
+    await expect(item.getByText(when)).toBeVisible()
+    await expect(item.getByRole('button', { name: new RegExp(`^${action}`) })).toHaveCount(1)
+    marks.push(await chip.locator('[aria-hidden]').evaluate(shape))
+  }
+  // Ring, disc and dash, as in the mockup: the three that are over share the dash and differ by their word.
+  const [ring, other, disc, ...dashes] = marks
+  expect(other).toBe(ring)
+  expect(new Set(dashes).size, marks.join('\n')).toBe(1)
+  expect(new Set([ring, disc, dashes[0]]).size, marks.join('\n')).toBe(3)
+  await expect(entry(page, 'Nico')).toContainText('Spotify no admite su cuenta')
+  await expect(page.getByRole('button', { name: /^Ya la he añadido/ })).toHaveCount(1)
+
+  // Two pending and one person: two striped, one full, two empty.
+  await expect(page.getByText('3 de 5 plazas ocupadas')).toBeVisible()
+  await expect(page.getByText('1 persona, 2 invitaciones pendientes')).toBeVisible()
+  await expect(seats(page)).toHaveCount(5)
+  const drawn: string[] = []
+  for (let i = 0; i < 5; i++) {
+    await expect(seats(page).nth(i)).toBeVisible()
+    drawn.push(await seats(page).nth(i).evaluate((e) => `${getComputedStyle(e).backgroundColor} ${getComputedStyle(e).backgroundImage}`))
+  }
+  expect([drawn[1] === drawn[2], drawn[3] === drawn[4], new Set(drawn).size], drawn.join('\n')).toEqual([true, true, 3])
+
+  await fits(page, 'invitations list')
+  await shots(page, 'invitaciones-lista')
+  // Label, create, 6 actions, "Ya la he añadido" and the panel links of the refused and the gone.
+  const links = await page.locator('main li a').count()
+  await tabbed(page, 2 + 6 + 1 + links)
+
+  // By keyboard: WebKit does not focus a button clicked with the mouse, so there is nothing to give back.
+  await opener(page, MAX, 'Retirar acceso').press('Enter')
+  await expect(page.getByRole('dialog', { name: `¿Retirar el acceso a «${MAX}»?` })).toBeVisible()
+  await fits(page, 'withdraw dialog')
+  await shots(page, 'invitaciones-dialogo-retirar')
+  await page.keyboard.press('Escape')
+  await expect(opener(page, MAX, 'Retirar acceso')).toBeFocused()
+
+  await opener(page, MAX, 'Retirar acceso').press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirar y borrar datos' }).press('Enter')
+  await lineFor(page, MAX)
+  await expectLineFocused(page)
+  expect(await ringed(page), 'focus ring on the line').toBe(true)
+  await expect(entry(page, MAX)).toHaveCount(0)
+  await expect(page.locator('main li')).toHaveCount(5)
+  await expect(page.getByText('2 de 5 plazas ocupadas')).toBeVisible()
+  const order = await Promise.all([page.getByRole('heading', { level: 1 }), withdrawnLine(page), seats(page).first()].map(async (l) => (await l.boundingBox())!.y))
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  await fits(page, 'withdrawn line')
+  await shots(page, 'invitaciones-retirada')
+
+  // In English, the same line and states.
+  await page.getByRole('banner').getByRole('link', { name: 'Cuenta', exact: true }).click()
+  await page.getByRole('radio', { name: 'English' }).check()
+  await page.getByRole('banner').getByRole('link', { name: /^Invitations/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Invitations')
+  await expect(page.locator('main li')).toHaveCount(5)
+  for (const [label, status] of [[WORDS, 'Pending'], ['Primo', 'Expired'], ['Noa', 'Revoked'], ['Iván', 'Left']] as const) {
+    await expect(entry(page, label).getByText(status, { exact: true })).toBeVisible()
+  }
+  await expect(page.getByText('2 of 5 seats taken')).toBeVisible()
+  await expect(withdrawnLine(page)).toHaveCount(0)
+  expect(await page.locator('main').innerText()).not.toMatch(/Anula|Caduc|plazas|Quitar|invitaci|Entró|Borró/i)
+  await fits(page, 'invitations english')
+  await seedPerson('Ana', 9)
+  await page.reload()
+  await opener(page, 'Ana', 'Withdraw access').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Withdraw and delete data' }).click()
+  await expect(withdrawnLine(page)).toHaveCount(1)
+  await expect(withdrawnLine(page).locator('p')).toHaveText(/^Access of “Ana” withdrawn\. .*Spotify dashboard/)
+  await expect(withdrawnLine(page).getByRole('link', { name: 'Open the Spotify dashboard' })).toBeVisible()
+  await fits(page, 'withdrawn line english')
+  await shots(page, 'invitaciones-retirada-en')
+})
+
+test('invitations: created link, missing label, full seats, and focus after each action', async ({ page }) => {
+  test.setTimeout(90_000)
+  await signIn(page.request)
+  await seedInvitations()
+  await page.goto('/invitaciones')
+  await page.getByRole('button', { name: 'Crear enlace' }).press('Enter')
+  await expect(page.getByText('Escribe un apodo.')).toBeVisible()
+  await expect(page.getByLabel('Apodo')).toBeFocused()
+  await fits(page, 'missing label')
+
+  // 41 letters typed: the field keeps 40.
+  await page.getByLabel('Apodo').pressSequentially(`${MAX}W`)
+  await expect(page.getByLabel('Apodo')).toHaveValue(MAX)
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Enlace de invitación')).toHaveValue(/\/invitacion#[\w-]+$/)
+  await expect(entry(page, MAX)).toContainText('Pendiente')
+  await expect.poll(() => focusNow(page), 'after create').not.toBe('body')
+  await fits(page, 'created')
+  await shots(page, 'invitaciones-creada')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+  await page.getByRole('button', { name: 'Copiar enlace' }).press('Enter')
+  await expect(page.getByText(/Enlace copiado|No se ha podido copiar/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copiar enlace' })).toBeFocused()
+
+  // Fifth seat: the form leaves.
+  await seedPerson('Ana', 2)
+  await page.reload()
+  await notice(page, 'No quedan plazas', /Anula una invitación pendiente o retira un acceso/)
+  await expect(page.getByLabel('Apodo')).toHaveCount(0)
+  await expect(page.getByText('5 de 5 plazas ocupadas')).toBeVisible()
+  await fits(page, 'full')
+  await shots(page, 'invitaciones-completo')
+
+  for (const [name, act] of [
+    ['revoke', async () => {
+      await opener(page, 'Rafa', 'Anular').press('Enter')
+      await page.getByRole('dialog').getByRole('button', { name: 'Anular invitación' }).press('Enter')
+      await expect(entry(page, 'Rafa')).toContainText('Anulada')
+    }],
+    ['remove', async () => {
+      await opener(page, 'Primo', 'Quitar de la lista').press('Enter')
+      await expect(entry(page, 'Primo')).toHaveCount(0)
+    }],
+    ['registered', async () => {
+      await page.getByRole('button', { name: /^Ya la he añadido/ }).press('Enter')
+      await expect(page.getByRole('button', { name: /^Ya la he añadido/ })).toHaveCount(0)
+    }],
+  ] as const) {
+    await act()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect.poll(() => focusNow(page), `focus after ${name}`).not.toBe('body')
+  }
+
+  // Every seat a person: the other text of full.
+  await sql('delete from invitations where used_at is null')
+  for (const n of [3, 4, 5]) await seedPerson(`p${n}`, n)
+  await page.reload()
+  await notice(page, 'No quedan plazas', /ya han entrado todas/)
+  await fits(page, 'full of people')
+})
+
+test('invitations: the line stays through other actions, and leaves with the screen or another withdraw', async ({ page }) => {
+  await signIn(page.request)
+  await seedInvitations()
+  for (const n of [2, 3]) await seedPerson(`p${n}`, n)
+  await page.goto('/invitaciones')
+  await withdraw(page, 'Marta')
+  await lineFor(page, 'Marta')
+
+  await opener(page, 'Rafa', 'Anular').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Anular invitación' }).click()
+  await expect(entry(page, 'Rafa')).toContainText('Anulada')
+  await lineFor(page, 'Marta')
+  await opener(page, 'Primo', 'Quitar de la lista').click()
+  await expect(entry(page, 'Primo')).toHaveCount(0)
+  await lineFor(page, 'Marta')
+  await page.getByLabel('Apodo').fill('Nueva')
+  await page.getByRole('button', { name: 'Crear enlace' }).click()
+  await expect(page.getByLabel('Enlace de invitación')).toBeVisible()
+  await lineFor(page, 'Marta')
+  // Opening and cancelling another withdraw keeps it.
+  await opener(page, 'p2', 'Retirar acceso').click()
+  await page.keyboard.press('Escape')
+  await lineFor(page, 'Marta')
+  // Long after any notification would be gone.
+  await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 10_000 })
+  await lineFor(page, 'Marta')
+
+  await withdraw(page, 'p2')
+  await lineFor(page, 'p2')
+  await expectLineFocused(page)
+
+  await page.getByRole('banner').getByRole('link', { name: 'Sesiones' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mis sesiones')
+  await page.getByRole('banner').getByRole('link', { name: /^Invitaciones/ }).click()
+  await expect(entry(page, 'p3')).toBeVisible()
+  await expect(withdrawnLine(page)).toHaveCount(0)
+  await withdraw(page, 'p3')
+  await lineFor(page, 'p3')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Nueva' })).toBeVisible()
+  await expect(withdrawnLine(page)).toHaveCount(0)
+})
+
+for (const [name, failure] of [
+  ['never arrives', 'abort'],
+  ['fails in the server', '500'],
+  ['loses the answer after deleting', 'lost'],
+] as const) {
+  const title = failure === 'lost'
+    ? `invitations: a withdraw that ${name}, discovered when withdrawing another, keeps both reminders`
+    : `invitations: a withdraw that ${name}, confirmed again after withdrawing another, leaves one line`
+  test(title, async ({ page }) => {
+    await signIn(page.request)
+    await seedPerson('Uno', 1)
+    await seedPerson('Dos', 2)
+    await page.goto('/invitaciones')
+    let sends = 0
+    await page.route('**/withdraw', async (route) => {
+      if (route.request().method() !== 'POST' || ++sends > 1) return route.continue()
+      if (failure === '500') return route.fulfill({ status: 500, json: {} })
+      if (failure === 'lost') await route.fetch()
+      return route.abort()
+    })
+    await withdraw(page, 'Uno')
+    await expect(page.getByRole('alert')).toContainText('No se ha podido completar')
+    await expect(withdrawnLine(page)).toHaveCount(0)
+    await expect.poll(() => focusNow(page)).not.toBe('body')
+    const dialog = page.getByRole('dialog')
+    if (await dialog.isVisible()) await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    test.info().annotations.push({ type: 'entry of Uno after the failure', description: String(await entry(page, 'Uno').count()) })
+
+    await withdraw(page, 'Dos')
+    if (failure === 'lost') {
+      // Rereading the list finds that Uno was deleted too: its reminder, never seen, is not lost.
+      await expect(withdrawnLine(page)).toHaveCount(2)
+      for (const label of ['Uno', 'Dos']) {
+        const line = withdrawnLine(page).filter({ hasText: `«${label}»` })
+        await expect(line).toHaveCount(1)
+        await expect(line).toBeVisible()
+        await expect.poll(async () => (await line.locator('p').innerText()).replace(/\s+/g, ' ')).toBe(lineText(label))
+        await expect(line.getByRole('link', { name: 'Abrir el panel de Spotify' })).toBeVisible()
+        await expect(entry(page, label)).toHaveCount(0)
+      }
+      await expect.poll(() => focusNow(page)).toContain('«Dos»')
+    } else {
+      await lineFor(page, 'Dos')
+      await expect(entry(page, 'Dos')).toHaveCount(0)
+      await expect(entry(page, 'Uno')).toHaveCount(1)
+      await withdraw(page, 'Uno')
+      await lineFor(page, 'Uno')
+      await expectLineFocused(page)
+    }
+    await expect(entry(page, 'Uno')).toHaveCount(0)
+    await expect(page.getByText('0 de 5 plazas ocupadas')).toBeVisible()
+    expect(Number((await sql("select count(*) as n from users where role = 'member'"))[0]!.n)).toBe(0)
+  })
+}
+
+test('invitations: an answer that arrives after leaving neither moves the person nor is lost', async ({ page }) => {
+  await signIn(page.request)
+  await seedPerson('Uno', 1)
+  await page.goto('/cuenta')
+  await page.getByRole('banner').getByRole('link', { name: /^Invitaciones/ }).click()
+  const held = await hold(page, '**/withdraw')
+  await withdraw(page, 'Uno')
+  await expect.poll(held.count).toBe(1)
+  await expect(withdrawnLine(page)).toHaveCount(0)
+  // While it is being sent the dialog stays: only the browser can leave.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cuenta')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const answered = page.waitForResponse((r) => r.url().endsWith('/withdraw'))
+  await held.release()
+  await answered
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cuenta')
+  await page.getByRole('banner').getByRole('link', { name: /^Invitaciones/ }).click()
+  await expect(entry(page, 'Uno')).toHaveCount(0)
+  // Never seen: told once on return, and gone after leaving again.
+  await lineFor(page, 'Uno')
+  await page.getByRole('banner').getByRole('link', { name: 'Sesiones' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mis sesiones')
+  await page.getByRole('banner').getByRole('link', { name: /^Invitaciones/ }).click()
+  await expect(page.getByRole('heading', { name: 'Aún no has invitado a nadie' })).toBeVisible()
+  await expect(withdrawnLine(page)).toHaveCount(0)
 })

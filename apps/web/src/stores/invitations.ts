@@ -126,10 +126,17 @@ export const useInvitationsStore = defineStore('invitations', () => {
 
   const revoke = (id: string) => end(id, 'revoke')
 
-  function withdraw(id: string, label: string) {
+  async function withdraw(id: string, label: string) {
     asked[id] = label
     saveAsked()
-    return end(id, 'withdraw', () => settle(id, true))
+    const earlier = new Set(withdrawn.value)
+    const result = await end(id, 'withdraw', () => settle(id, true))
+    // Done now or found already done when sent again, the earlier reminders give way to this one.
+    // Another lost one that the same reading brought to light stays: it has not been said yet.
+    if (withdrawn.value.some((person) => person.id === id && !earlier.has(person))) {
+      withdrawn.value = withdrawn.value.filter((person) => !earlier.has(person))
+    }
+    return result
   }
 
   const dismissWithdrawn = () => (withdrawn.value = [])
