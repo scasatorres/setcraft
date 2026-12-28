@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, goTo, sql, live, test } from './helpers'
 import {
-  change, createSet, edit, entries, fromMenu, ids, makeGap, marks, moreActions, moveHandle, openSet, pinButton, read,
+  change, createSet, edit, entries, fromMenu, ids, inRows, makeGap, marks, openMore, moreActions, moveHandle, openSet, pinButton, read,
   removeSong, titles, titlesOf, warned, type SetDetail,
 } from './set-edit'
 
@@ -71,34 +71,34 @@ async function noOverflow(page: Page) {
 
 test('1: pinning and unpinning stay after reload, by click and by keyboard', async ({ page }) => {
   const { id, t } = await open(page)
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByText('Fijada', { exact: true })).toHaveCount(0)
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Fijada', { exact: true })).toHaveCount(1)
-  await expect(page.getByText('Fijada', { exact: true })).toBeVisible()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'false')
+  await expect(inRows(page, 'Fijada')).toHaveCount(0)
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
+  await expect(inRows(page, 'Fijada')).toHaveCount(1)
+  await expect(inRows(page, 'Fijada')).toBeVisible()
   await focusKept(page)
   await noOverflow(page)
   await page.reload()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Fijada', { exact: true })).toBeVisible()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
+  await expect(inRows(page, 'Fijada')).toBeVisible()
   expect(entries(await read(page.request, id)).filter((e) => e.pinned).map((e) => e.title)).toEqual([t[1]])
 
-  await pinButton(page, t[1]!).focus()
+  await (await pinButton(page, t[1]!)).focus()
   await page.keyboard.press('Enter')
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByText('Fijada', { exact: true })).toHaveCount(0)
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'false')
+  await expect(inRows(page, 'Fijada')).toHaveCount(0)
   await page.reload()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByText('Fijada', { exact: true })).toHaveCount(0)
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'false')
+  await expect(inRows(page, 'Fijada')).toHaveCount(0)
 })
 
 test('2: removing recalculates the list and the curve, and "Deshacer" puts it back', async ({ page }) => {
   const { id, t } = await open(page, (id) => change(id, 1, 'bpm = 132'))
   await expect.poll(() => marks(page)).toEqual(marksFor(15, [1, 2]))
   await expect(page.getByText('2 transiciones con aviso')).toBeVisible()
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   const before = await read(page.request, id)
 
   await removeSong(page, t[1]!)
@@ -117,7 +117,7 @@ test('2: removing recalculates the list and the curve, and "Deshacer" puts it ba
   await expect.poll(() => titles(page)).toEqual(t)
   await expect.poll(() => marks(page)).toEqual(marksFor(15, [1, 2]))
   await expect(page.getByText('House, 60 min, 126 BPM.', { exact: false })).toBeVisible()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   await expect(undo(page)).toHaveCount(0)
   await focusKept(page)
   expect({ ...(await read(page.request, id)), revision: 0 }).toEqual({ ...before, revision: 0 })
@@ -206,7 +206,7 @@ test('3: nothing moves past the first or the last place, and Escape closes the m
   const { t } = await open(page)
   const sent = patches(page)
   for (const [title, item, other] of [[t[0]!, up, down], [t.at(-1)!, down, up]] as const) {
-    await moreActions(page, title).click()
+    await (await openMore(page, title)).click()
     await expect(menu(page)).toBeVisible()
     await expect(other(page)).toBeEnabled()
     if (await item(page).count()) await expect(item(page)).toBeDisabled()
@@ -405,12 +405,12 @@ test('4: a change over an old revision reloads the set and says so, for pin, rem
     await focusKept(page)
   }
   await elsewhere(0)
-  await pinButton(page, t[1]!).click()
+  await (await pinButton(page, t[1]!)).click()
   await reloaded()
   expect(entries(await read(page.request, id)).filter((e) => e.pinned)).toEqual([])
   // The next change works, and the notice goes.
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   await expect(staleNotice(page)).toHaveCount(0)
 
   await elsewhere(0)
@@ -438,7 +438,7 @@ test('4: a change over an old revision reloads the set and says so, for pin, rem
 test('4: a set deleted elsewhere says it is not found on the next change', async ({ page }) => {
   const { id, t } = await open(page)
   await sql(`delete from sets where id = '${id}'`)
-  await pinButton(page, t[0]!).click()
+  await (await pinButton(page, t[0]!)).click()
   await expect(page.getByText('No encontramos esta sesión')).toBeVisible()
 })
 
@@ -447,14 +447,14 @@ test('4: stale and then unable to reload: says so, and works again afterwards', 
   await edit(page.request, id, entries(set)[0]!.id, { move: { phase: 1, index: 0 } })
   let cut = true
   await page.route(`**/api/sets/${id}`, (route) => (cut && route.request().method() === 'GET' ? route.abort('connectionfailed') : route.fallback()))
-  await pinButton(page, t[1]!).click()
+  await (await pinButton(page, t[1]!)).click()
   await expect(staleNotice(page)).toBeVisible()
   await expect(page.getByText('ni se ha podido volver a cargar', { exact: false })).toBeVisible()
   cut = false
   await page.reload()
   await shows(page, await read(page.request, id))
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
 })
 
 test('failures: a change that fails or whose answer is lost is told, and nothing stays locked', async ({ page }) => {
@@ -473,8 +473,8 @@ test('failures: a change that fails or whose answer is lost is told, and nothing
     await expect.poll(() => titles(page), failure).toEqual(t)
     await expect(undo(page), failure).toHaveCount(0)
     await focusKept(page)
-    await pinButton(page, t[1]!).click()
-    await expect(pinButton(page, t[1]!), failure).toHaveAttribute('aria-pressed', 'false')
+    await (await pinButton(page, t[1]!)).click()
+    await expect(await pinButton(page, t[1]!), failure).toHaveAttribute('aria-checked', 'false')
 
     await moveHandle(page, t[0]!).focus()
     await page.keyboard.press('Enter')
@@ -484,8 +484,8 @@ test('failures: a change that fails or whose answer is lost is told, and nothing
     await expect.poll(() => titles(page), `${failure}: the move is not left on screen`).toEqual(t)
   }
   mode = 'go'
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   await expect(unconfirmed(page)).toHaveCount(0)
 
   // Done by the server, answer lost.
@@ -496,8 +496,8 @@ test('failures: a change that fails or whose answer is lost is told, and nothing
   // The screen already shows what the server did, and the next change works.
   await expect.poll(() => titles(page)).toEqual(t.slice(1))
   mode = 'go'
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'false')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'false')
   await expect(unconfirmed(page)).toHaveCount(0)
   await expect(staleNotice(page)).toHaveCount(0)
 })
@@ -512,7 +512,7 @@ test('failures: "Deshacer" is still there after it fails, or after another chang
 
   // Nothing was saved, so the removal can still be undone.
   cut = true
-  await pinButton(page, t[1]!).click()
+  await (await pinButton(page, t[1]!)).click()
   await expect(unconfirmed(page)).toBeVisible()
   await expect.soft(undo(page), 'after another change fails').toHaveCount(1)
   cut = false
@@ -535,20 +535,20 @@ test('failures: repeated presses while the answer is late send one change, and t
     await held
     await route.fallback()
   })
-  await pinButton(page, t[0]!).click()
-  await pinButton(page, t[0]!).click({ force: true })
-  await pinButton(page, t[1]!).click({ force: true })
+  await (await pinButton(page, t[0]!)).click()
+  await (await pinButton(page, t[0]!)).click({ force: true })
+  await (await pinButton(page, t[1]!)).click({ force: true })
   await moveHandle(page, t[2]!).focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   release()
-  await expect(pinButton(page, t[0]!)).toHaveAttribute('aria-pressed', 'true')
+  await expect(await pinButton(page, t[0]!)).toHaveAttribute('aria-checked', 'true')
   expect(sent).toHaveLength(1)
   await expect.poll(() => titles(page)).toEqual(t)
   await expect(staleNotice(page)).toHaveCount(0)
-  await pinButton(page, t[1]!).click()
-  await expect(pinButton(page, t[1]!)).toHaveAttribute('aria-pressed', 'true')
+  await (await pinButton(page, t[1]!)).click()
+  await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
 })
 
 test('in English: names, notices and announcements', async ({ page }) => {
@@ -560,11 +560,11 @@ test('in English: names, notices and announcements', async ({ page }) => {
   await expect(announced(page, `${t[0]} grabbed.`)).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(announced(page, 'Move cancelled.')).toHaveCount(1)
-  await moreActions(page, t[0]!, 'en').click()
+  await (await openMore(page, t[0]!, 'en')).click()
   await button(page, 'Remove from this set').click()
   await expect(page.getByText(`“${t[0]}” removed`, { exact: true })).toBeVisible()
   await button(page, 'Undo').click()
-  await expect(button(page, `Pin ${t[0]}`)).toBeVisible()
+  await expect(await pinButton(page, t[0]!, 'en')).toBeVisible()
   await noOverflow(page)
 })
 
@@ -585,7 +585,7 @@ test('the notification never covers the focused control of a row', async ({ page
   await expect(undo(page)).toBeFocused()
   // Also with the failure of another change in its place.
   await page.route(`**/api/sets/${id}/entries/*`, (route) => route.abort('connectionfailed'))
-  await pinButton(page, t[1]!).click()
+  await (await pinButton(page, t[1]!)).click()
   await expect(unconfirmed(page)).toBeVisible()
   await page.unroute(`**/api/sets/${id}/entries/*`)
   // Under the pointer its time stops, so it is there all along.

@@ -611,6 +611,27 @@ describe('editing a set', () => {
     await flushPromises()
   }
   const path = (position: number) => `/api/sets/${id}/entries/${entryId(position)}`
+  /** Opens the detail of a track, unless it is the open one. */
+  const openTrack = async (view: View, title: string) => {
+    const row = control(view, `Ver la ficha de ${title}`)
+    if (row.attributes('aria-expanded') !== 'true') await click(row)
+  }
+  const detailOf = (view: View, title: string) => view.get(`article[aria-label="Ficha de ${title}"]`)
+  const pinSwitch = (view: View, title: string) => detailOf(view, title).get('button[role="switch"]')
+  const pin = async (view: View, title: string) => {
+    await openTrack(view, title)
+    await click(pinSwitch(view, title))
+  }
+  const fromMenu = async (view: View, title: string, item: string) => {
+    await openTrack(view, title)
+    await click(control(view, `Más acciones para ${title}`))
+    await click(view.get('dialog[open]').findAll('button').find((b) => b.text() === item)!)
+  }
+  const remove = (view: View, title: string) => fromMenu(view, title, 'Quitar de esta sesión')
+  const alternatives = async (view: View, title: string) => {
+    await openTrack(view, title)
+    await click(detailOf(view, title).findAll('button').find((b) => b.text() === 'Alternativas')!)
+  }
 
   it('pins and unpins, sending the revision it saw', async () => {
     const pinned = (revision: number, value: boolean) =>
@@ -621,26 +642,163 @@ describe('editing a set', () => {
       })
     const { view, sent } = await edit((body) => pinned((body.revision as number) + 1, body.pinned as boolean))
 
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
 
-    expect(control(view, 'Fijar Second').attributes('aria-pressed')).toBe('true')
+    expect(pinSwitch(view, 'Second').attributes('aria-checked')).toBe('true')
     expect(view.text()).toContain('Fijada')
 
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
 
     expect(sent).toEqual([
       [path(1), { revision: 0, pinned: true }],
       [path(1), { revision: 1, pinned: false }],
     ])
-    expect(control(view, 'Fijar Second').attributes('aria-pressed')).toBe('false')
+    expect(pinSwitch(view, 'Second').attributes('aria-checked')).toBe('false')
+  })
+
+  it('pins without mounting the detail or the list again, keeping the focus', async () => {
+    const { view } = await edit(() =>
+      Response.json({
+        ...made,
+        revision: 1,
+        phases: [{ ...made.phases[0]!, entries: [titled(0, 'First'), track(1, { title: 'Second', pinned: true })] }, made.phases[1]],
+      }),
+    )
+    await openTrack(view, 'Second')
+    const before = [detailOf(view, 'Second').element, ...view.findAll('li[data-entry]').map((li) => li.element)]
+    const toggle = pinSwitch(view, 'Second')
+    ;(toggle.element as HTMLElement).focus()
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+
+    await click(toggle)
+
+    const after = [detailOf(view, 'Second').element, ...view.findAll('li[data-entry]').map((li) => li.element)]
+    expect(after.map((element, i) => element === before[i])).toEqual([true, true, true, true, true])
+    expect(document.activeElement).toBe(toggle.element)
+    expect(scroll).not.toHaveBeenCalled()
+    const help = view.get(`[id="${toggle.attributes('aria-describedby')}"]`)
+    expect(help.text()).toBe('No cambia al regenerar')
+  })
+
+  it('shows what a track is and where it comes from, without ways to remove next to the close', async () => {
+    const { view } = await edit(vi.fn())
+
+    await openTrack(view, 'Second')
+
+    const detail = detailOf(view, 'Second')
+    expect(detail.text()).toContain('Calentamiento, 2 de 4')
+    expect(detail.findAll('dd').map((dd) => dd.text())).toEqual(['126', '8A', '5'])
+    expect(detail.get('[data-from]').text()).toBe('Desde «First»Transición sin comprobar: faltan datos')
+    expect(detail.get('a').attributes('href')).toBe('https://open.spotify.com/track/t1')
+    expect(detail.findAll('button').map((b) => b.attributes('aria-label') ?? b.text())).toEqual([
+      'Más acciones para Second',
+      'Cerrar la canción',
+      'Fijar',
+      'Alternativas',
+    ])
+    expect(document.activeElement?.textContent).toBe('Second')
+  })
+
+  it('opens one track at a time, moves between them with the arrows and closes back to its row', async () => {
+    const { view, sent } = await edit(vi.fn())
+    const heading = () => view.findAll('article h2').map((h2) => h2.text())
+
+    await openTrack(view, 'First')
+    await view.get('article').trigger('keydown', { key: 'ArrowLeft' })
+    expect(heading()).toEqual(['First'])
+    await view.get('article').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(heading()).toEqual(['Second'])
+    expect(document.activeElement?.textContent).toBe('Second')
+
+    // With a modifier the arrow belongs to the browser.
+    for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey']) {
+      const press = new KeyboardEvent('keydown', { key: 'ArrowLeft', [modifier]: true, bubbles: true, cancelable: true })
+      view.get('article').element.dispatchEvent(press)
+      await flushPromises()
+      expect(press.defaultPrevented, modifier).toBe(false)
+      expect(heading(), modifier).toEqual(['Second'])
+    }
+    // The button names the track and is described by who plays it.
+    const open = view.get('button[aria-label="Ver la ficha de First"]')
+    expect(view.get(`#${open.attributes('aria-describedby')}`).text()).toBe(open.findAll('span')[1]!.text())
+
+    await view.get('article').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(heading()).toEqual([])
+    expect(focused()).toBe('Ver la ficha de Second')
+
+    await openTrack(view, 'Second')
+    await click(control(view, 'Cerrar la canción'))
+    expect(heading()).toEqual([])
+    expect(focused()).toBe('Ver la ficha de Second')
+    expect(sent).toEqual([])
+  })
+
+  it('leaves Escape to a notification before closing the detail', async () => {
+    const { view } = await edit(() => answered(1, [1], [2, 3]))
+    await remove(view, 'First')
+    await openTrack(view, 'Second')
+
+    await view.get('article').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(view.findAll('article')).toHaveLength(1)
+  })
+
+  it('keeps the focus on the switch when the window crosses the breakpoint', async () => {
+    let wide = true
+    const listeners = new Set<() => void>()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return query.includes('64rem') && wide
+      },
+      addEventListener: (_: string, listener: () => void) => query.includes('64rem') && listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }))
+    const { view } = await edit(vi.fn())
+    await openTrack(view, 'Second')
+    const toggle = pinSwitch(view, 'Second').element as HTMLElement
+    toggle.focus()
+
+    for (const next of [false, true]) {
+      wide = next
+      listeners.forEach((listener) => listener())
+      await flushPromises()
+      expect(!!toggle.closest('li[data-entry]'), `${next}`).toBe(!next)
+      expect(document.activeElement, `${next}`).toBe(toggle)
+    }
+  })
+
+  it('shows a notification inside the open dialog, and outside once it closes', async () => {
+    let fail!: () => void
+    const { view } = await edit(() => new Promise<Response>((resolve) => (fail = () => resolve(Response.json({}, { status: 500 })))))
+    await pin(view, 'Second')
+    await click(view.findAll('button').find((b) => b.text() === 'Borrar sesión')!)
+    fail()
+    await flushPromises()
+    const dialog = document.querySelector('dialog[open]')!
+    expect(dialog.textContent).toContain('No se ha confirmado el cambio')
+
+    await click(view.get('dialog[open] button[aria-label="Cerrar"]'))
+    expect(dialog.textContent).not.toContain('No se ha confirmado el cambio')
+    expect(document.body.textContent).toContain('No se ha confirmado el cambio')
+  })
+
+  it('asks for alternatives from the detail', async () => {
+    const { view } = await edit(() => Response.json({ candidates: [], next: null, missingArtists: [] }))
+    await alternatives(view, 'Second')
+
+    expect(view.get('dialog[open] h2').text()).toBe('Alternativas a «Second»')
   })
 
   it('removes a track, offers to undo it and keeps the focus on something', async () => {
     const { view, sent } = await edit((body) => (body.removed ? answered(1, [1], [2, 3]) : answered(2, [0, 1], [2, 3])))
 
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
 
     expect(titles(view)).toEqual([['Second'], ['Third']])
+    expect(view.findAll('article')).toEqual([])
     expect(view.text()).toContain('«First» quitada')
     expect(focused()).toBe('Deshacer')
 
@@ -652,7 +810,7 @@ describe('editing a set', () => {
     ])
     expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
     expect(view.text()).not.toContain('quitada')
-    expect(focused()).toBe('Fijar First')
+    expect(focused()).toBe('Ver la ficha de First')
   })
 
   it('removes a gap', async () => {
@@ -668,6 +826,7 @@ describe('editing a set', () => {
   it('moves from the menu into the next phase', async () => {
     const { view, sent } = await edit(() => answered(1, [0], [2, 1, 3]))
 
+    await openTrack(view, 'Second')
     await click(control(view, 'Más acciones para Second'))
     await click(button(view, 'Bajar una posición'))
 
@@ -680,6 +839,7 @@ describe('editing a set', () => {
   it('does not offer to move past the start of the set', async () => {
     const { view, sent } = await edit(() => answered(1, [0, 1], [2, 3]))
 
+    await openTrack(view, 'First')
     await click(control(view, 'Más acciones para First'))
 
     expect(button(view, 'Subir una posición').attributes('aria-disabled')).toBe('true')
@@ -748,7 +908,7 @@ describe('editing a set', () => {
       () => (reads++ ? answered(5, [1], [2, 3]) : Response.json(made)),
     )
 
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
 
     expect(reads).toBe(2)
     expect(titles(view)).toEqual([['Second'], ['Third']])
@@ -766,7 +926,7 @@ describe('editing a set', () => {
       () => (reads++ ? new Response(null, { status: 500 }) : Response.json(made)),
     )
 
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
 
     expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
     expect(view.text()).toContain(message)
@@ -784,10 +944,10 @@ describe('editing a set', () => {
       },
       () => (gone ? answered(1, [1], [2, 3]) : Response.json(made)),
     )
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
     fails = true
 
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
     await click(button(view, 'Deshacer'))
 
     expect(button(view, 'Deshacer')).toBeDefined()
@@ -808,7 +968,7 @@ describe('editing a set', () => {
       },
       () => (gone ? answered(3, [0, 1], [2, 3]) : Response.json(made)),
     )
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
 
     await click(button(view, 'Deshacer'))
 
@@ -821,15 +981,17 @@ describe('editing a set', () => {
     let respond!: (response: Response) => void
     const { view, sent } = await edit(() => new Promise<Response>((resolve) => (respond = resolve)))
 
-    await click(control(view, 'Fijar First'))
-    await click(control(view, 'Fijar Second'))
-    await click(control(view, 'Quitar First'))
+    await pin(view, 'First')
+    await pin(view, 'First')
+    await click(control(view, 'Más acciones para First'))
+    expect(view.find('dialog[open]').exists()).toBe(false)
+    await pin(view, 'Second')
     await press(view, 'Mover First', 'Enter')
 
     expect(sent).toHaveLength(1)
     respond(answered(1, [0, 1], [2, 3]))
     await flushPromises()
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
     expect(sent[1]![1]).toEqual({ revision: 1, pinned: true })
   })
 
@@ -863,7 +1025,7 @@ describe('editing a set', () => {
     })
     const heading = 'Alternativas a «First»'
 
-    await click(control(view, 'Alternativas a First'))
+    await alternatives(view, 'First')
     expect(dialog(heading).textContent).toContain('Option a')
     expect(dialog(heading).textContent).toContain('Faltan candidatas de: FISHER.')
     await tap(inDialog(heading, 'Ver otras tres'))
@@ -878,7 +1040,7 @@ describe('editing a set', () => {
     ])
     expect(titles(view)).toEqual([['Second', 'First'], ['Third']])
     expect(toast()).toBe('Cambiada por «Option b». Transiciones recalculadas.')
-    expect(focused()).toBe('Fijar First')
+    expect(focused()).toBe('Alternativas')
   })
 
   it('keeps what was offered when the next ones cannot be read, and can try again', async () => {
@@ -887,7 +1049,7 @@ describe('editing a set', () => {
       down ? Response.json({ error: 'catalog_unavailable' }, { status: 503 }) : offer(body.page ? 'b' : 'a', true),
     )
     const heading = 'Alternativas a «First»'
-    await click(control(view, 'Alternativas a First'))
+    await alternatives(view, 'First')
     down = true
 
     await tap(inDialog(heading, 'Ver otras tres'))
@@ -904,9 +1066,9 @@ describe('editing a set', () => {
   it('ignores the alternatives that arrive after closing', async () => {
     const answers: ((response: Response) => void)[] = []
     const { view } = await edit(() => new Promise<Response>((resolve) => answers.push(resolve)))
-    await click(control(view, 'Alternativas a First'))
+    await alternatives(view, 'First')
     await tap(inDialog('Alternativas a «First»', 'Cerrar'))
-    await click(control(view, 'Alternativas a Second'))
+    await alternatives(view, 'Second')
 
     answers[0]!(offer('a', false))
     await flushPromises()
@@ -950,13 +1112,13 @@ describe('editing a set', () => {
       },
       () => (fails ? answered(1, [1], [2, 3]) : Response.json(made)),
     )
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
     fails = true
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
     expect(toast()).toContain('No se ha confirmado el cambio')
     fails = false
 
-    await click(control(view, 'Fijar Second'))
+    await pin(view, 'Second')
 
     expect(toast()).toContain('«First» quitada')
     expect(toast()).toContain('Deshacer')
@@ -973,7 +1135,7 @@ describe('editing a set', () => {
       },
       () => (removed ? answered(1, [1], [2, 3]) : Response.json(made)),
     )
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
     await click(view.get('[data-regenerate]'))
     await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
     expect(toast()).toContain('Buscando canciones')
@@ -987,7 +1149,7 @@ describe('editing a set', () => {
 
   it('regenerates once confirmed, saying what changes, and drops the offer to undo', async () => {
     const { view, sent } = await edit((body) => ('removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 0])))
-    await click(control(view, 'Quitar First'))
+    await remove(view, 'First')
 
     await click(view.get('[data-regenerate]'))
     expect(dialog('¿Regenerar lo no fijado?').textContent).toContain('Se vuelven a buscar 2 canciones.')
@@ -1017,6 +1179,7 @@ describe('banning', () => {
     const opened = await open(`/sesiones/${id}`, (path, method, body) =>
       method === 'GET' ? Response.json(made) : answer(JSON.parse(body!), path),
     )
+    await click(opened.view.get('button[aria-label="Ver la ficha de First"]').element)
     await click(opened.view.get('button[aria-label="Más acciones para First"]').element)
     await click(named('Vetar canción o artista'))
     return opened
@@ -1170,8 +1333,10 @@ describe('correcting a track', () => {
     expect(sent).toEqual([['PUT', path, { revision: 0, bpm: 124.5, camelot: '9A' }]])
     expect(view.text()).toContain('Corregido por ti')
     expect(toast()).toBe('Guardado. Transiciones recalculadas.')
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Más acciones para Second')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ver la ficha de Second')
 
+    await view.get('button[aria-label="Ver la ficha de Second"]').trigger('click')
+    await flushPromises()
     await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
     await view.get('button[data-correct]').trigger('click')
     expect((view.get('input[name="bpm"]').element as HTMLInputElement).value).toBe('124,5')

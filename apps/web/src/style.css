@@ -158,6 +158,7 @@
 @theme {
   /* Entry of the dialogs. */
   --animate-rise: rise 0.2s ease-out;
+  --animate-rise-dialog: rise-dialog 0.2s ease-out;
   /* Entry of the menu, from the right. */
   --animate-slide: slide 0.32s ease-out;
   --animate-skeleton: skeleton 1.1s ease-in-out infinite alternate;
@@ -174,6 +175,14 @@
   @keyframes rise {
     from {
       transform: translateY(1.5rem);
+      opacity: 0;
+    }
+  }
+  /* The same for a modal dialog, without `transform`: that would hold a fixed notification
+     inside its box while it lasts. */
+  @keyframes rise-dialog {
+    from {
+      bottom: -1.5rem;
       opacity: 0;
     }
   }
@@ -316,6 +325,21 @@ input[type='search']::-webkit-search-cancel-button {
 /* Only to confirm inside a dialog. */
 @utility btn-danger-solid {
   @apply bg-danger text-surface [&:not(:disabled,[aria-disabled=true])]:hover:bg-danger/85;
+}
+
+/* 4px bar with no track, for a column that scrolls inside the page. */
+@utility scrollbar-slim {
+  &::-webkit-scrollbar {
+    width: var(--sp-4);
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--ink) 25%, transparent);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 25%, transparent) transparent;
+  }
 }
 
 /* One level of glass only: dialogs and the menu. Without transparencies, solid and no blur. */

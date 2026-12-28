@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useToastsStore } from '../stores/toasts'
 import { useBackdropClose } from './useBackdropClose'
 
 /** A modal sheet. While `busy` it cannot be dismissed. */
@@ -10,8 +11,24 @@ const { t } = useI18n()
 const titleId = useId()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 
-const open = () => dialog.value?.showModal()
-const close = () => dialog.value?.close()
+// Notifications go inside the open modal: behind it they are not seen, and are inert.
+const toasts = useToastsStore()
+let under: HTMLElement | null = null
+function open() {
+  if (!dialog.value || dialog.value.open) return
+  under = toasts.host
+  dialog.value.showModal()
+  toasts.host = dialog.value
+}
+function release() {
+  if (toasts.host === dialog.value) toasts.host = under?.closest('dialog[open]') ? under : null
+}
+// The `close` event comes late: by then it may be open again.
+const closed = () => dialog.value?.open || release()
+function close() {
+  dialog.value?.close()
+  release()
+}
 defineExpose({ open, close })
 
 const dismiss = () => props.busy || close()
@@ -27,7 +44,10 @@ function keydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.busy && dialog.value?.open) event.preventDefault()
 }
 onMounted(() => document.addEventListener('keydown', keydown, true))
-onBeforeUnmount(() => document.removeEventListener('keydown', keydown, true))
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', keydown, true)
+  release()
+})
 </script>
 
 <template>
@@ -35,12 +55,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keydown, true))
     ref="dialog"
     :aria-labelledby="titleId"
     :closedby="busy ? 'none' : undefined"
-    class="glass-strip mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-full overscroll-contain rounded-t-sheet p-0 text-ink shadow-float backdrop:bg-scrim md:my-auto md:w-104 md:rounded-sheet motion-safe:open:animate-rise"
+    class="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-full overflow-visible bg-transparent p-0 text-ink backdrop:bg-scrim md:my-auto md:w-104 motion-safe:open:animate-rise-dialog"
     @cancel="cancel"
+    @close="closed"
     @pointerdown="backdrop.down"
     @click="backdrop.click"
   >
-    <div class="flex flex-col gap-4 p-5">
+    <!-- The glass goes here: on the dialog it would hold a fixed notification within its
+         box. -->
+    <div class="glass-strip flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet p-5 shadow-float md:rounded-sheet">
       <div class="flex items-start justify-between gap-2">
         <h2 :id="titleId" class="min-w-0 self-center text-20 font-strong tracking-title wrap-anywhere">{{ title }}</h2>
         <button

@@ -9,7 +9,6 @@ import AppDialog from './AppDialog.vue'
 defineProps<{ entry: TrackEntry | undefined; phases: SetDetail['phases'] }>()
 
 const emit = defineEmits<{
-  alternatives: []
   correct: []
   move: [direction: -1 | 1]
   remove: []
@@ -30,32 +29,27 @@ defineExpose({ open: () => dialog.value?.open(), close: () => dialog.value?.clos
       </p>
       <ul class="flex flex-col gap-1.5">
         <li>
-          <button type="button" class="btn w-full justify-start" @click="emit('alternatives')">
-            {{ t('set.alternatives.ask') }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="btn w-full justify-start" data-correct @click="emit('correct')">
-            {{ t('set.correct.open') }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="btn w-full justify-start" :aria-disabled="!step(phases, entry.id, -1)" @click="emit('move', -1)">
+          <button type="button" class="btn btn-line w-full" :aria-disabled="!step(phases, entry.id, -1)" @click="emit('move', -1)">
             {{ t('set.edit.up') }}
           </button>
         </li>
         <li>
-          <button type="button" class="btn w-full justify-start" :aria-disabled="!step(phases, entry.id, 1)" @click="emit('move', 1)">
+          <button type="button" class="btn btn-line w-full" :aria-disabled="!step(phases, entry.id, 1)" @click="emit('move', 1)">
             {{ t('set.edit.down') }}
           </button>
         </li>
         <li>
-          <button type="button" class="btn btn-danger w-full justify-start" @click="emit('remove')">
+          <button type="button" class="btn btn-line w-full" data-correct @click="emit('correct')">
+            {{ t('set.correct.open') }}
+          </button>
+        </li>
+        <li class="mt-1.5 border-t border-hair pt-3">
+          <button type="button" class="btn btn-danger w-full" @click="emit('remove')">
             {{ t('set.edit.removeHere') }}
           </button>
         </li>
         <li>
-          <button type="button" class="btn btn-danger w-full justify-start" data-ban @click="emit('ban')">
+          <button type="button" class="btn btn-danger w-full" data-ban @click="emit('ban')">
             {{ t('set.ban.open') }}
           </button>
         </li>

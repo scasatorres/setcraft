@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, signIn, sql, live, test } from './helpers'
 import { addArtist, artistOf, ban, bans, lift, songs, tracksOf } from './set-bans'
 import {
-  createSet, edit, entries, fromMenu, makeGap, moreActions, openSet, read, removeButton, titles, titlesOf,
+  createSet, edit, entries, fromMenu, makeGap, openMore, openSet, read, removeSong, titles, titlesOf,
 } from './set-edit'
 
 let problems: string[] = []
@@ -64,7 +64,7 @@ test('1: banning a song, by keyboard: cancelling does nothing, confirming takes 
   const { id, set, t } = await open(page)
   const posts: string[] = []
   page.on('request', (r) => void (r.method() === 'POST' && posts.push(r.url())))
-  const opener = moreActions(page, t[2]!)
+  const opener = await openMore(page, t[2]!)
   for (const leave of ['Cancelar', 'Escape']) {
     await opener.focus()
     await page.keyboard.press('Enter')
@@ -120,6 +120,8 @@ test('1: banning one of the artists of a song takes all of theirs out, pinned to
   const gone = t.length - kept.length
   expect(gone).toBeGreaterThanOrEqual(3)
   const first = await artistOf(at[2]!.track!)
+  // The second press of the double one lands on what the dialog uncovers, which may be a link to Spotify.
+  await page.route('https://open.spotify.com/**', (route) => route.fulfill({ status: 204 }))
 
   await askToBan(page, t[2]!)
   await expect(dialog(page).getByRole('radio')).toHaveCount(3)
@@ -161,13 +163,7 @@ test('1: after removing a song and banning its artist, it cannot be brought back
   })
   const artist = await artistOf(at[2]!.track!)
   const theirs = await tracksOf(artist.id)
-  await moreActions(page, t[5]!).click()
-  const inMenu = dialog(page).getByRole('button', { name: 'Quitar de esta sesión' })
-  if (test.info().project.name === 'mobile') await inMenu.click()
-  else {
-    await page.keyboard.press('Escape')
-    await removeButton(page, t[5]!).click()
-  }
+  await removeSong(page, t[5]!)
   await expect(button(page, 'Deshacer')).toBeVisible()
   await askToBan(page, t[2]!)
   await radio(page, `Todo lo de ${artist.name}`).check()
@@ -404,7 +400,7 @@ test('in English: the dialog, the notice and the list', async ({ page }) => {
   const { t } = await open(page)
   await page.evaluate(() => localStorage.setItem('setcraft.locale', 'en'))
   await page.reload()
-  await moreActions(page, t[2]!, 'en').click()
+  await (await openMore(page, t[2]!, 'en')).click()
   await dialog(page).getByRole('button', { name: /^Ban / }).click()
   await expect(dialog(page).getByRole('radio')).toHaveCount(2)
   await noOverflow(page)

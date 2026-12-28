@@ -1,35 +1,13 @@
 <script setup lang="ts">
 import type { Transition } from '@setcraft/shared'
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useTransitionText } from '../useTransitionText'
 
 const props = defineProps<{ transition: Transition }>()
 
-const { t, locale } = useI18n()
-
-const percent = computed(() => {
-  const value = props.transition.percent
-  if (value === null) return null
-  return new Intl.NumberFormat(locale.value, {
-    style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-    signDisplay: 'exceptZero',
-  }).format(value / 100)
-})
-
-const text = computed(() => {
-  const { from, to, warnings } = props.transition
-  const parts = warnings.map((warning) => t(`set.warnings.${warning}`))
-  if (percent.value === null) return [t('set.unchecked'), ...parts].join('. ')
-  const change = t(from && to ? 'set.change' : 'set.changeBpm', {
-    percent: percent.value,
-    ideal: warnings.includes('bpm') ? ` ${t('set.ideal')}` : '',
-    from,
-    to,
-  })
-  return parts.length ? `${parts.join('. ')}: ${change}` : change
-})
+const transitionText = useTransitionText()
+const percent = computed(() => props.transition.percent)
+const text = computed(() => transitionText(props.transition))
 
 /** Where the mark falls on a pitch fader of ±6 %. */
 const mark = computed(() => 33.5 + (Math.max(-6, Math.min(6, props.transition.percent ?? 0)) / 6) * 30)

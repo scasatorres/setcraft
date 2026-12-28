@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppDialog from '../src/components/AppDialog.vue'
 import AppTooltip from '../src/components/AppTooltip.vue'
@@ -20,7 +21,7 @@ describe('dialog', () => {
       props: { title: 'A title', busy },
       slots: { default: '<p>Body</p>' },
       attachTo: document.body,
-      global: { plugins: [createAppI18n()] },
+      global: { plugins: [createPinia(), createAppI18n()] },
     })
     view.vm.open()
     return { view, dialog: view.element as HTMLDialogElement }

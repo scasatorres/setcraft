@@ -1,7 +1,9 @@
 // Acceptance criteria of the visual refresh, slice 4: notifications and fixed lines.
 import type { Locator, Page } from '@playwright/test'
 import { expect, live, menuButton, signIn, spotifyMode, sql, test, openControl } from './helpers'
-import { createSet, fromMenu, moreActions, openSet, removeButton, titles } from './set-edit'
+import {
+  createSet, fromMenu, moreActions, openButton, openMore, openSet, pinButton, removeSong, removeSongByKeyboard, titles,
+} from './set-edit'
 import { deleteInSpotify, tracker } from './set-export'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -45,7 +47,7 @@ async function opened(page: Page) {
 test('5 s after removing with the mouse, although the app puts the focus on Deshacer', async ({ page }) => {
   onlyDesktop()
   const { t } = await opened(page)
-  await removeButton(page, t[0]!).click()
+  await removeSong(page, t[0]!)
   await expect(undo(page)).toBeFocused()
   await page.mouse.move(2, 700)
   await run(page, 3800)
@@ -59,6 +61,7 @@ test('5 s after removing with the mouse, although the app puts the focus on Desh
 test('5 s after removing with a tap', async ({ page }) => {
   onlyMobile()
   const { t } = await opened(page)
+  await openButton(page, t[0]!).tap()
   await moreActions(page, t[0]!).tap()
   await button(page, 'Quitar de esta sesión').tap()
   await expect(toast(page)).toBeVisible()
@@ -71,7 +74,7 @@ test('5 s after removing with a tap', async ({ page }) => {
 test('the pointer stops the time, which goes on with what was left', async ({ page }) => {
   onlyDesktop()
   const { t } = await opened(page)
-  await removeButton(page, t[0]!).click()
+  await removeSong(page, t[0]!)
   await page.mouse.move(2, 700)
   await run(page, 3000)
   await toast(page).hover()
@@ -93,8 +96,7 @@ test('the pointer stops the time, which goes on with what was left', async ({ pa
 test('the focus of the keyboard stops the time, also the one the app places after removing with it', async ({ page }) => {
   onlyDesktop()
   const { t } = await opened(page)
-  await removeButton(page, t[0]!).focus()
-  await page.keyboard.press('Enter')
+  await removeSongByKeyboard(page, t[0]!)
   await expect(undo(page)).toBeFocused()
   await page.mouse.move(2, 700)
   await run(page, 20_000)
@@ -110,8 +112,7 @@ test('the focus of the keyboard stops the time, also the one the app places afte
   await expect(toast(page)).toHaveCount(0)
 
   // Escape from inside it: the focus goes back to the page, not to the body.
-  await removeButton(page, t[1]!).focus()
-  await page.keyboard.press('Enter')
+  await removeSongByKeyboard(page, t[1]!)
   await expect(undo(page)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(toast(page)).toHaveCount(0)
@@ -122,7 +123,7 @@ test('5 s after a failure and after a ban made with the mouse, which the app foc
   onlyDesktop()
   const { id, t } = await opened(page)
   await page.route(`**/api/sets/${id}/entries/*`, (route) => route.abort('connectionfailed'))
-  await button(page, `Fijar ${t[1]}`).click()
+  await (await pinButton(page, t[1]!)).click()
   await expect(toast(page)).toContainText('No se ha confirmado el cambio')
   await page.mouse.move(2, 700)
   await run(page, 5100)
@@ -140,13 +141,13 @@ test('5 s after a failure and after a ban made with the mouse, which the app foc
 test('pressing Deshacer and letting go outside does not leave the time stopped', async ({ page }) => {
   onlyDesktop()
   const { t } = await opened(page)
-  await removeButton(page, t[0]!).click()
+  await removeSong(page, t[0]!)
   await undo(page).hover()
   await page.mouse.down()
   await page.mouse.move(2, 700, { steps: 5 })
   await page.mouse.up()
   // Let go outside: nothing is undone, and nothing holds the notification any more.
-  await expect(removeButton(page, t[0]!)).toHaveCount(0)
+  await expect(openButton(page, t[0]!)).toHaveCount(0)
   await run(page, 6000)
   await expect(toast(page)).toHaveCount(0)
 })
@@ -154,7 +155,7 @@ test('pressing Deshacer and letting go outside does not leave the time stopped',
 test('one at a time, errors as alerts, no close button and Deshacer puts the song back', async ({ page }) => {
   onlyDesktop()
   const { id, t } = await opened(page)
-  await removeButton(page, t[0]!).click()
+  await removeSong(page, t[0]!)
   await expect(toast(page)).toHaveCount(1)
   await expect(toast(page)).toContainText(`«${t[0]}» quitada`)
   await expect(toast(page).getByRole('button')).toHaveCount(1)
@@ -163,7 +164,7 @@ test('one at a time, errors as alerts, no close button and Deshacer puts the son
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.5)
 
   await page.route(`**/api/sets/${id}/entries/*`, (route) => route.abort('connectionfailed'))
-  await button(page, `Fijar ${t[1]}`).click()
+  await (await pinButton(page, t[1]!)).click()
   await expect(toast(page)).toContainText('No se ha confirmado el cambio')
   await expect(toast(page)).toHaveCount(1)
   await expect(page.getByRole('alert')).toContainText('No se ha confirmado el cambio')
@@ -174,12 +175,12 @@ test('one at a time, errors as alerts, no close button and Deshacer puts the son
   await expect(page.locator('[data-toast]')).toHaveCount(1)
   await page.unroute(`**/api/sets/${id}/entries/*`)
   await undo(page).click()
-  await expect(removeButton(page, t[0]!)).toBeVisible()
+  await expect(openButton(page, t[0]!)).toBeVisible()
 
-  await removeButton(page, t[2]!).click()
+  await removeSong(page, t[2]!)
   await expect(toast(page)).toHaveCount(1)
   await undo(page).click()
-  await expect(removeButton(page, t[2]!)).toBeVisible()
+  await expect(openButton(page, t[2]!)).toBeVisible()
   await expect.poll(() => titles(page)).toEqual(t)
   await expect(page.getByText(`«${t[2]}» quitada`)).toHaveCount(0)
 })
@@ -187,12 +188,12 @@ test('one at a time, errors as alerts, no close button and Deshacer puts the son
 test('Escape takes it away, but a menu, a dialog and the sections go first', async ({ page }) => {
   onlyDesktop()
   const { t } = await opened(page)
-  await removeButton(page, t[0]!).click()
+  await removeSong(page, t[0]!)
   await expect(toast(page)).toBeVisible()
   // From here no time passes: only Escape can take the notification away.
   await page.clock.pauseAt(Date.now() + 2000)
 
-  await moreActions(page, t[1]!).click()
+  await (await openMore(page, t[1]!)).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -241,6 +242,7 @@ test('Escape empties a search with text before it takes the notification away', 
 test('a swipe up takes it away; a short one, one down or a tap do not, nor do they undo', async ({ page }) => {
   onlyMobile()
   const { t } = await opened(page)
+  await openButton(page, t[0]!).tap()
   await moreActions(page, t[0]!).tap()
   await button(page, 'Quitar de esta sesión').tap()
   await expect(toast(page)).toBeVisible()
@@ -267,6 +269,8 @@ test('a swipe up takes it away; a short one, one down or a tap do not, nor do th
     return { x: b.x + b.width / 3, y: b.y + b.height / 2 }
   }
   const rest = (await toast(page).boundingBox())!
+  // Opening the detail may have brought it into view: from here the page must not scroll.
+  const scrolled = await page.evaluate(() => window.scrollY)
 
   await swipe(await text(), -6)
   await expect.poll(async () => (await toast(page).boundingBox())!.y).toBe(rest.y)
@@ -278,11 +282,12 @@ test('a swipe up takes it away; a short one, one down or a tap do not, nor do th
   await swipe(await centre(undo(page)), -80)
   await run(page, 1000)
   await expect(toast(page)).toHaveCount(0)
-  await expect(moreActions(page, t[0]!)).toHaveCount(0)
-  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(openButton(page, t[0]!)).toHaveCount(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
 
   // From the text, too; and after it the notification is the usual one.
   await page.clock.resume()
+  await openButton(page, t[1]!).tap()
   await moreActions(page, t[1]!).tap()
   await button(page, 'Quitar de esta sesión').tap()
   await expect(toast(page)).toContainText(`«${t[1]}» quitada`)
@@ -294,15 +299,17 @@ test('a swipe up takes it away; a short one, one down or a tap do not, nor do th
 
   // Deshacer by touch.
   await page.clock.resume()
+  await openButton(page, t[2]!).tap()
   await moreActions(page, t[2]!).tap()
   await button(page, 'Quitar de esta sesión').tap()
   await undo(page).tap()
-  await expect(moreActions(page, t[2]!)).toBeVisible()
+  await expect(openButton(page, t[2]!)).toBeVisible()
 })
 
 test('after a finger lifts from it, the time goes on', async ({ page }) => {
   onlyMobile()
   const { t } = await opened(page)
+  await openButton(page, t[0]!).tap()
   await moreActions(page, t[0]!).tap()
   await button(page, 'Quitar de esta sesión').tap()
   await expect(toast(page)).toBeVisible()
@@ -346,7 +353,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion })
     const { t } = await opened(page)
     await watchMotion(page)
-    await removeButton(page, t[0]!).click()
+    await removeSong(page, t[0]!)
     await expect.poll(async () => (await motion(page)).length).toBeGreaterThan(0)
     await expect.poll(() => toast(page).evaluate((e) => e.getAnimations().length)).toBe(0)
     const entering = (await motion(page)).length
@@ -404,8 +411,13 @@ test('long names fit at every size, the sections stay free and a phone gets Men�
     await expect.poll(async () => (await titles(page)).length).toBeGreaterThan(5)
     return titles(page)
   })
-  await page.getByRole('button', { name: /^Quitar Wm/ }).first().click()
+  // Every song is called the same here: the first one.
+  const long = (await titles(page)).find((title) => title.startsWith('Wm'))!
+  await openButton(page, long).first().click()
+  await moreActions(page, long).click()
+  await button(page, 'Quitar de esta sesión').click()
   await expect(toast(page)).toContainText(t[0]!)
+  await expect(toast(page)).not.toHaveClass(/toast-enter/)
   await page.clock.pauseAt(Date.now() + 2000)
   for (const size of [...SIZES, { width: 1024, height: 768 }]) {
     await page.setViewportSize(size)
@@ -472,10 +484,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.clock.resume()
     }
     await shoot('line-incomplete')
-    await removeButton(page, t[0]!).click()
+    await removeSong(page, t[0]!)
     await checked('toast-removed')
     await page.route(`**/api/sets/${id}/entries/*`, (route) => route.abort('connectionfailed'))
-    await button(page, `Fijar ${t[1]}`).click()
+    await (await pinButton(page, t[1]!)).click()
     await expect(toast(page)).toContainText('No se ha confirmado el cambio')
     await checked('toast-error')
     await page.unroute(`**/api/sets/${id}/entries/*`)
@@ -527,7 +539,7 @@ test('regenerating says it in the place of the last notification, for as long as
   held = new Promise<void>((done) => (release = done))
   await page.setViewportSize(SIZES[2]!)
   const after = await titles(page)
-  await removeButton(page, after[0]!).click()
+  await removeSong(page, after[0]!)
   await expect(toast(page)).toContainText('quitada')
   // Its own time stops here: only the progress can take it away.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500)
