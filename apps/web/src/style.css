@@ -266,6 +266,33 @@ main :is(a, button, input, select, textarea, summary, [tabindex]) {
   }
 }
 
+/* A dragged row: solid in the hand, and a dashed hole with its place where it would land. */
+.drag-copy {
+  list-style: none;
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  opacity: 1 !important;
+}
+.drag-hole {
+  position: relative;
+  border-radius: var(--radius-row);
+  outline: 2px dashed var(--line);
+  outline-offset: -2px;
+}
+.drag-hole > * {
+  visibility: hidden;
+}
+.drag-hole::after {
+  content: attr(data-hole);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+
 /* Notification: comes down and leaves upwards; the one leaving stays under the one coming in. */
 .toast-enter-active {
   transition: opacity var(--dur-320) var(--spring), translate var(--dur-320) var(--spring);
