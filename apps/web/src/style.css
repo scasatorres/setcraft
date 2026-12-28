@@ -323,6 +323,11 @@ input[type='search']::-webkit-search-cancel-button {
   outline-offset: var(--sp-2);
 }
 
+/* Not after a click or a tap (`focusRing.ts`). A text field keeps it: it says where writing goes. */
+:root[data-pointer] :focus-visible:not(input, textarea, select) {
+  outline-style: none;
+}
+
 /* Buttons: soft pills by default; an icon alone adds `w-11 px-0`. */
 @utility btn {
   @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-transparent bg-soft px-4 py-2 font-strong tracking-title transition-transform duration-(--dur-240) ease-spring active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
