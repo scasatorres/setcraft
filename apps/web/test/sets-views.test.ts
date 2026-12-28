@@ -732,8 +732,22 @@ describe('editing a set', () => {
       const over = view.get(`[data-phase-card="${card}"] h3`).element
       document.elementFromPoint = () => over
       document.dispatchEvent(new MouseEvent('dragover', { clientX: 10, clientY: 10 }))
-      return () => sortable.option('onEnd')!({ item, from: list, to: list, newDraggableIndex: 0 } as unknown as SortableEvent)
+      return (originalEvent?: object) =>
+        sortable.option('onEnd')!({ item, from: list, to: list, newDraggableIndex: 0, originalEvent } as unknown as SortableEvent)
     }
+
+    it.each([
+      ['Escape or a drop outside the window', { dataTransfer: { dropEffect: 'none' } }],
+      ['a touch the system takes away', { type: 'pointercancel' }],
+    ])('leaves a track where it was when the drag is cancelled by %s', async (_, event) => {
+      const { view, sent } = await edit(() => answered(1, [1], [0, 2, 3]))
+
+      const drop = dragFirstOver(view, 1)
+      drop(event)
+      await flushPromises()
+
+      expect(sent).toEqual([])
+    })
 
     it('takes what is dropped on a closed phase at the end it comes in by', async () => {
       const { view, sent } = await edit(() => answered(1, [1], [0, 2, 3]))
