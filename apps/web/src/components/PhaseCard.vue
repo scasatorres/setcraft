@@ -30,7 +30,11 @@ const listId = useId()
 const head = useTemplateRef<HTMLButtonElement>('head')
 
 const summary = computed(() => phaseSummary(props.read.entries))
-const range = computed(() => t('set.phaseCard.range', { from: props.read.bpmFrom, to: props.read.bpmTo }))
+/** What its songs run at, not what was asked of the phase. */
+const range = computed(() => {
+  const bpms = props.read.entries.flatMap((e) => (e.type === 'track' && e.bpm !== null ? [Math.round(e.bpm)] : []))
+  return bpms.length ? t('set.phaseCard.range', { from: Math.min(...bpms), to: Math.max(...bpms) }) : ''
+})
 /** How it is entered and left, by the first and last song with BPM. */
 const ends = computed(() => {
   const say = (song: TrackEntry | null) =>
@@ -123,7 +127,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
           <span class="ml-auto flex flex-wrap justify-end gap-x-3 text-13 leading-tight text-muted tabular-nums">
             <span>{{ t('set.phaseCard.minutes', { n: read.minutes }) }}</span>
             <span>{{ t('set.tracks', summary.songs) }}</span>
-            <span :class="!open && 'lg:hidden'">{{ range }}</span>
+            <span v-if="open && range" class="hidden lg:inline">{{ range }}</span>
           </span>
         </span>
         <span v-if="!open" class="flex w-full min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-13 leading-tight text-muted tabular-nums lg:text-15">
@@ -139,7 +143,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
         {{ t('set.edit.emptyPhase') }}
       </li>
-      <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id">
+      <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id" class="list-none">
         <slot :entry="entry" :index="index" />
       </li>
     </ol>

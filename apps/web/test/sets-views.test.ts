@@ -651,7 +651,10 @@ describe('editing a set', () => {
 
       expect(openHeads(view)).toEqual(['true', 'false'])
       expect([listShown(view, 0), listShown(view, 1)]).toEqual([true, false])
-      expect(headText(view, 1)).toContain('12 min1 canción123 a 126 BPM')
+      // The range is that of the songs in the open one; a closed one does without it.
+      expect(headText(view, 0)).toContain('126 a 126 BPM')
+      expect(headText(view, 1)).toContain('12 min1 canción')
+      expect(headText(view, 1)).not.toContain(' a 126 BPM')
       expect(headText(view, 1)).toContain('Entra 126 BPM 8A')
       expect(headText(view, 1)).toContain('Sale 126 BPM 8A')
       expect(headText(view, 1)).toContain('Energía 5')
