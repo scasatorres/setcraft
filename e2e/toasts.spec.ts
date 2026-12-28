@@ -475,6 +475,7 @@ for (const scheme of ['light', 'dark'] as const) {
     }
     const checked = async (name: string) => {
       await expect(toast(page)).toBeVisible()
+      await expect(toast(page)).not.toHaveClass(/toast-enter/)
       await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
       await expect.poll(() => toast(page).evaluate((e) => e.getAnimations().length)).toBe(0)
       const seen = await palette(page)

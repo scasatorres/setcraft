@@ -32,8 +32,10 @@ function swallowSecondClick() {
     event.preventDefault()
     event.stopPropagation()
   }
-  window.addEventListener('click', stop, true)
-  setTimeout(() => window.removeEventListener('click', stop, true), 500)
+  // Held: the timer can outlive the page, as it does the test environment.
+  const page = window
+  page.addEventListener('click', stop, true)
+  setTimeout(() => page.removeEventListener('click', stop, true), 500)
 }
 function close() {
   if (dialog.value?.open) swallowSecondClick()
