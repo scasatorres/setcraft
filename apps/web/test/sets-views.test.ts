@@ -755,6 +755,12 @@ describe('editing a set', () => {
       const drop = dragFirstOver(view, 1)
       await flushPromises()
       expect(view.get('[data-phase-card="1"]').classes()).toContain('outline-dashed')
+      // Safari drops nowhere unless the card takes every step of the drop.
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        const event = new MouseEvent(type, { clientX: 10, clientY: 10, cancelable: true })
+        document.dispatchEvent(event)
+        expect(event.defaultPrevented, type).toBe(true)
+      }
       drop()
       await flushPromises()
 

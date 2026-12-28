@@ -103,7 +103,7 @@ export function useTrackMoves(
   /** Where the last one was opened: another one needs the pointer to move on. */
   let openedAt: { x: number; y: number } | null = null
   /** Native dragging with a mouse says `dragover`; a finger, the other two. */
-  const following = ['dragover', 'pointermove', 'touchmove'] as const
+  const following = ['dragenter', 'dragover', 'drop', 'pointermove', 'touchmove'] as const
 
   function wait(phase: number | null) {
     if (phase === dwellOn) return
@@ -129,7 +129,12 @@ export function useTrackMoves(
     const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-phase-card]')
     over.value = card ? Number(card.dataset.phaseCard) : null
     // A card takes the drop, closed or not: otherwise the browser reports the drag as cancelled.
-    if (card && event.type === 'dragover') event.preventDefault()
+    // WebKit asks on entering too, and for the effect the drag allows.
+    if (card && (event.type === 'dragenter' || event.type === 'dragover' || event.type === 'drop')) {
+      event.preventDefault()
+      const { dataTransfer } = event as DragEvent
+      if (dataTransfer) dataTransfer.dropEffect = 'move'
+    }
     const moved = !openedAt || Math.hypot(x - openedAt.x, y - openedAt.y) > SLACK
     wait(over.value === openPhase.value || !moved ? null : over.value)
   }
