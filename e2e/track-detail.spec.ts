@@ -2,7 +2,7 @@
 import type { Page, Route } from '@playwright/test'
 import { expect, live, sql, test } from './helpers'
 import {
-  change, detailOf, entries, inRows, makeGap, moreActions, openButton, openDetail, openSet, pinButton, read, titlesOf,
+  change, detailOf, entries, inRows, makeGap, moreActions, openButton, openDetail, openPhaseOf, openSet, pinButton, read, titlesOf,
 } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -184,7 +184,7 @@ test('regenerating with a detail open never leaves the detail of a song that is 
   const shown = await anyDetail(page).evaluateAll((all) => all.map((a) => a.querySelector('h2')!.textContent!.trim()))
   const expanded = await page
     .locator('[data-action="open"][aria-expanded="true"]')
-    .evaluateAll((all) => all.map((b) => b.firstElementChild!.textContent!.trim()))
+    .evaluateAll((all) => all.map((b) => b.querySelector('[data-title]')!.textContent!.trim()))
   expect(shown).toEqual(expanded)
   expect(shown.filter((title) => !now.includes(title))).toEqual([])
 })
@@ -203,6 +203,7 @@ test('arrows step through the tracks, Escape closes and the focus returns to the
   await page.keyboard.press('Escape')
   await expect(anyDetail(page)).toHaveCount(0)
   await expect(openButton(page, t[1]!)).toBeFocused()
+  await openPhaseOf(page, t.at(-1)!)
   await openButton(page, t.at(-1)!).press('Enter')
   await page.keyboard.press('ArrowRight')
   await expect(heading(t.at(-1)!)).toBeFocused()

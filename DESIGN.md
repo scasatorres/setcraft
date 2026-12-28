@@ -7,7 +7,7 @@ Fuente de verdad del diseño. Sale de la guía y la maqueta v23 del lavado de ca
 El diseño llega por cortes y hasta el final conviven pantallas nuevas y antiguas.
 
 - **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), elección de apariencia en la cuenta (tarjeta «Apariencia»), cristal de las tarjetas (`glass-card`), pantallas de Acceso, Mis sesiones, Cuenta y Estado, esqueletos, rótulo de los botones de icono, movimiento reducido, notificaciones (`AppToast`), estados en la página (`.nbox` en `AppNotice`, línea fija en `SetLine`, el «No sabemos si se ha creado» de Crear y «Acceso retirado»), pantalla de Invitaciones, Crear (frase con tokens; desde 64rem, tarjeta de edición sobre el eje de la frase y fases en columna; por debajo, fases en filas y hojas inferiores), buscador de artistas, botón con progreso al crear y popularidad en tres palabras. El interruptor (`SwitchControl`) se usa en «Apariencia», en «Permitir canciones repetidas» y en «Fijar». La ficha de canción (`TrackDetail`) existe en su sitio provisional: desde 64rem bajo la curva, en la columna del resumen (que hace scroll si no cabe); por debajo, bajo su fila, con la misma primera línea que en escritorio.
-- **De la ficha, pendiente con su pantalla:** el panel bajo la gráfica, el mazo deslizable en móvil con el aspa en la cabecera de la fase, la fila de la maqueta (hoy conserva «Abrir en Spotify» y «Escribirlos»), «Mover a otra fase» y la ficha del hueco (hoy es su tarjeta en la lista).
+- **De la ficha, pendiente con su pantalla:** el panel bajo la gráfica, el mazo deslizable en móvil con el aspa en la cabecera de la fase, «Mover a otra fase» y la ficha del hueco (hoy es su tarjeta en la lista).
 - **Pendiente:** todo lo demás de este documento (botón con progreso al exportar, pantalla de Sesión y el cristal de sus tarjetas, movimiento).
 - **De Crear en móvil, pendiente:** `viewport-fit=cover` en el `meta` (cambia los márgenes de todas las pantallas).
 - **De Crear en escritorio, pendiente:** cifra rodante del dial, nombres y minutos de la tira con su animación, y la lista de elegidos como único scroll de la tarjeta de artistas (hoy hace scroll la tarjeta entera).
@@ -35,7 +35,7 @@ Las pantallas sin rediseñar usan los nombres antiguos, que son alias. No se usa
 5. **El color es de las fases.** Las acciones son negras (claro) o blancas (oscuro). No hay color de marca.
 6. **Se mueve lo que la persona ha tocado.** El movimiento explica de dónde sale cada cosa.
 
-Además: el color nunca va solo (fase con nombre, aviso con «!» y texto, hueco discontinuo y texto), sin fuentes externas, sin carátulas, atribución y «Abrir en Spotify» por canción, y textos en `es.json` y `en.json`.
+Además: el color nunca va solo (fase con nombre, aviso con «!» y texto, hueco discontinuo y texto), sin fuentes externas, sin carátulas, atribución y «Abrir en Spotify» por canción (en su ficha, no en la fila), y textos en `es.json` y `en.json`.
 
 ## Color
 

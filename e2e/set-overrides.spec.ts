@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 4d (corrected BPM and key), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { expect, sql, live, test } from './helpers'
-import { change, entries, fromMenu, inRows, openButton, openMore, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
+import { change, entries, fromMenu, inRows, openButton, openDetail, openMore, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
 
 let problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -184,6 +184,7 @@ test('1: a row without data is written from "Escribirlos"', async ({ page }) => 
   const { id, t } = await open(page, (id) => change(id, 3, 'bpm = null, camelot = null'))
   await expect(noData(page)).toHaveCount(1)
   await expect(unchecked(page)).toHaveCount(2)
+  await openDetail(page, t[3]!)
   await expect(page.getByRole('button', { name: /^Escribir los datos de / })).toHaveCount(1)
   await expect(write(page, t[3]!)).toHaveText('Escribirlos')
   const without = await line(page)

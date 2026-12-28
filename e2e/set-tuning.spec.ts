@@ -375,6 +375,8 @@ test('2: "Cambiar ajustes" from a gap carries every setting to a new set', async
   })
   expect(response.status(), await response.text()).toBe(201)
   await page.goto(`/sesiones/${((await response.json()) as { id: string }).id}`)
+  // The gap is in the last phase, which starts closed.
+  await page.locator('[data-phase-head]').last().click()
   await page.getByRole('link', { name: 'Cambiar ajustes' }).first().click()
   await expect(page).toHaveURL(/\/crear\?/)
   await expectTuned(page)

@@ -19,8 +19,7 @@ import SkeletonBlock from '../components/SkeletonBlock.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
-import TransitionRow from '../components/TransitionRow.vue'
-import { placeOf, step, type TrackEntry } from '../entries'
+import { phaseOf, placeOf, step, type TrackEntry } from '../entries'
 import { useSetsStore } from '../stores/sets'
 import { useSetEditing } from '../useSetEditing'
 import { useTrackMoves } from '../useTrackMoves'
@@ -89,11 +88,14 @@ async function reload() {
 
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
 const { entries, tracks, gaps, pinned, free, editing, moving, grabbed, shown, unread, announcement } = editor
-const { busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
+const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
 const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
 const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
 // Only asked about once the set is read.
-const { transitionOf, move, onHandleKey, onHandleBlur, onDrop } = useTrackMoves(() => set.value!, editor)
+const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over } = useTrackMoves(() => set.value!, editor)
+
+/** The place of each entry in the whole set, as shown, from 1. */
+const positions = computed(() => new Map(shown.value.flatMap((phase) => phase.entries).map((entry, index) => [entry.id, index + 1])))
 
 const renameDialog = useTemplateRef('renameDialog')
 const deleteDialog = useTemplateRef('deleteDialog')
@@ -133,6 +135,7 @@ function placed(id: string) {
 }
 
 async function openDetail(id: string) {
+  showEntry(id)
   openId.value = id
   await nextTick()
   detail.value?.[0]?.reveal()
@@ -145,6 +148,18 @@ async function closeDetail() {
 }
 
 const toggleDetail = (id: string) => (openId.value === id ? closeDetail() : openDetail(id))
+
+// Opening another phase closes the track that was open in one.
+watch(openPhase, (index) => {
+  if (openId.value && phaseOf(shown.value, openId.value) !== index) openId.value = null
+})
+
+const cards = useTemplateRef<InstanceType<typeof PhaseCard>[]>('cards')
+async function togglePhase(index: number) {
+  showPhase(index)
+  await nextTick()
+  cards.value?.find((card) => card.$el.dataset.phaseCard === String(index))?.reveal()
+}
 
 function stepDetail(by: -1 | 1) {
   const next = tracks.value[tracks.value.findIndex((track) => track.id === openId.value) + by]
@@ -295,7 +310,7 @@ onMounted(async () => {
           <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
         </section>
 
-        <section class="flex min-w-0 flex-col" :aria-label="t('set.list')">
+        <section class="flex min-w-0 flex-col gap-1 lg:gap-1.5" :aria-label="t('set.list')">
           <h2 class="sr-only">{{ t('set.list') }}</h2>
           <div v-if="unread" ref="unreadBox" tabindex="-1">
             <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
@@ -304,34 +319,38 @@ onMounted(async () => {
           <PhaseCard
             v-for="(phase, phaseIndex) in shown"
             :key="phase.key"
+            ref="cards"
             :phase="phase"
+            :read="set.phases[phaseIndex]!"
             :phase-index="phaseIndex"
-            :lead="transitionOf(phase.entries[0])"
+            :open="openPhase === phaseIndex"
+            :over="over === phaseIndex"
             :disabled="editing || grabbed"
+            @toggle="togglePhase(phaseIndex)"
+            @drag-start="onDragStart"
             @drop="onDrop"
           >
-            <template #default="{ entry, index }">
-              <!-- The one before the first track goes above the name of the phase. -->
-              <TransitionRow v-if="index && transitionOf(entry)" :transition="transitionOf(entry)!" />
+            <template #default="{ entry }">
               <TrackRow
                 v-if="entry.type === 'track'"
                 :entry="entry"
-                :phase="phase.key"
+                :position="positions.get(entry.id)!"
+                :transition="transitionOf(entry)"
                 :moved="moving?.id === entry.id"
                 :grabbed="grabbed"
                 :editing="editing"
                 :open="openId === entry.id"
                 @toggle="toggleDetail(entry.id)"
                 @close="closeDetail"
-                @write="askCorrection(entry)"
                 @handle-key="onHandleKey($event, entry.id)"
                 @handle-blur="onHandleBlur"
               />
               <!-- Keyed by the row, never by what pinning changes: it is not mounted again. -->
               <Teleport v-if="entry.type === 'track' && openId === entry.id" :to="detailSlot" :disabled="!wide || !detailSlot">
+                <!-- Under its row it is inside the glass of the card: nothing blurs twice. -->
                 <TrackDetail
                   ref="detail"
-                  class="my-2"
+                  :class="wide ? 'glass-card my-2' : 'flex min-w-0 flex-col px-2 py-3'"
                   :entry="entry"
                   v-bind="placed(entry.id)"
                   :editing="editing || grabbed"
@@ -339,6 +358,7 @@ onMounted(async () => {
                   @alternatives="askAlternatives(entry, placed(entry.id).phase)"
                   @menu="openMenu(entry.id)"
                   @close="closeDetail"
+                  @write="askCorrection(entry)"
                   @step="stepDetail"
                 />
               </Teleport>

@@ -319,7 +319,14 @@ describe('a set', () => {
     expect(text()).toContain('Sin datos de BPM ni tonalidad')
     expect(text()).toContain('ya están en esta sesión o en otras tuyas')
     expect(text()).toContain('se hizo sin canciones de: FISHER')
-    expect(view.findAll('a').filter((a) => a.text() === 'Abrir en Spotify').map((a) => a.attributes('href'))).toEqual([
+    // Each track links to Spotify from its detail.
+    const links: (string | undefined)[] = []
+    for (const row of view.findAll('li[data-entry] [data-action="open"]')) {
+      await row.trigger('click')
+      await flushPromises()
+      links.push(view.findAll('article a').find((a) => a.text() === 'Abrir en Spotify')!.attributes('href'))
+    }
+    expect(links).toEqual([
       'https://open.spotify.com/track/t0',
       'https://open.spotify.com/track/t1',
       'https://open.spotify.com/track/t2',
@@ -598,7 +605,7 @@ describe('editing a set', () => {
     })
     return { ...opened, sent }
   }
-  const titles = (view: View) => view.findAll('ol').map((list) => list.findAll('li[data-entry] .font-semibold.wrap-anywhere').map((t) => t.text()))
+  const titles = (view: View) => view.findAll('ol').map((list) => list.findAll('li[data-entry] [data-title]').map((t) => t.text()))
   const control = (view: View, label: string) => view.get(`button[aria-label="${label}"]`)
   const press = async (view: View, label: string, key: string) => {
     await control(view, label).trigger('keydown', { key })
@@ -632,6 +639,154 @@ describe('editing a set', () => {
     await openTrack(view, title)
     await click(detailOf(view, title).findAll('button').find((b) => b.text() === 'Alternativas')!)
   }
+
+  const head = (view: View, phase: number) => view.get(`[data-phase-card="${phase}"] [data-phase-head]`)
+  const openHeads = (view: View) => view.findAll('[data-phase-head]').map((h) => h.attributes('aria-expanded'))
+  const headText = (view: View, phase: number) => head(view, phase).text().replace(/\s+/g, ' ')
+  const listShown = (view: View, phase: number) => !view.get(`ol[data-phase="${phase}"]`).classes('hidden')
+
+  describe('its phases', () => {
+    it('keeps exactly one open, and a closed one says what comes in and goes out', async () => {
+      const { view } = await edit(vi.fn())
+
+      expect(openHeads(view)).toEqual(['true', 'false'])
+      expect([listShown(view, 0), listShown(view, 1)]).toEqual([true, false])
+      // The range is that of the songs in the open one; a closed one does without it.
+      expect(headText(view, 0)).toContain('126 a 126 BPM')
+      expect(headText(view, 1)).toContain('12 min1 canción')
+      expect(headText(view, 1)).not.toContain(' a 126 BPM')
+      expect(headText(view, 1)).toContain('Entra 126 BPM 8A')
+      expect(headText(view, 1)).toContain('Sale 126 BPM 8A')
+      expect(headText(view, 1)).toContain('Energía 5')
+      expect(headText(view, 1)).toContain('hueco')
+
+      await click(head(view, 1))
+
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(headText(view, 0)).toContain('Entra 126 BPM 8A')
+      expect(headText(view, 0)).toContain('Sale 126 BPM 8A')
+      expect(headText(view, 1)).not.toContain('Entra')
+
+      // The open one does not close.
+      await click(head(view, 1))
+      expect(openHeads(view)).toEqual(['false', 'true'])
+    })
+
+    it('says so when nothing tells what comes in and goes out', async () => {
+      // The only track of the second phase has no BPM; the other entry is a gap.
+      const { view } = await edit(vi.fn(), () => Response.json(detail))
+
+      expect(headText(view, 1)).toContain('Entra sin datos')
+      expect(headText(view, 1)).toContain('Sale sin datos')
+    })
+
+    it('counts the warnings of a phase, and says that an empty one is', async () => {
+      const { view } = await edit(vi.fn(), () =>
+        Response.json({ ...detail, phases: [detail.phases[0], { ...detail.phases[1]!, entries: [] }] }))
+
+      expect(headText(view, 0)).toContain('1 aviso')
+      expect(headText(view, 1)).toContain('Sin canciones. Arrastra una aquí')
+    })
+
+    it('closes the detail of a track when another phase is opened', async () => {
+      const { view } = await edit(vi.fn())
+      await openTrack(view, 'Second')
+
+      await click(head(view, 1))
+
+      expect(view.find('article').exists()).toBe(false)
+    })
+
+    it('opens the phase a track is moved into with the keyboard, and goes back on cancel', async () => {
+      const { view, sent } = await edit(vi.fn())
+
+      await press(view, 'Mover Second', 'Enter')
+      await press(view, 'Mover Second', 'ArrowDown')
+
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(focused()).toBe('Mover Second')
+
+      await press(view, 'Mover Second', 'Escape')
+
+      expect(openHeads(view)).toEqual(['true', 'false'])
+      expect(focused()).toBe('Mover Second')
+      expect(sent).toEqual([])
+    })
+
+    it('stays on the phase a track is moved to from its menu, and back if it fails', async () => {
+      let fails = true
+      const { view } = await edit(() => (fails ? new Response(null, { status: 500 }) : answered(1, [0], [2, 1, 3])))
+
+      await fromMenu(view, 'Second', 'Bajar una posición')
+      expect(openHeads(view)).toEqual(['true', 'false'])
+
+      fails = false
+      await fromMenu(view, 'Second', 'Bajar una posición')
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(document.activeElement?.closest('[data-detail]')).not.toBeNull()
+    })
+
+    /** Drags the first track; the pointer, which happy-dom cannot place, is over that card. */
+    function dragFirstOver(view: View, card: number) {
+      const list = view.get('ol[data-phase="0"]').element as HTMLElement
+      const item = list.querySelector<HTMLElement>(`[data-entry="${entryId(0)}"]`)!
+      const sortable = Sortable.get(list)!
+      sortable.option('onStart')!({ item } as unknown as SortableEvent)
+      const over = view.get(`[data-phase-card="${card}"] h3`).element
+      document.elementFromPoint = () => over
+      document.dispatchEvent(new MouseEvent('dragover', { clientX: 10, clientY: 10 }))
+      return (originalEvent?: object) =>
+        sortable.option('onEnd')!({ item, from: list, to: list, newDraggableIndex: 0, originalEvent } as unknown as SortableEvent)
+    }
+
+    it.each([
+      ['Escape or a drop outside the window', { dataTransfer: { dropEffect: 'none' } }],
+      ['a touch the system takes away', { type: 'pointercancel' }],
+    ])('leaves a track where it was when the drag is cancelled by %s', async (_, event) => {
+      const { view, sent } = await edit(() => answered(1, [1], [0, 2, 3]))
+
+      const drop = dragFirstOver(view, 1)
+      drop(event)
+      await flushPromises()
+
+      expect(sent).toEqual([])
+    })
+
+    it('takes what is dropped on a closed phase at the end it comes in by', async () => {
+      const { view, sent } = await edit(() => answered(1, [1], [0, 2, 3]))
+
+      const drop = dragFirstOver(view, 1)
+      await flushPromises()
+      expect(view.get('[data-phase-card="1"]').classes()).toContain('outline-dashed')
+      // Safari drops nowhere unless the card takes every step of the drop.
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        const event = new MouseEvent(type, { clientX: 10, clientY: 10, cancelable: true })
+        document.dispatchEvent(event)
+        expect(event.defaultPrevented, type).toBe(true)
+      }
+      drop()
+      await flushPromises()
+
+      expect(sent).toEqual([[path(0), { revision: 0, move: { phase: 1, index: 0 } }]])
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(view.get('[data-phase-card="1"]').classes()).not.toContain('outline-dashed')
+    })
+
+    it('opens a closed phase held over for a moment, not before', async () => {
+      const { view } = await edit(vi.fn())
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      dragFirstOver(view, 1)
+      vi.advanceTimersByTime(500)
+      await flushPromises()
+      expect(openHeads(view)).toEqual(['true', 'false'])
+
+      vi.advanceTimersByTime(100)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(openHeads(view)).toEqual(['false', 'true'])
+    })
+  })
 
   it('pins and unpins, sending the revision it saw', async () => {
     const pinned = (revision: number, value: boolean) =>
@@ -720,9 +875,10 @@ describe('editing a set', () => {
       expect(press.defaultPrevented, modifier).toBe(false)
       expect(heading(), modifier).toEqual(['Second'])
     }
-    // The button names the track and is described by who plays it.
+    // The button names the track, so what else it shows describes it.
     const open = view.get('button[aria-label="Ver la ficha de First"]')
-    expect(view.get(`#${open.attributes('aria-describedby')}`).text()).toBe(open.findAll('span')[1]!.text())
+    const described = open.attributes('aria-describedby')!.split(' ').map((part) => view.get(`[id="${part}"]`).element.textContent!.trim())
+    expect(described).toEqual(['1', 'One, Two', '', '126 BPM', 'Tonalidad 8A'])
 
     await view.get('article').trigger('keydown', { key: 'Escape' })
     await flushPromises()
@@ -1298,6 +1454,8 @@ describe('correcting a track', () => {
       sent.push([method, path, JSON.parse(body!)])
       return answer(JSON.parse(body!))
     })
+    await view.get('button[aria-label="Ver la ficha de Second"]').trigger('click')
+    await flushPromises()
     await view.get('button[aria-label="Escribir los datos de Second"]').trigger('click')
     const form = () => view.get('input[name="bpm"]').element.closest('form')!
     const save = async (bpm: string, camelot = '') => {
@@ -1333,10 +1491,8 @@ describe('correcting a track', () => {
     expect(sent).toEqual([['PUT', path, { revision: 0, bpm: 124.5, camelot: '9A' }]])
     expect(view.text()).toContain('Corregido por ti')
     expect(toast()).toBe('Guardado. Transiciones recalculadas.')
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ver la ficha de Second')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Más acciones para Second')
 
-    await view.get('button[aria-label="Ver la ficha de Second"]').trigger('click')
-    await flushPromises()
     await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
     await view.get('button[data-correct]').trigger('click')
     expect((view.get('input[name="bpm"]').element as HTMLInputElement).value).toBe('124,5')

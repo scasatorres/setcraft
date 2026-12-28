@@ -4,7 +4,7 @@ import { computed, nextTick, onUnmounted, ref, type Ref, type ShallowRef } from 
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Written } from './components/CorrectionDialog.vue'
-import { movedTo, type Place, type TrackEntry } from './entries'
+import { movedTo, phaseOf, type Place, type TrackEntry } from './entries'
 import { useSetsStore } from './stores/sets'
 import { useToastsStore, type Toast } from './stores/toasts'
 
@@ -57,8 +57,21 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     return moving.value ? movedTo(phases, moving.value.id, moving.value) : phases
   })
 
+  // One phase is open at a time. While a track is being moved, the one it is over.
+  const chosen = ref(0)
+  const openPhase = computed(() => moving.value?.phase ?? chosen.value)
+
+  /** Opens the phase of an entry, if the set has it. While a move lasts, the move decides. */
+  function showEntry(id: string) {
+    const at = phaseOf(set.value?.phases ?? [], id)
+    if (at >= 0) chosen.value = at
+  }
+
+  const showPhase = (index: number) => (chosen.value = index)
+
   /** The control of an entry or of its detail, after the list is drawn again. Else, its row. */
   async function focusOn(id: string, action: 'move' | 'more' | 'remove' | 'alternatives' | 'open') {
+    showEntry(id)
     await nextTick()
     const find = (selector: string) => region.value?.querySelector<HTMLElement>(selector)
     const control =
@@ -132,6 +145,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     }
     // What could not be read leaves what there was.
     if (typeof read === 'object') set.value = read
+    // Whoever was being moved stays in sight, moved or back where it was.
+    if (moving.value) showEntry(moving.value.id)
     moving.value = null
     if (typeof result === 'object') {
       // The removal is still there to be undone, unless this change brought it back.
@@ -290,6 +305,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     moving,
     grabbed,
     shown,
+    openPhase,
+    showEntry,
+    showPhase,
     unread,
     announcement,
     busy,

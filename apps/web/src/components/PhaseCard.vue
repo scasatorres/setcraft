@@ -1,34 +1,74 @@
 <script setup lang="ts">
-import type { SetDetail, Transition } from '@setcraft/shared'
+import type { SetDetail } from '@setcraft/shared'
 import Sortable, { type SortableEvent } from 'sortablejs'
-import type { ObjectDirective } from 'vue'
+import { computed, useId, useTemplateRef, type ObjectDirective } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Place } from '../entries'
+import { phaseSummary, type Place, type TrackEntry } from '../entries'
 import { phaseColor } from '../phases'
-import TransitionRow from './TransitionRow.vue'
 
-/** A phase and its entries, which can be dragged to another card. The slot draws each one. */
-defineProps<{
+/**
+ * A phase: what is said of it and, open, its entries, which can be dragged to another card. The
+ * slot draws each one.
+ */
+const props = defineProps<{
+  /** As shown, with a move in progress. */
   phase: SetDetail['phases'][number]
+  /** As last read: what the header says does not change with something half done. */
+  read: SetDetail['phases'][number]
   phaseIndex: number
-  /** The transition into its first entry, shown above its name. */
-  lead: Transition | null
+  open: boolean
+  /** Something dragged is over this card, closed. */
+  over: boolean
   /** Nothing is dragged meanwhile. */
   disabled: boolean
 }>()
 
-const emit = defineEmits<{ drop: [id: string, place: Place] }>()
+const emit = defineEmits<{ toggle: []; dragStart: []; drop: [id: string, place: Place, cancelled: boolean] }>()
 
 const { t } = useI18n()
+const listId = useId()
+const head = useTemplateRef<HTMLButtonElement>('head')
+
+const summary = computed(() => phaseSummary(props.read.entries))
+/** What its songs run at, not what was asked of the phase. */
+const range = computed(() => {
+  const bpms = props.read.entries.flatMap((e) => (e.type === 'track' && e.bpm !== null ? [Math.round(e.bpm)] : []))
+  return bpms.length ? t('set.phaseCard.range', { from: Math.min(...bpms), to: Math.max(...bpms) }) : ''
+})
+/** How it is entered and left, by the first and last song with BPM. */
+const ends = computed(() => {
+  const say = (song: TrackEntry | null) =>
+    song ? [t('set.phaseCard.bpm', { bpm: Math.round(song.bpm!) }), song.camelot].filter(Boolean).join(' ') : t('set.phaseCard.unknown')
+  return [
+    { name: t('set.phaseCard.in'), value: say(summary.value.first) },
+    { name: t('set.phaseCard.out'), value: say(summary.value.last) },
+  ]
+})
+const energy = computed(() => {
+  const { energy } = summary.value
+  if (!energy) return t('set.phaseCard.unknown')
+  return energy.from === energy.to ? `${energy.from}` : t('set.phaseCard.span', energy)
+})
+
+/** Opening one closes another above: the pressed one does not leave the screen. */
+defineExpose({ reveal: () => head.value?.scrollIntoView?.({ block: 'nearest' }) })
 
 /** Where the dragged row was, to put it back: the page is drawn from the data. */
 let origin: Node | null = null
 
-function onDragEnd({ item, from, to, newDraggableIndex }: SortableEvent) {
+// Escape, leaving the window or the system taking the touch away: nothing was dropped.
+const cancelled = (event?: Event) =>
+  event?.type === 'touchcancel' ||
+  event?.type === 'pointercancel' ||
+  (event as DragEvent | undefined)?.dataTransfer?.dropEffect === 'none'
+
+function onDragEnd(sortable: SortableEvent) {
+  const { item, from, to, newDraggableIndex } = sortable
+  const { originalEvent } = sortable as SortableEvent & { originalEvent?: Event }
   from.insertBefore(item, origin)
   const id = item.dataset.entry!
   const place = { phase: Number(to.dataset.phase), index: newDraggableIndex! }
-  emit('drop', id, place)
+  emit('drop', id, place, cancelled(originalEvent))
 }
 
 const vSortable: ObjectDirective<HTMLElement, boolean> = {
@@ -38,8 +78,13 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       draggable: '[data-entry]',
       handle: '[data-handle]',
       ghostClass: 'opacity-40',
+      // The copy under a finger goes on the body: the card's blur would shift it and a closed list hide it.
+      fallbackOnBody: true,
       disabled: value,
-      onStart: ({ item }) => (origin = item.nextSibling),
+      onStart: ({ item }) => {
+        origin = item.nextSibling
+        emit('dragStart')
+      },
       onEnd: onDragEnd,
     })
   },
@@ -53,17 +98,54 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
 </script>
 
 <template>
-  <TransitionRow v-if="lead" :transition="lead" />
-  <div class="flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 pt-5 pb-2" :class="phaseColor[phase.key].border">
-    <h3 class="font-semibold">{{ t(`phases.${phase.key}`) }}</h3>
-    <span class="text-sm tabular-nums">
-      {{ t('set.phase', { minutes: phase.minutes, from: phase.bpmFrom, to: phase.bpmTo }) }}
-    </span>
-  </div>
-  <ol v-sortable="disabled" class="flex flex-col" :data-phase="phaseIndex">
-    <li v-if="!phase.entries.length" class="py-3 text-sm">{{ t('set.edit.emptyPhase') }}</li>
-    <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id">
-      <slot :entry="entry" :index="index" />
-    </li>
-  </ol>
+  <section
+    :data-phase-card="phaseIndex"
+    class="glass-card gap-0! border-l-3! p-0!"
+    :class="[phaseColor[phase.key].card, over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed']"
+  >
+    <h3>
+      <button
+        ref="head"
+        type="button"
+        data-phase-head
+        class="flex min-h-11 w-full min-w-0 flex-col gap-1.5 rounded-card px-3 py-3 text-left -outline-offset-3 lg:px-4"
+        :class="open ? 'cursor-default' : 'cursor-pointer'"
+        :aria-expanded="open"
+        :aria-controls="listId"
+        :aria-disabled="open || undefined"
+        @click="open || emit('toggle')"
+      >
+        <span class="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ t(`phases.${phase.key}`) }}</span>
+          <span v-if="summary.warnings" class="flex items-center">
+            <span aria-hidden="true" class="grid size-5 place-items-center rounded-full bg-alert text-13 font-heavy text-on-alert">!</span>
+            <span class="sr-only">{{ t('set.phaseCard.warnings', summary.warnings) }}</span>
+          </span>
+          <span v-if="summary.gaps" class="rounded-full border-2 border-dashed border-line px-2 text-12 font-strong leading-tight">
+            {{ t('set.phaseCard.gap', summary.gaps) }}
+          </span>
+          <span class="ml-auto flex flex-wrap justify-end gap-x-3 text-13 leading-tight text-muted tabular-nums">
+            <span>{{ t('set.phaseCard.minutes', { n: read.minutes }) }}</span>
+            <span>{{ t('set.tracks', summary.songs) }}</span>
+            <span v-if="open && range" class="hidden lg:inline">{{ range }}</span>
+          </span>
+        </span>
+        <span v-if="!open" class="flex w-full min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-13 leading-tight text-muted tabular-nums lg:text-15">
+          <span v-if="!read.entries.length">{{ t('set.phaseCard.empty') }}</span>
+          <template v-else>
+            <span v-for="end in ends" :key="end.name">{{ end.name }} <strong class="font-strong text-ink">{{ end.value }}</strong></span>
+            <span>{{ t('set.detail.energy') }} <strong class="font-strong text-ink">{{ energy }}</strong></span>
+          </template>
+        </span>
+      </button>
+    </h3>
+    <ol :id="listId" v-sortable="disabled" class="flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5" :class="!open && 'hidden'" :data-phase="phaseIndex">
+      <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
+        {{ t('set.edit.emptyPhase') }}
+      </li>
+      <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id" class="list-none">
+        <slot :entry="entry" :index="index" />
+      </li>
+    </ol>
+  </section>
 </template>
