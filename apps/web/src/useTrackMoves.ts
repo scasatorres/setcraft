@@ -128,6 +128,8 @@ export function useTrackMoves(
     at = { x, y }
     const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-phase-card]')
     over.value = card ? Number(card.dataset.phaseCard) : null
+    // A card takes the drop, closed or not: otherwise the browser reports the drag as cancelled.
+    if (card && event.type === 'dragover') event.preventDefault()
     const moved = !openedAt || Math.hypot(x - openedAt.x, y - openedAt.y) > SLACK
     wait(over.value === openPhase.value || !moved ? null : over.value)
   }
@@ -141,14 +143,14 @@ export function useTrackMoves(
   onUnmounted(endDrag)
 
   function onDragStart() {
-    for (const type of following) document.addEventListener(type, follow, { capture: true, passive: true })
+    for (const type of following) document.addEventListener(type, follow, { capture: true })
   }
 
   /** `place` is where the list left it; over another phase, that one wins. */
-  async function onDrop(id: string, place: Place) {
+  async function onDrop(id: string, place: Place, cancelled = false) {
     const target = over.value
     endDrag()
-    if (editing.value) return
+    if (cancelled || editing.value) return
     const to = target === null || target === place.phase ? place : entryPlace(set().phases, id, target)
     if (!staysPut(id, to)) await move(id, to, 'move')
   }

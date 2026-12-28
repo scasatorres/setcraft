@@ -416,6 +416,7 @@
     "key": "Tonalidad",
     "noData": "Sin datos de BPM ni tonalidad",
     "noBpm": "Sin datos de BPM",
+    "noKey": "Sin datos de tonalidad",
     "open": "Abrir en Spotify",
     "openOf": "Abrir en Spotify: {title}",
     "change": "{percent} de BPM{ideal}, de {from} a {to}",

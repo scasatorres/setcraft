@@ -416,6 +416,7 @@
     "key": "Key",
     "noData": "No BPM or key data",
     "noBpm": "No BPM data",
+    "noKey": "No key data",
     "open": "Open in Spotify",
     "openOf": "Open in Spotify: {title}",
     "change": "{percent} BPM{ideal}, from {from} to {to}",

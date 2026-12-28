@@ -23,7 +23,7 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
-const emit = defineEmits<{ toggle: []; dragStart: []; drop: [id: string, place: Place] }>()
+const emit = defineEmits<{ toggle: []; dragStart: []; drop: [id: string, place: Place, cancelled: boolean] }>()
 
 const { t } = useI18n()
 const listId = useId()
@@ -52,11 +52,19 @@ defineExpose({ reveal: () => head.value?.scrollIntoView?.({ block: 'nearest' }) 
 /** Where the dragged row was, to put it back: the page is drawn from the data. */
 let origin: Node | null = null
 
-function onDragEnd({ item, from, to, newDraggableIndex }: SortableEvent) {
+// Escape, leaving the window or the system taking the touch away: nothing was dropped.
+const cancelled = (event?: Event) =>
+  event?.type === 'touchcancel' ||
+  event?.type === 'pointercancel' ||
+  (event as DragEvent | undefined)?.dataTransfer?.dropEffect === 'none'
+
+function onDragEnd(sortable: SortableEvent) {
+  const { item, from, to, newDraggableIndex } = sortable
+  const { originalEvent } = sortable as SortableEvent & { originalEvent?: Event }
   from.insertBefore(item, origin)
   const id = item.dataset.entry!
   const place = { phase: Number(to.dataset.phase), index: newDraggableIndex! }
-  emit('drop', id, place)
+  emit('drop', id, place, cancelled(originalEvent))
 }
 
 const vSortable: ObjectDirective<HTMLElement, boolean> = {
@@ -66,6 +74,8 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       draggable: '[data-entry]',
       handle: '[data-handle]',
       ghostClass: 'opacity-40',
+      // The copy under a finger goes on the body: the card's blur would shift it and a closed list hide it.
+      fallbackOnBody: true,
       disabled: value,
       onStart: ({ item }) => {
         origin = item.nextSibling

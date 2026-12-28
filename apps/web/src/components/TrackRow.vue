@@ -105,7 +105,10 @@ function onEscape(event: KeyboardEvent) {
       </span>
       <span :id="`${id}-key`" class="text-right text-13 font-strong tabular-nums">
         <template v-if="entry.camelot"><span class="sr-only">{{ `${t('set.key')} ` }}</span>{{ entry.camelot }}</template>
-        <span v-else aria-hidden="true">?</span>
+        <template v-else>
+          <span aria-hidden="true">?</span>
+          <span v-if="entry.bpm !== null" class="sr-only">{{ t('set.noKey') }}</span>
+        </template>
       </span>
     </button>
     <button
