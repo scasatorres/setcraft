@@ -417,6 +417,7 @@ test('long names fit at every size, the sections stay free and a phone gets Men√
   await moreActions(page, long).click()
   await button(page, 'Quitar de esta sesi√≥n').click()
   await expect(toast(page)).toContainText(t[0]!)
+  await expect(toast(page)).not.toHaveClass(/toast-enter/)
   await page.clock.pauseAt(Date.now() + 2000)
   for (const size of [...SIZES, { width: 1024, height: 768 }]) {
     await page.setViewportSize(size)
