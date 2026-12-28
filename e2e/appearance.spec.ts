@@ -4,7 +4,7 @@ import { WEB } from './env'
 import { expect, origin, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 import { ban } from './set-bans'
-import { createSet, edit, flatten, makeGap, change, read, entries } from './set-edit'
+import { createSet, edit, flatten, makeGap, change, read, entries, openPhaseOf } from './set-edit'
 
 const SCHEMES = ['light', 'dark'] as const
 const SIZES = [
@@ -209,7 +209,7 @@ async function screens(page: Page): Promise<Screen[]> {
   }
   const menu = async () => {
     await set()
-    await press(page, `Ver la ficha de ${title}`)
+    await openPhaseOf(page, title!); await press(page, `Ver la ficha de ${title}`)
     await press(page, `Más acciones para ${title}`)
     await dialog(page)
   }
@@ -219,7 +219,7 @@ async function screens(page: Page): Promise<Screen[]> {
     { name: 'set', open: set },
     { name: 'set-menu', open: menu },
     { name: 'set-ban', open: async () => { await menu(); await press(page, 'Vetar canción o artista'); await expect(page.getByRole('button', { name: 'Vetar', exact: true })).toBeVisible() } },
-    { name: 'set-alternatives', open: async () => { await set(); await press(page, `Ver la ficha de ${title}`); await press(page, 'Alternativas'); await expect(page.getByRole('button', { name: /^Usar / }).first()).toBeVisible() } },
+    { name: 'set-alternatives', open: async () => { await set(); await openPhaseOf(page, title!); await press(page, `Ver la ficha de ${title}`); await press(page, 'Alternativas'); await expect(page.getByRole('button', { name: /^Usar / }).first()).toBeVisible() } },
     { name: 'set-correct', open: async () => { await menu(); await press(page, 'Corregir BPM y tonalidad'); await expect(page.getByLabel('Tonalidad Camelot')).toBeVisible() } },
     { name: 'set-regenerate', open: async () => { await set(); await press(page, 'Regenerar lo no fijado'); await dialog(page) } },
     { name: 'set-delete', open: async () => { await set(); await press(page, 'Borrar sesión'); await dialog(page) } },

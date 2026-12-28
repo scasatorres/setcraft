@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, live, sql, test } from './helpers'
 import { alternatives, catalogDown, generations, loseCatalog, pool, regenerate } from './set-alternatives'
 import {
-  createSet, edit, entries, makeGap, marks, detailOf, inRows, openDetail, moveHandle, openSet, pinButton, read, removeSong,
+  createSet, edit, entries, makeGap, marks, detailOf, inRows, openDetail, moveHandle, openCard, openSet, pinButton, read, removeSong,
   titles, titlesOf, warned, type SetDetail,
 } from './set-edit'
 
@@ -123,6 +123,7 @@ test('2: three candidates at a time, and using one places it and recalculates, b
 test('2: an empty slot offers candidates and is filled with one', async ({ page }) => {
   const { id } = await open(page, (id) => makeGap(id, PLACE))
   await expect.poll(() => marks(page)).toEqual(Array.from({ length: 15 }, (_, i) => (i === PLACE ? '?' : '')))
+  await openCard(page.locator('[data-phase-card]').filter({ hasText: 'Hueco de unos' }))
   await button(page, 'Ver candidatas cercanas').click()
   await expect(dialog(page).getByRole('heading', { name: 'Candidatas para el hueco' })).toBeVisible()
   await expect(uses(page)).toHaveCount(3)

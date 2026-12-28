@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, goTo, sql, live, test } from './helpers'
 import {
-  change, createSet, edit, entries, fromMenu, ids, inRows, makeGap, marks, openMore, moreActions, moveHandle, openSet, pinButton, read,
+  change, createSet, edit, entries, fromMenu, ids, inRows, makeGap, marks, openMore, moreActions, moveHandle, openPhaseOf, focusHandle, openCard, openSet, pinButton, read,
   removeSong, titles, titlesOf, warned, type SetDetail,
 } from './set-edit'
 
@@ -222,7 +222,7 @@ test('3: by keyboard: Enter grabs, arrows move, Enter drops, announced all along
   const sent = patches(page)
   const size = set.phases[0]!.entries.length
   const title = t[1]!
-  await moveHandle(page, title).focus()
+  await focusHandle(page, title)
   await page.keyboard.press('Enter')
   await expect(moveHandle(page, title)).toHaveAttribute('aria-pressed', 'true')
   await expect(announced(page, `${title} cogida.`)).toHaveCount(1)
@@ -247,7 +247,7 @@ test('3: by keyboard: Enter grabs, arrows move, Enter drops, announced all along
   await shows(page, now)
 
   // And back up, a second move over the new revision.
-  await moveHandle(page, title).focus()
+  await focusHandle(page, title)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
@@ -260,7 +260,7 @@ test('3: by keyboard: Enter grabs, arrows move, Enter drops, announced all along
 test('3: by keyboard: Escape cancels, the ends hold, and leaving the handle does not leave it half done', async ({ page }) => {
   const { id, set, t } = await open(page)
   const sent = patches(page)
-  await moveHandle(page, t[1]!).focus()
+  await focusHandle(page, t[1]!)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
@@ -272,7 +272,7 @@ test('3: by keyboard: Escape cancels, the ends hold, and leaving the handle does
   await expect(moveHandle(page, t[1]!)).toHaveAttribute('aria-pressed', 'false')
 
   for (const [title, key] of [[t[0]!, 'ArrowUp'], [t.at(-1)!, 'ArrowDown']] as const) {
-    await moveHandle(page, title).focus()
+    await focusHandle(page, title)
     await page.keyboard.press('Enter')
     await page.keyboard.press(key)
     await page.keyboard.press(key)
@@ -284,7 +284,7 @@ test('3: by keyboard: Escape cancels, the ends hold, and leaving the handle does
   expect(ids(await read(page.request, id))).toEqual(ids(set))
 
   // Tab away while holding it: the screen must end as the server has it, with nothing held.
-  await moveHandle(page, t[1]!).focus()
+  await focusHandle(page, t[1]!)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Tab')
@@ -297,9 +297,10 @@ test('3: an emptied phase takes a song by keyboard and by menu', async ({ page }
   const phase = set.phases.length - 1
   for (const e of set.phases[phase]!.entries) await edit(page.request, id, e.id, { removed: true })
   await page.reload()
+  await openCard(page.locator(`[data-phase-card="${phase}"]`))
   await expect(page.getByText('Sin canciones en esta fase.')).toBeVisible()
   const title = set.phases[phase - 1]!.entries.at(-1)!.title!
-  await moveHandle(page, title).focus()
+  await focusHandle(page, title)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await expect(announced(page, `${title}: posición 1 de 1 en Cierre.`)).toHaveCount(1)
@@ -309,6 +310,7 @@ test('3: an emptied phase takes a song by keyboard and by menu', async ({ page }
 
   await fromMenu(page, title, up(page))
   await expect.poll(async () => (await read(page.request, id)).phases[phase]!.entries.length).toBe(0)
+  await openCard(page.locator(`[data-phase-card="${phase}"]`))
   await expect(page.getByText('Sin canciones en esta fase.')).toBeVisible()
   // It is now before the last one above: one place down, and one more to leave the phase.
   await fromMenu(page, title, down(page))
@@ -320,14 +322,28 @@ test('3: an emptied phase takes a song by keyboard and by menu', async ({ page }
 /** Drags with the mouse, or with a finger on the phone, from a handle onto the row of another. */
 async function drag(page: Page, from: Locator, onto: Locator) {
   const row = page.locator('li').filter({ has: onto })
+  const head = page.locator('[data-phase-card]').filter({ has: onto }).locator('[data-phase-head]')
+  const indexOf = (handle: Locator) =>
+    page.locator('[data-phase-card]').filter({ has: handle }).getAttribute('data-phase-card').then(Number)
+  // Only one phase is open: a row in another one has no place until its card is held over.
+  const closed = (await head.getAttribute('aria-expanded')) !== 'true'
   const a = (await from.boundingBox())!
-  const b = (await row.boundingBox())!
+  const b = (await (closed ? head : row).boundingBox())!
   const x = a.x + a.width / 2
   const start = a.y + a.height / 2
-  const downwards = b.y > a.y
+  const downwards = closed ? (await indexOf(onto)) > (await indexOf(from)) : b.y > a.y
   // Past the middle of the target row, on the side it is coming to.
   const past = (box: { y: number; height: number }) => box.y + box.height * (downwards ? 0.75 : 0.25)
-  const end = past(b)
+  const end = closed ? b.y + b.height / 2 : past(b)
+  const hold = async (move: (y: number) => Promise<unknown>) => {
+    if (!closed) return
+    // A pixel apart each time, staying on the card until the 600 ms open it.
+    for (let i = 0; i < 40 && (await head.getAttribute('aria-expanded')) !== 'true'; i++) {
+      await move(end + (i % 2))
+      await page.waitForTimeout(60)
+    }
+    await expect(head).toHaveAttribute('aria-expanded', 'true')
+  }
   const moved = (await page.locator('li[data-entry]').filter({ has: from }).elementHandle())!
   const target = (await row.elementHandle())!
   // The list is laid out again as the row travels: where the drop would land is read from the
@@ -351,6 +367,7 @@ async function drag(page: Page, from: Locator, onto: Locator) {
     await page.mouse.move(x, start)
     await page.mouse.down()
     for (let i = 1; i <= steps; i++) await page.mouse.move(x, start + ((end - start) * i) / steps)
+    await hold((y) => page.mouse.move(x, y))
     await settle((y) => page.mouse.move(x, y))
     await page.mouse.up()
     return
@@ -364,6 +381,7 @@ async function drag(page: Page, from: Locator, onto: Locator) {
     // The pace of a finger, not a wait for the app: under touch the library looks every 50 ms.
     await page.waitForTimeout(60)
   }
+  await hold((y) => touch('touchMove', y))
   await settle((y) => touch('touchMove', y))
   await touch('touchEnd')
   await cdp.detach()
@@ -383,6 +401,7 @@ test('3: dragging by the handle, with mouse or finger, moves and recalculates, w
   // Across: up from the second phase into the first one.
   const from = set.phases[1]!.entries[1]!.title!
   const onto = set.phases[0]!.entries[0]!.title!
+  await openPhaseOf(page, from)
   await drag(page, moveHandle(page, from), moveHandle(page, onto))
   await expect.poll(() => sent.length).toBe(2)
   await expect.poll(async () => (await read(page.request, id)).phases[0]!.entries[0]!.title).toBe(from)
@@ -420,7 +439,7 @@ test('4: a change over an old revision reloads the set and says so, for pin, rem
   await expect(undo(page)).toHaveCount(0)
 
   await elsewhere(0)
-  await moveHandle(page, set.phases[2]!.entries[0]!.title!).focus()
+  await focusHandle(page, set.phases[2]!.entries[0]!.title!)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
@@ -476,7 +495,7 @@ test('failures: a change that fails or whose answer is lost is told, and nothing
     await (await pinButton(page, t[1]!)).click()
     await expect(await pinButton(page, t[1]!), failure).toHaveAttribute('aria-checked', 'false')
 
-    await moveHandle(page, t[0]!).focus()
+    await focusHandle(page, t[0]!)
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
@@ -538,7 +557,7 @@ test('failures: repeated presses while the answer is late send one change, and t
   await (await pinButton(page, t[0]!)).click()
   await (await pinButton(page, t[0]!)).click({ force: true })
   await (await pinButton(page, t[1]!)).click({ force: true })
-  await moveHandle(page, t[2]!).focus()
+  await focusHandle(page, t[2]!)
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
@@ -592,14 +611,14 @@ test('the notification never covers the focused control of a row', async ({ page
   await page.locator('[data-toast]:not([inert])').hover()
 
   // Backwards with Shift+Tab, from far down the list.
-  await moveHandle(page, t[7]!).focus()
+  await focusHandle(page, t[7]!)
   for (let i = 0; i < 20; i++) {
     await page.keyboard.press('Shift+Tab')
     expect(await covered(page), `after ${i + 1} Shift+Tab`).toBe(0)
   }
 
   // Up with the arrows, to the top of the list.
-  await moveHandle(page, t[7]!).focus()
+  await focusHandle(page, t[7]!)
   await page.keyboard.press('Enter')
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('ArrowUp')
@@ -607,4 +626,23 @@ test('the notification never covers the focused control of a row', async ({ page
     expect(await covered(page), `after ${i + 1} ArrowUp`).toBe(0)
   }
   await page.keyboard.press('Escape')
+})
+
+test('12: a track dropped with the mouse on a closed phase moves there', async ({ page }) => {
+  const { id, set, t } = await open(page)
+  const head = page.locator('[data-phase-card="1"] [data-phase-head]')
+  await expect(head).toHaveAttribute('aria-expanded', 'false')
+  const a = (await moveHandle(page, t[0]!).boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await head.scrollIntoViewIfNeeded()
+  const b = (await head.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect
+    .poll(async () => (await read(page.request, id)).phases[1]!.entries.map((e) => e.title))
+    .toContain(t[0])
+  const now = await read(page.request, id)
+  expect(now.phases[0]!.entries).toHaveLength(set.phases[0]!.entries.length - 1)
+  expect(now.phases[1]!.entries).toHaveLength(set.phases[1]!.entries.length + 1)
 })

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
 import { closeControl, count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
-import { createSet } from './set-edit'
+import { countByPhase, createSet, openDetail } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -96,19 +96,29 @@ test('1, 5, 8: from an empty list to a set that stays after reloading, then in E
   const id = page.url().split('/').at(-1)!
   const set = await read(page, id)
   expect(set.entries).toHaveLength(15)
-  const open = page.getByRole('link', { name: /^Abrir en Spotify/ })
-  await expect(open).toHaveCount(set.tracks.length)
+  // A row per song; its link to Spotify is in its detail.
+  const spotifyPerRow = async (locale: 'es' | 'en') => {
+    const openers = locale === 'es' ? /^Ver la ficha de / : /^Show details of /
+    await expect(page.getByRole('button', { name: openers, includeHidden: true })).toHaveCount(set.tracks.length)
+    for (const track of set.tracks) {
+      const detail = await openDetail(page, track.title!, locale)
+      const links = detail.getByRole('link', { name: locale === 'es' ? /^Abrir en Spotify/ : /^Open in Spotify/ })
+      await expect(links).toHaveCount(1)
+      await expect(links).toHaveAttribute('href', /^https:\/\/open\.spotify\.com\/track\/\w+/)
+    }
+  }
+  await spotifyPerRow('es')
   await noOverflow(page)
 
   await page.reload()
   await expect(title(page)).toHaveText(name)
-  await expect(open).toHaveCount(set.tracks.length)
+  await spotifyPerRow('es')
   for (const phase of ['Calentamiento', 'Subida', 'Reconocibles', 'Pico', 'Cierre']) {
-    await expect(page.getByRole('heading', { name: phase, exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: new RegExp(`^${phase}`) })).toBeVisible()
   }
 
   await language(page, 'en')
-  await expect(page.getByRole('link', { name: /^Open in Spotify/ })).toHaveCount(set.tracks.length)
+  await spotifyPerRow('en')
   await expect(page.getByRole('heading', { name: 'Warm-up' }).or(page.getByRole('heading', { name: /warm/i }))).toBeVisible()
   const english = await page.locator('main').innerText()
   expect(english).not.toMatch(/Calentamiento|Subida|Reconocibles|canciones|Abrir|Hueco|Tonalidad|aviso/)
@@ -133,10 +143,10 @@ test('3, 4: warnings and gaps on screen are exactly those of the set', async ({ 
   await page.goto(`/sesiones/${id}`)
   await expect(title(page)).toHaveText('Con avisos')
   const main = page.locator('main')
-  await expect(main.getByText('Hueco de unos 4 minutos').filter({ visible: true })).toHaveCount(set.gaps.length)
-  await expect(main.getByText(/(Salto forzado|Chocan las tonalidades)/).filter({ visible: true })).toHaveCount(set.warned.length)
+  expect(await countByPhase(page, main.getByText('Hueco de unos 4 minutos'))).toBe(set.gaps.length)
+  expect(await countByPhase(page, main.getByText(/(Salto forzado|Chocan las tonalidades)/))).toBe(set.warned.length)
   await expect(main.getByText(new RegExp(`(?<!\\d)${set.warned.length} transici(ón|ones) con aviso`))).toBeVisible()
-  await expect(main.getByText(/entre \d+ y \d+ BPM/).first()).toBeVisible()
+  expect(await countByPhase(page, main.getByText(/entre \d+ y \d+ BPM/))).toBeGreaterThan(0)
   await noOverflow(page)
   await shot(page, 'sesion-avisos-hueco')
   await page.goto('/')
@@ -156,7 +166,7 @@ test('4: tracks without BPM are marked', async ({ page }) => {
   expect(unknown).toBeGreaterThan(0)
   expect(unknown).toBeLessThanOrEqual(3)
   await page.goto(`/sesiones/${id}`)
-  await expect(page.locator('main').getByText(/^!?\s*Sin datos de BPM( ni tonalidad)?$/).filter({ visible: true })).toHaveCount(unknown)
+  expect(await countByPhase(page, page.locator('main').getByText(/^!?\s*Sin datos de BPM( ni tonalidad)?$/))).toBe(unknown)
 })
 
 test('7: with the catalog down it says so, keeps the settings, counts nothing and works on retry', async ({ page }) => {

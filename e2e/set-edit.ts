@@ -61,6 +61,8 @@ export const makeGap = (id: string, index: number) =>
 
 // Steps on the set screen. Each one lives here so that a redesign changes it in one place.
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+/** Also in a closed phase, where it is hidden: to press or focus it, open its phase first. */
+const rowButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true, includeHidden: true })
 
 /** Signs in, creates a set with no warnings, prepares it and opens it. The caller waits for what it needs. */
 export async function openSet(page: Page, prepare: (id: string) => Promise<unknown> = async () => {}) {
@@ -77,26 +79,58 @@ export async function openSet(page: Page, prepare: (id: string) => Promise<unkno
 export const titles = (page: Page) =>
   page
     .getByRole('region', { name: 'Canciones por fase' })
-    .getByRole('button', { name: /^Mover / })
+    .getByRole('button', { name: /^Mover /, includeHidden: true })
     .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!.replace('Mover ', '')))
 export const titlesOf = (set: SetDetail) => entries(set).flatMap((e) => (e.type === 'track' ? [e.title!] : []))
 /** The marks under the curve, one per position. */
 export const marks = (page: Page) =>
   page.locator('figure [data-curve="mark"]').allTextContents().then((all) => all.map((t) => t.trim()))
 
-export const moveHandle = (page: Page, title: string) => button(page, `Mover ${title}`)
+export const moveHandle = (page: Page, title: string) => rowButton(page, `Mover ${title}`)
 type Locale = 'es' | 'en'
 /** The control of a row that opens its detail: there is one for every song on the list. */
-export const openButton = (page: Page, title: string, locale: Locale = 'es') =>
-  button(page, `${locale === 'es' ? 'Ver la ficha de' : 'Show details of'} ${title}`)
+export const openButton = (page: Page, title: string, locale: Locale = 'es') => rowButton(page, openButtonName(title, locale))
+const openButtonName = (title: string, locale: Locale) => `${locale === 'es' ? 'Ver la ficha de' : 'Show details of'} ${title}`
 export const detailOf = (page: Page, title: string, locale: Locale = 'es') =>
   page.getByRole('article', { name: `${locale === 'es' ? 'Ficha de' : 'Details of'} ${title}`, exact: true })
 /** Only in the detail of the song. */
 export const moreActions = (page: Page, title: string, locale: Locale = 'es') =>
   button(page, `${locale === 'es' ? 'Más acciones para' : 'More actions for'} ${title}`)
 
+/** Opens the phase of a song, unless it is the open one: the rows of the others are hidden. */
+export async function openPhaseOf(page: Page, title: string, locale: Locale = 'es') {
+  const card = page.locator('[data-phase-card]').filter({
+    has: page.getByRole('button', { name: openButtonName(title, locale), exact: true, includeHidden: true }),
+  })
+  await openCard(card)
+}
+
+export async function focusHandle(page: Page, title: string) {
+  await openPhaseOf(page, title)
+  await moveHandle(page, title).focus()
+}
+
+/** Opens a phase card, unless it is the open one. */
+export async function openCard(card: Locator) {
+  const head = card.locator('[data-phase-head]')
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+}
+
+/** How many match on screen, adding up what each phase shows once open. */
+export async function countByPhase(page: Page, matches: Locator) {
+  const cards = page.locator('[data-phase-card]')
+  await expect(cards.first()).toBeVisible()
+  let total = 0
+  for (const card of await cards.all()) {
+    await openCard(card)
+    total += await matches.and(card.locator('*')).filter({ visible: true }).count()
+  }
+  return total
+}
+
 /** Opens the detail of a song, unless it is open already. */
 export async function openDetail(page: Page, title: string, locale: Locale = 'es') {
+  await openPhaseOf(page, title, locale)
   const opener = openButton(page, title, locale)
   if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
   const detail = detailOf(page, title, locale)

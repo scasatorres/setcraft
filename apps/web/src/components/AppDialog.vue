@@ -25,7 +25,18 @@ function release() {
 }
 // The `close` event comes late: by then it may be open again.
 const closed = () => dialog.value?.open || release()
+// The dialog is gone by the second click of a double one, which would press whatever was under it.
+function swallowSecondClick() {
+  const stop = (event: MouseEvent) => {
+    if (event.detail < 2) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  window.addEventListener('click', stop, true)
+  setTimeout(() => window.removeEventListener('click', stop, true), 500)
+}
 function close() {
+  if (dialog.value?.open) swallowSecondClick()
   dialog.value?.close()
   release()
 }
