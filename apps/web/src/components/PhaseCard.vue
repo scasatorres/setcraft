@@ -23,7 +23,7 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
-const emit = defineEmits<{ toggle: []; dragStart: []; drop: [id: string, place: Place, cancelled: boolean] }>()
+const emit = defineEmits<{ toggle: []; dragStart: [item: HTMLElement]; drop: [id: string, place: Place, cancelled: boolean] }>()
 
 const { t } = useI18n()
 const listId = useId()
@@ -71,20 +71,31 @@ function onDragEnd(sortable: SortableEvent) {
   emit('drop', id, place, cancelled(originalEvent))
 }
 
+/** The hole left in the list says where the row would go. */
+function sayWhere({ item, to, from }: SortableEvent, index: number) {
+  item.dataset.hole = t('set.edit.hole', { phase: (to ?? from).dataset.name, n: index + 1 })
+}
+
 const vSortable: ObjectDirective<HTMLElement, boolean> = {
   mounted(element, { value }) {
     Sortable.create(element, {
       group: 'entries',
       draggable: '[data-entry]',
       handle: '[data-handle]',
-      ghostClass: 'opacity-40',
+      // In the list, where it would land; in the hand, the row itself.
+      ghostClass: 'drag-hole',
+      dragClass: 'drag-copy',
+      fallbackClass: 'drag-copy',
       // The copy under a finger goes on the body: the card's blur would shift it and a closed list hide it.
       fallbackOnBody: true,
       disabled: value,
-      onStart: ({ item }) => {
+      onStart: (event) => {
+        const { item } = event
         origin = item.nextSibling
-        emit('dragStart')
+        sayWhere(event, event.oldDraggableIndex!)
+        emit('dragStart', item)
       },
+      onChange: (event) => sayWhere(event, event.newDraggableIndex!),
       onEnd: onDragEnd,
     })
   },
@@ -101,7 +112,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
   <section
     :data-phase-card="phaseIndex"
     class="glass-card gap-0! border-l-3! p-0!"
-    :class="[phaseColor[phase.key].card, over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed']"
+    :class="[phaseColor[phase.key].card, open && 'border-y-line border-r-line', over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed']"
   >
     <h3>
       <button
@@ -116,7 +127,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         @click="open || emit('toggle')"
       >
         <span class="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ t(`phases.${phase.key}`) }}</span>
+          <span class="text-17 font-strong leading-tight tracking-title" :class="open ? 'lg:text-28 lg:tracking-display' : 'lg:text-24'">{{ t(`phases.${phase.key}`) }}</span>
           <span v-if="summary.warnings" class="flex items-center">
             <span aria-hidden="true" class="grid size-5 place-items-center rounded-full bg-alert text-13 font-heavy text-on-alert">!</span>
             <span class="sr-only">{{ t('set.phaseCard.warnings', summary.warnings) }}</span>
@@ -139,7 +150,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         </span>
       </button>
     </h3>
-    <ol :id="listId" v-sortable="disabled" class="flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5" :class="!open && 'hidden'" :data-phase="phaseIndex">
+    <ol :id="listId" v-sortable="disabled" class="flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5" :class="!open && 'hidden'" :data-phase="phaseIndex" :data-name="t(`phases.${phase.key}`)">
       <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
         {{ t('set.edit.emptyPhase') }}
       </li>

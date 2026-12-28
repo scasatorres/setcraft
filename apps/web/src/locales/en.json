@@ -480,6 +480,7 @@
       "removeHere": "Remove from this set",
       "removeGap": "Remove gap",
       "removed": "“{title}” removed",
+      "hole": "{phase}, position {n}",
       "gapRemoved": "Gap removed",
       "recalculated": "Transitions have been recalculated.",
       "undo": "Undo",

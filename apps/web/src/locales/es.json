@@ -480,6 +480,7 @@
       "removeHere": "Quitar de esta sesión",
       "removeGap": "Quitar hueco",
       "removed": "«{title}» quitada",
+      "hole": "{phase}, posición {n}",
       "gapRemoved": "Hueco quitado",
       "recalculated": "Se han recalculado las transiciones.",
       "undo": "Deshacer",

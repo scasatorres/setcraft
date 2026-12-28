@@ -731,7 +731,7 @@ describe('editing a set', () => {
       const list = view.get('ol[data-phase="0"]').element as HTMLElement
       const item = list.querySelector<HTMLElement>(`[data-entry="${entryId(0)}"]`)!
       const sortable = Sortable.get(list)!
-      sortable.option('onStart')!({ item } as unknown as SortableEvent)
+      sortable.option('onStart')!({ item, from: list, oldDraggableIndex: 0 } as unknown as SortableEvent)
       const over = view.get(`[data-phase-card="${card}"] h3`).element
       document.elementFromPoint = () => over
       document.dispatchEvent(new MouseEvent('dragover', { clientX: 10, clientY: 10 }))
@@ -758,6 +758,9 @@ describe('editing a set', () => {
       const drop = dragFirstOver(view, 1)
       await flushPromises()
       expect(view.get('[data-phase-card="1"]').classes()).toContain('outline-dashed')
+      // The closed card has no hole: the one in the list speaks for it.
+      const held = view.get<HTMLElement>(`ol[data-phase="0"] [data-entry="${entryId(0)}"]`).element
+      expect(held.dataset.hole).toMatch(/^Subida, posición 1$/)
       // Safari drops nowhere unless the card takes every step of the drop.
       for (const type of ['dragenter', 'dragover', 'drop']) {
         const event = new MouseEvent(type, { clientX: 10, clientY: 10, cancelable: true })
@@ -1048,8 +1051,12 @@ describe('editing a set', () => {
     const item = from!.querySelector<HTMLElement>(`[data-entry="${entryId(0)}"]`)!
 
     // What the library does on a drop, which happy-dom cannot drag.
-    sortable.option('onStart')!({ item } as unknown as SortableEvent)
+    sortable.option('onStart')!({ item, from, oldDraggableIndex: 0 } as unknown as SortableEvent)
     to!.insertBefore(item, to!.children[1]!)
+    // The hole says where it would land.
+    expect(item.dataset.hole).toBe('Calentamiento, posición 1')
+    sortable.option('onChange')!({ item, from, to, newDraggableIndex: 1 } as unknown as SortableEvent)
+    expect(item.dataset.hole).toMatch(/, posición 2$/)
     sortable.option('onEnd')!({ item, from, to, newDraggableIndex: 1 } as unknown as SortableEvent)
     await flushPromises()
 
