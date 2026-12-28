@@ -758,6 +758,9 @@ describe('editing a set', () => {
       const drop = dragFirstOver(view, 1)
       await flushPromises()
       expect(view.get('[data-phase-card="1"]').classes()).toContain('outline-dashed')
+      // The closed card has no hole: the one in the list speaks for it.
+      const held = view.get<HTMLElement>(`ol[data-phase="0"] [data-entry="${entryId(0)}"]`).element
+      expect(held.dataset.hole).toMatch(/^Subida, posición 1$/)
       // Safari drops nowhere unless the card takes every step of the drop.
       for (const type of ['dragenter', 'dragover', 'drop']) {
         const event = new MouseEvent(type, { clientX: 10, clientY: 10, cancelable: true })

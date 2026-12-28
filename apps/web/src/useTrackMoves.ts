@@ -123,6 +123,22 @@ export function useTrackMoves(
     window.scrollBy?.(0, card() - before)
   }
 
+  /** The row in hand, as it lies in a list: the hole it leaves says where it would go. */
+  let dragged: HTMLElement | null = null
+
+  /** A closed phase shows no hole of its own, so the one there is speaks for it. */
+  function sayTarget() {
+    const list = dragged?.parentElement
+    if (!list) return
+    const id = dragged!.dataset.entry!
+    const here = Number(list.dataset.phase)
+    const to =
+      over.value === null || over.value === here
+        ? { phase: here, index: [...list.querySelectorAll(':scope > [data-entry]')].indexOf(dragged!) }
+        : entryPlace(set().phases, id, over.value)
+    dragged!.dataset.hole = t('set.edit.hole', { phase: t(`phases.${set().phases[to.phase]!.key}`), n: to.index + 1 })
+  }
+
   function follow(event: Event) {
     const { clientX: x, clientY: y } = (event as TouchEvent).touches?.[0] ?? (event as PointerEvent)
     at = { x, y }
@@ -135,6 +151,7 @@ export function useTrackMoves(
       const { dataTransfer } = event as DragEvent
       if (dataTransfer) dataTransfer.dropEffect = 'move'
     }
+    sayTarget()
     const moved = !openedAt || Math.hypot(x - openedAt.x, y - openedAt.y) > SLACK
     wait(over.value === openPhase.value || !moved ? null : over.value)
   }
@@ -144,10 +161,12 @@ export function useTrackMoves(
     wait(null)
     openedAt = null
     over.value = null
+    dragged = null
   }
   onUnmounted(endDrag)
 
-  function onDragStart() {
+  function onDragStart(item: HTMLElement) {
+    dragged = item
     for (const type of following) document.addEventListener(type, follow, { capture: true })
   }
 

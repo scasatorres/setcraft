@@ -23,7 +23,7 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
-const emit = defineEmits<{ toggle: []; dragStart: []; drop: [id: string, place: Place, cancelled: boolean] }>()
+const emit = defineEmits<{ toggle: []; dragStart: [item: HTMLElement]; drop: [id: string, place: Place, cancelled: boolean] }>()
 
 const { t } = useI18n()
 const listId = useId()
@@ -93,7 +93,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         const { item } = event
         origin = item.nextSibling
         sayWhere(event, event.oldDraggableIndex!)
-        emit('dragStart')
+        emit('dragStart', item)
       },
       onChange: (event) => sayWhere(event, event.newDraggableIndex!),
       onEnd: onDragEnd,
@@ -127,7 +127,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         @click="open || emit('toggle')"
       >
         <span class="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="text-17 font-strong leading-tight tracking-title" :class="open ? 'lg:text-28' : 'lg:text-24'">{{ t(`phases.${phase.key}`) }}</span>
+          <span class="text-17 font-strong leading-tight tracking-title" :class="open ? 'lg:text-28 lg:tracking-display' : 'lg:text-24'">{{ t(`phases.${phase.key}`) }}</span>
           <span v-if="summary.warnings" class="flex items-center">
             <span aria-hidden="true" class="grid size-5 place-items-center rounded-full bg-alert text-13 font-heavy text-on-alert">!</span>
             <span class="sr-only">{{ t('set.phaseCard.warnings', summary.warnings) }}</span>

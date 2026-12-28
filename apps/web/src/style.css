@@ -277,8 +277,8 @@ main :is(a, button, input, select, textarea, summary, [tabindex]) {
 .drag-hole {
   position: relative;
   border-radius: var(--radius-row);
-  outline: 2px dashed var(--line);
-  outline-offset: -2px;
+  outline: var(--bw-2) dashed var(--line);
+  outline-offset: calc(-1 * var(--bw-2));
 }
 .drag-hole > * {
   visibility: hidden;
