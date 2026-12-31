@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PhaseKey, SetDetail, SetEntry } from '@setcraft/shared'
+import type { PhaseKey, SetDetail, SetEntry, SetExport } from '@setcraft/shared'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -79,13 +79,19 @@ async function load() {
   status.value = 'ready'
 }
 
-/** After an export that was not completed. What cannot be read leaves what there was. */
+/** After an export. What cannot be read, or is older than what there is, leaves what there was. */
 async function rereadExport() {
   const id = set.value!.id
   const read = await store.get(id)
   if (!here) return
   if (read === 'expired') return router.push('/entrar')
-  if (typeof read === 'object' && set.value?.id === id) set.value.export = read.export
+  if (typeof read === 'object' && set.value?.id === id && read.revision >= set.value.revision) set.value.export = read.export
+}
+
+/** The answer of an export does not say whether the set changed while it ran. */
+function onExported(exported: SetExport) {
+  set.value!.export = exported
+  return rereadExport()
 }
 
 async function gone() {
@@ -662,7 +668,7 @@ onMounted(async () => {
               :busy="editing || grabbed"
               :covered="covered"
               :exported-to="fit ? exportedSlot : null"
-              @done="set.export = $event"
+              @done="onExported"
               @finished="focusTrigger"
               @reread="rereadExport"
               @expired="router.push('/entrar')"
