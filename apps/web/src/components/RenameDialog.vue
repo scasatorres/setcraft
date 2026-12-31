@@ -64,7 +64,7 @@ defineExpose({ open })
   <AppDialog ref="dialog" :title="t('set.rename.open')" :busy="pending">
     <form class="flex flex-col gap-4" novalidate @submit.prevent="rename">
       <div class="flex flex-col gap-1">
-        <label for="set-name" class="font-semibold">{{ t('set.rename.label') }}</label>
+        <label for="set-name" class="font-strong">{{ t('set.rename.label') }}</label>
         <input
           id="set-name"
           ref="nameField"
@@ -72,12 +72,12 @@ defineExpose({ open })
           type="text"
           autocomplete="off"
           autofocus
-          class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-down"
+          class="min-h-11 w-full rounded-lg border border-line bg-canvas px-3 aria-invalid:border-danger"
           :readonly="pending"
           :aria-invalid="invalidName"
           :aria-describedby="invalidName ? 'set-name-error' : undefined"
         />
-        <p v-if="invalidName" id="set-name-error" role="alert" class="text-sm text-down">{{ t('set.rename.invalid') }}</p>
+        <p v-if="invalidName" id="set-name-error" role="alert" class="text-13 text-danger">{{ t('set.rename.invalid') }}</p>
       </div>
       <AppNotice v-if="renameFailed" kind="error" :title="t('set.rename.failed.title')" :text="t('set.rename.failed.text')" />
       <div class="flex flex-wrap gap-2">

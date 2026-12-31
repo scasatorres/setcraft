@@ -95,14 +95,14 @@ function use(alternative: Alternative) {
 <template>
   <AppDialog ref="dialog" :title="title" @close="closed">
     <template v-if="target">
-      <p class="text-sm text-muted">{{ t('set.alternatives.text', { phase: t(`phases.${target.phase}`) }) }}</p>
-      <p role="status" class="text-sm" :class="!loading && 'sr-only'">
+      <p class="text-13 text-muted">{{ t('set.alternatives.text', { phase: t(`phases.${target.phase}`) }) }}</p>
+      <p role="status" class="text-13" :class="!loading && 'sr-only'">
         <template v-if="loading">{{ t('set.alternatives.searching') }}</template>
         <template v-else-if="found?.alternatives.length">
           {{ t('set.alternatives.shown', { n: found.alternatives.length, page: page + 1 }) }}
         </template>
       </p>
-      <progress v-if="loading && !found" class="h-2.5 w-full accent-neon" />
+      <progress v-if="loading && !found" class="h-2.5 w-full accent-solid" />
 
       <template v-if="failed">
         <AppNotice
@@ -131,24 +131,24 @@ function use(alternative: Alternative) {
             <li
               v-for="alternative in found.alternatives"
               :key="alternative.trackId"
-              class="flex items-center justify-between gap-3 rounded-lg border border-edge px-3 py-2"
+              class="flex items-center justify-between gap-3 rounded-lg border border-hair px-3 py-2"
             >
               <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="font-semibold wrap-anywhere">{{ alternative.title }}</span>
-                <span class="text-sm text-muted wrap-anywhere">{{ alternative.artists.join(', ') }}</span>
+                <span class="font-strong wrap-anywhere">{{ alternative.title }}</span>
+                <span class="text-13 text-muted wrap-anywhere">{{ alternative.artists.join(', ') }}</span>
                 <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span class="text-xl font-[750] tabular-nums">
-                    {{ Math.round(alternative.bpm) }}<span class="ml-1 text-xs font-medium text-muted">BPM</span>
+                  <span class="text-20 font-[750] tabular-nums">
+                    {{ Math.round(alternative.bpm) }}<span class="ml-1 text-12 font-strong text-muted">BPM</span>
                   </span>
-                  <span v-if="alternative.camelot" class="rounded-sm border border-line px-1.5 text-sm font-bold tabular-nums">
+                  <span v-if="alternative.camelot" class="rounded-sm border border-line px-1.5 text-13 font-heavy tabular-nums">
                     <span class="sr-only">{{ t('set.key') }} </span>{{ alternative.camelot }}
                   </span>
-                  <span v-if="alternative.corrected" class="text-[0.8125rem] font-semibold text-muted">
+                  <span v-if="alternative.corrected" class="text-13 font-strong text-muted">
                     {{ t('set.correct.mark') }}
                   </span>
                 </span>
-                <span v-if="!alternative.warnings.length" class="text-sm">{{ t('set.alternatives.fits') }}</span>
-                <span v-for="warning in alternative.warnings" :key="warning" class="text-sm font-semibold text-warn">
+                <span v-if="!alternative.warnings.length" class="text-13">{{ t('set.alternatives.fits') }}</span>
+                <span v-for="warning in alternative.warnings" :key="warning" class="text-13 font-strong text-warn">
                   <span aria-hidden="true">! </span>{{ t(`set.warnings.${warning}`) }}
                 </span>
               </div>
@@ -164,7 +164,7 @@ function use(alternative: Alternative) {
                 <a
                   :href="alternative.url"
                   rel="noreferrer"
-                  class="inline-flex min-h-11 items-center text-sm text-neon underline underline-offset-3"
+                  class="inline-flex min-h-11 items-center text-13 text-solid underline underline-offset-3"
                   :aria-label="t('set.openOf', { title: alternative.title })"
                 >
                   {{ t('set.open') }}
@@ -181,8 +181,8 @@ function use(alternative: Alternative) {
           >
             {{ t('set.alternatives.more') }}
           </button>
-          <p v-if="!found.more" id="no-more-alternatives" class="text-sm text-muted">{{ t('set.alternatives.noMore') }}</p>
-          <p class="text-[0.8125rem] text-muted">{{ t('set.attribution') }}</p>
+          <p v-if="!found.more" id="no-more-alternatives" class="text-13 text-muted">{{ t('set.alternatives.noMore') }}</p>
+          <p class="text-13 text-muted">{{ t('set.attribution') }}</p>
         </template>
       </div>
     </template>

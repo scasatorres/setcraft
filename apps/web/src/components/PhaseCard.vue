@@ -115,6 +115,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
 <template>
   <section
     :data-phase-card="phaseIndex"
+    :data-morph="`ph-${phase.key}`"
     class="glass-card gap-0! border-l-3! p-0!"
     :class="[
       phaseColor[phase.key].card,

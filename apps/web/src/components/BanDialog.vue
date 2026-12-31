@@ -30,7 +30,7 @@ defineExpose({ open, close: () => dialog.value?.close() })
       <fieldset class="flex flex-col gap-1">
         <legend class="sr-only">{{ t('set.ban.what') }}</legend>
         <label class="flex min-h-11 cursor-pointer items-center gap-3">
-          <input v-model="banChoice" type="radio" name="ban" value="" class="size-5 shrink-0 accent-neon" />
+          <input v-model="banChoice" type="radio" name="ban" value="" class="size-5 shrink-0 accent-solid" />
           <span class="min-w-0 wrap-anywhere">{{ t('set.ban.track', { title: banning.title }) }}</span>
         </label>
         <label
@@ -38,7 +38,7 @@ defineExpose({ open, close: () => dialog.value?.close() })
           :key="artistId"
           class="flex min-h-11 cursor-pointer items-center gap-3"
         >
-          <input v-model="banChoice" type="radio" name="ban" :value="artistId" class="size-5 shrink-0 accent-neon" />
+          <input v-model="banChoice" type="radio" name="ban" :value="artistId" class="size-5 shrink-0 accent-solid" />
           <span class="min-w-0 wrap-anywhere">{{ t('set.ban.artist', { name: banning.artists[i] }) }}</span>
         </label>
       </fieldset>

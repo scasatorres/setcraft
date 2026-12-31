@@ -22,7 +22,7 @@ const { t, locale } = useI18n()
 <template>
   <div class="flex min-w-0 flex-col gap-2 rounded-row border-2 border-dashed border-line p-3 wrap-anywhere">
     <strong>{{ t('set.gap.title', { n: minutes.toLocaleString(locale) }) }}</strong>
-    <p class="text-sm">{{ t(`set.gap.${entry.reason === 'used' && allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
+    <p class="text-13">{{ t(`set.gap.${entry.reason === 'used' && allowRepeated ? 'usedHere' : entry.reason}`, { from: entry.bpmFrom, to: entry.bpmTo }) }}</p>
     <div class="flex flex-wrap gap-2">
       <button
         type="button"

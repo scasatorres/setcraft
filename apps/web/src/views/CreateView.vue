@@ -42,6 +42,7 @@ import {
   restorePhase,
   tuningFrom,
 } from '../tuning'
+import { canMorph, morph } from '../viewTransition'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -346,16 +347,32 @@ async function create() {
     name: `${t(`profiles.short.${profile.value}`)}, ${day}`,
     ...(artists.value && { artistIds: artists.value.map((artist) => artist.id) }),
   })
+  if (typeof result !== 'string') return openSet(result.id)
   busy.value = false
   if (left) return
   if (result === 'expired') return router.push('/entrar')
-  if (typeof result !== 'string') return router.push(`/sesiones/${result.id}`)
   failure.value = result
   // One opened while waiting would leave the notice behind a modal.
   sheet.value?.close(false)
   sayFailure()
   await nextTick()
   unconfirmed.value?.focus()
+}
+
+/** With a view transition the set is read first, with the button still busy: there is something to travel to. */
+async function openSet(id: string) {
+  const go = () => router.push(`/sesiones/${id}`)
+  if (left) return
+  if (!canMorph()) return go()
+  const set = await store.get(id)
+  if (left) return
+  // What could not be read is for the page of the set to tell.
+  if (typeof set === 'string') return go()
+  store.hand(set)
+  morph(async () => {
+    await go()
+    await nextTick()
+  })
 }
 
 const card = 'flex min-w-0 flex-col gap-3 *:shrink-0 lg:glass-card lg:justify-center-safe lg:gap-4 lg:overflow-y-auto lg:p-7'

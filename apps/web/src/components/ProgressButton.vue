@@ -6,6 +6,7 @@ defineProps<{ label: string; busy: boolean }>()
 <template>
   <button
     type="submit"
+    data-morph="action"
     class="btn btn-primary relative h-13 shrink-0 self-center overflow-hidden whitespace-nowrap transition-[width,scale] duration-(--dur-520)"
     :class="busy ? 'w-13 px-0 opacity-100!' : 'w-full'"
     :aria-busy="busy"

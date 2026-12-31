@@ -116,20 +116,6 @@
   --color-phase-peak: var(--phase-peak);
   --color-phase-close: var(--phase-close);
 
-  /* Old names, still used by the screens not redrawn yet. */
-  --color-booth: var(--canvas);
-  --color-deck: var(--surface);
-  --color-raise: var(--soft);
-  --color-edge: var(--hair);
-  --color-neon: var(--solid);
-  --color-up: var(--ink);
-  --color-down: var(--danger);
-  --color-warm: var(--phase-warm);
-  --color-rise: var(--phase-rise);
-  --color-known: var(--phase-known);
-  --color-peak: var(--phase-peak);
-  --color-close: var(--phase-close);
-
   --font-sans: var(--font);
   --text-11: var(--fs-11);
   --text-12: var(--fs-12);
@@ -157,10 +143,10 @@
 
 @theme {
   /* Entry of the dialogs. */
-  --animate-rise: rise 0.2s ease-out;
-  --animate-rise-dialog: rise-dialog 0.2s ease-out;
+  --animate-rise: rise var(--dur-240) ease-out;
+  --animate-rise-dialog: rise-dialog var(--dur-240) ease-out;
   /* Entry of the menu, from the right. */
-  --animate-slide: slide 0.32s ease-out;
+  --animate-slide: slide var(--dur-320) ease-out;
   --animate-skeleton: skeleton 1.1s ease-in-out infinite alternate;
   @keyframes slide {
     from {
@@ -219,6 +205,43 @@ body::before {
   pointer-events: none;
   background: var(--rings);
 }
+
+/* From «Crear» to the set (`viewTransition.ts`): the same shapes travel from one to the other. */
+:root[data-morphing] [data-morph='title'] { view-transition-name: title; }
+:root[data-morphing] [data-morph='action'] { view-transition-name: action; }
+/* On «Crear», the card of the open control. */
+:root[data-morphing] :is([data-morph='panel'], [data-editor]) { view-transition-name: panel; }
+:root[data-morphing] [data-morph='ph-warm'] { view-transition-name: ph-warm; }
+:root[data-morphing] [data-morph='ph-rise'] { view-transition-name: ph-rise; }
+:root[data-morphing] [data-morph='ph-known'] { view-transition-name: ph-known; }
+:root[data-morphing] [data-morph='ph-peak'] { view-transition-name: ph-peak; }
+:root[data-morphing] [data-morph='ph-close'] { view-transition-name: ph-close; }
+
+::view-transition-group(*) {
+  animation-duration: var(--dur-520);
+  animation-timing-function: var(--spring);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  overflow: clip;
+}
+::view-transition-old(*) {
+  animation: vt-out var(--dur-240) ease-in both;
+}
+::view-transition-new(*) {
+  animation: vt-in var(--dur-320) 90ms ease-out both;
+}
+@keyframes vt-out { to { opacity: 0; filter: blur(var(--blur-motion)); } }
+@keyframes vt-in { from { opacity: 0; filter: blur(var(--blur-motion)); } }
+/* Without transparencies, no blur either. */
+:root[data-glass='off']::view-transition-old(*) { animation-name: vt-out-flat; }
+:root[data-glass='off']::view-transition-new(*) { animation-name: vt-in-flat; }
+@keyframes vt-out-flat { to { opacity: 0; } }
+@keyframes vt-in-flat { from { opacity: 0; } }
 
 /* Reduced motion: everything lands at once. */
 @media (prefers-reduced-motion: reduce) {

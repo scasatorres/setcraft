@@ -64,7 +64,9 @@ watchEffect(() => {
 
 async function load() {
   status.value = 'loading'
-  const result = await store.get(String(route.params.id))
+  const id = String(route.params.id)
+  // Already read, as after creating it: it shows at once, which the transition needs.
+  const result = store.take(id) ?? (await store.get(id))
   if (result === 'expired') return router.push('/entrar')
   if (result === 'missing' || result === 'failed') {
     status.value = result
@@ -482,7 +484,7 @@ onMounted(async () => {
 
     <!-- The name row, and under it the set. -->
     <div v-else-if="set" class="flex flex-col gap-4 fit:min-h-0 fit:flex-1 fit:gap-3">
-      <div class="flex items-center gap-2 max-lg:h-14 max-lg:gap-1" data-name-row>
+      <div class="flex items-center gap-2 max-lg:h-14 max-lg:gap-1" data-name-row data-morph="title">
         <a
           v-if="!wide"
           :href="router.resolve('/').href"
@@ -512,6 +514,7 @@ onMounted(async () => {
           :href="primary.href"
           :rel="primary.href ? 'noreferrer' : undefined"
           data-primary
+          data-morph="action"
           :data-set-action="primary.id"
           class="btn btn-primary w-60 shrink-0"
           :aria-haspopup="primary.id === 'export' || primary.id === 'update' ? 'dialog' : undefined"
@@ -562,6 +565,7 @@ onMounted(async () => {
             >
               <SessionGraph
                 :key="set.id"
+                data-morph="panel"
                 class="max-lg:h-full fit:min-h-45 fit:flex-[0_100_max(230px,min(46%,100%_-_346px))]"
                 :phases="set.phases"
                 :bpm="set.bpm"
@@ -708,7 +712,7 @@ onMounted(async () => {
         </section>
         <div v-show="wide || page === 'analisis'" ref="summarySlot" data-only="analisis" class="min-w-0 empty:hidden" />
       </div>
-      <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
+      <p class="text-13">{{ t('set.attribution') }}</p>
       <template v-if="!wide">
         <button
           v-if="page === 'fases' && history.fromAnalysis.value"

@@ -65,12 +65,12 @@ async function save() {
 <template>
   <AppDialog ref="dialog" :title="t('set.correct.open')">
     <form v-if="track" class="flex flex-col gap-4" novalidate @submit.prevent="save">
-      <p class="text-sm text-muted wrap-anywhere">
+      <p class="text-13 text-muted wrap-anywhere">
         {{ t('set.correct.text', { title: track.title, artists: track.artists.join(', ') }) }}
       </p>
-      <p class="text-sm text-muted tabular-nums">{{ originalText }}</p>
+      <p class="text-13 text-muted tabular-nums">{{ originalText }}</p>
       <div class="flex flex-col gap-1">
-        <label :for="`${id}-bpm`" class="font-semibold">{{ t('set.correct.bpm') }}</label>
+        <label :for="`${id}-bpm`" class="font-strong">{{ t('set.correct.bpm') }}</label>
         <input
           :id="`${id}-bpm`"
           ref="bpmField"
@@ -79,18 +79,18 @@ async function save() {
           type="text"
           inputmode="decimal"
           autocomplete="off"
-          class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-down"
+          class="min-h-11 w-full rounded-lg border border-line bg-canvas px-3 aria-invalid:border-danger"
           :aria-invalid="!!error"
           :aria-describedby="error ? `${id}-hint ${id}-error` : `${id}-hint`"
         />
-        <p :id="`${id}-hint`" class="text-sm text-muted">{{ t('set.correct.bpmHint') }}</p>
-        <p v-if="error" :id="`${id}-error`" role="alert" class="text-sm text-down">
+        <p :id="`${id}-hint`" class="text-13 text-muted">{{ t('set.correct.bpmHint') }}</p>
+        <p v-if="error" :id="`${id}-error`" role="alert" class="text-13 text-danger">
           {{ t(`set.correct.${error}`, { ...TRACK_BPM }) }}
         </p>
       </div>
       <div class="flex flex-col gap-1">
-        <label :for="`${id}-key`" class="font-semibold">{{ t('set.correct.camelot') }}</label>
-        <select :id="`${id}-key`" v-model="camelot" name="camelot" class="h-11 w-full [-webkit-appearance:menulist-button] rounded-lg border border-line bg-booth px-3">
+        <label :for="`${id}-key`" class="font-strong">{{ t('set.correct.camelot') }}</label>
+        <select :id="`${id}-key`" v-model="camelot" name="camelot" class="h-11 w-full [-webkit-appearance:menulist-button] rounded-lg border border-line bg-canvas px-3">
           <option value="">
             {{ original?.camelot ? t('set.correct.originalKey', { camelot: original.camelot }) : t('set.correct.noKey') }}
           </option>

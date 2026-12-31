@@ -4,29 +4,18 @@ Fuente de verdad del diseño. Sale de la guía y la maqueta v23 del lavado de ca
 
 ## Estado de la implementación
 
-El diseño llega por cortes y hasta el final conviven pantallas nuevas y antiguas.
+El lavado de cara llegó por cortes; lo que aún falta está en «Pendiente».
 
 - **Hecho:** tokens, claro y oscuro según el sistema, transparencias según el sistema, anillo de foco, `public/theme.js`, anillos de fondo, header y menú, botones, diálogo (con su cristal), segmentado (en Cuenta), elección de apariencia en la cuenta (tarjeta «Apariencia»), cristal de las tarjetas (`glass-card`), pantallas de Acceso, Mis sesiones, Cuenta y Estado, esqueletos, rótulo de los botones de icono, movimiento reducido, notificaciones (`AppToast`), estados en la página (`.nbox` en `AppNotice`, línea fija en `SetLine`, el «No sabemos si se ha creado» de Crear y «Acceso retirado»), fila del nombre de la sesión con su acción principal y sus tres puntos, pantalla de Invitaciones, Crear (frase con tokens; desde 64rem, tarjeta de edición sobre el eje de la frase y fases en columna; por debajo, fases en filas y hojas inferiores), buscador de artistas, botón con progreso al crear y popularidad en tres palabras. Mover una canción (asa, teclado o «Más acciones», con «Mover a otra fase» en un diálogo) la deja «Fijada», se deshace desde la notificación y nada se recalcula mientras se lleva. El interruptor (`SwitchControl`) se usa en «Apariencia», en «Permitir canciones repetidas» y en «Fijar». La ficha de canción (`TrackDetail`) existe en su sitio provisional: desde 64rem bajo la gráfica, en la columna del resumen (que hace scroll si no cabe); por debajo, como mazo deslizable dentro de su fase (`TrackDeck`, `useSwipe`), con «N de M» y el aspa en la cabecera de la fase.
 - **Gráfica de sesión** (`SessionGraph`) y Sesión en escritorio sin scroll de página (desde 64rem de ancho y 34rem de alto): columna de la gráfica al 42% y fases repartidas por minutos, con scroll en la lista abierta. La gráfica cede alto a lo que haya debajo hasta 180px. La línea fija de estado sigue sobre la gráfica.
 - **Panel de pestañas** (`SummaryTabs`): bajo la gráfica desde 64rem, y la ficha abierta ocupa su sitio; por debajo es la página «Análisis», donde las pestañas también se cambian deslizando.
 - **Sesión en móvil** (por debajo de 64rem): barra inferior (`SessionBar`) con sus dos páginas (`/sesiones/:id` y `/sesiones/:id/analisis`), flecha de volver, «atrás» del sistema por pasos (`useSetHistory`: la canción abierta va en `?cancion=`), «Volver a Análisis», gráfica que encoge, fases cerradas repartiendo la primera pantalla y desplazamiento a lo que se abre si no se ve entero (`useShrinkOnScroll`), y `viewport-fit=cover`.
 - **De la ficha, pendiente con su pantalla:** la ficha del hueco (hoy es su tarjeta en la lista y el mazo lo salta).
-- **Pendiente:** todo lo demás de este documento (botón con progreso al exportar y movimiento).
+- **Crear a Sesión** (`viewTransition.ts`): View Transitions entre fases, frase y fila del nombre, tarjeta abierta y gráfica, y botón y acción principal. Los nombres se dan solo mientras dura, para no cortar el cristal. Sin la API o con movimiento reducido, cambio directo.
+- **Pendiente:** botón con progreso al exportar y este movimiento: entrada del contenido nuevo (8px, escala y desenfoque), reparto de 520ms al abrir una fase y filas que se apartan al arrastrar.
 - **De Crear en escritorio, pendiente:** cifra rodante del dial, nombres y minutos de la tira con su animación, y la lista de elegidos como único scroll de la tarjeta de artistas (hoy hace scroll la tarjeta entera).
 - **De las notificaciones, pendiente con su pantalla:** «Vetado» con «Deshacer» (hoy lleva «Ver vetos») y la línea de estado de la sesión en su sitio definitivo (cabecera de la sesión).
 - **Se quedan en la página**, porque llevan una acción o un dato que no puede irse a los 5s: los fallos de exportación (también la exportación a medias, que además avisa), permiso y límite de Spotify, los fallos del buscador de artistas, lo que falla dentro de un diálogo y «la sesión había cambiado» cuando no se puede volver a cargar.
-
-Las pantallas sin rediseñar usan los nombres antiguos, que son alias. No se usan en código nuevo y se quitan en el último corte.
-
-| Alias | Token | Alias | Token |
-| --- | --- | --- | --- |
-| `booth` | `canvas` | `up` | `ink` |
-| `deck` | `surface` | `down` | `danger` |
-| `raise` | `soft` | `warm`, `rise`, `known` | `phase-warm`, `phase-rise`, `phase-known` |
-| `edge` | `hair` | `peak`, `close` | `phase-peak`, `phase-close` |
-| `neon` | `solid` | | |
-
-`line`, `ink`, `muted` y `warn` conservan el nombre.
 
 ## Principios
 

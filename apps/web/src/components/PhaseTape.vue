@@ -24,6 +24,7 @@ const invalid = (phase: (typeof props.phases)[number]) => phase.shareValue === n
     <li
       v-for="phase in phases"
       :key="phase.key"
+      :data-morph="`ph-${phase.key}`"
       class="glass-card relative min-h-11.5 flex-row flex-wrap content-center items-center justify-between gap-x-2 gap-y-0 rounded-row border-l-3 px-3 py-1 lg:min-h-13"
       :class="phaseColor[phase.key].edge"
       :style="{ flex: `${phase.minutes} 0 auto` }"

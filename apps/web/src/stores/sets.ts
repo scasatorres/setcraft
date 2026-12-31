@@ -67,6 +67,15 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
+  /** Read before going to its page, which takes it: it is drawn without waiting. */
+  let handed: SetDetail | null = null
+  const hand = (set: SetDetail) => (handed = set)
+  function take(id: string) {
+    const set = handed?.id === id ? handed : null
+    handed = null
+    return set
+  }
+
   async function create(input: CreateSet): Promise<{ id: string } | CreateFailure> {
     let response: Response
     try {
@@ -228,5 +237,5 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { exportSet, status, list, removed, load, get, create, rename, remove, edit, ban, correct, regenerate, alternatives }
+  return { exportSet, status, list, removed, load, get, hand, take, create, rename, remove, edit, ban, correct, regenerate, alternatives }
 })
