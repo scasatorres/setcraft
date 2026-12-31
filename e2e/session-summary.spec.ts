@@ -337,7 +337,9 @@ test('a long set full of things to review does not make the panel scroll either,
   await stillAtAllDesktops(page, '60 songs')
   await page.setViewportSize(DESKTOPS[0]!)
   await tab(page, 0).click()
-  await expect(panel(page).getByRole('listitem')).toHaveCount(f.review)
+  // What does not fit is in a dialog, with everything listed.
+  await panel(page).locator('[data-more]').click()
+  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(f.review)
 })
 
 test('no horizontal scroll, targets of 44px, both languages', async ({ page }) => {

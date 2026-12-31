@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { CAMELOT_KEYS, type Artist, type SetDetail } from '@setcraft/shared'
-import { computed, ref, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { analyse } from '../analysis'
 import { phaseColor } from '../phases'
 import { useTransitionText } from '../useTransitionText'
+import AppDialog from './AppDialog.vue'
+import ReviewList, { type Reviewed } from './ReviewList.vue'
+import { summaryItem, summaryMark } from './summaryItem'
+import { useFitCount } from './useFitCount'
 
 /**
  * The panel under the graph: five figures that are tabs. It speaks of the whole set, so it
@@ -62,7 +66,7 @@ function onKey(event: KeyboardEvent) {
 const phaseName = (key: SetDetail['phases'][number]['key']) => t(`phases.${key}`)
 
 const reviewed = computed(() =>
-  data.value.review.map(({ entry, phase, n }) => {
+  data.value.review.map(({ entry, phase, n }): Reviewed => {
     const at = t('set.detail.position', { phase: phaseName(phase), n, total: data.value.jumps.length })
     const base = { id: entry.id, phase, at }
     if (entry.type === 'gap') {
@@ -85,6 +89,35 @@ const reviewed = computed(() =>
     }
   }),
 )
+
+const root = useTemplateRef<HTMLElement>('root')
+const fitting = useFitCount(
+  root,
+  () => root.value?.querySelector<HTMLElement>('[data-page="review"]'),
+  () => [reviewed.value, locale.value],
+)
+const hidden = computed(() => (fitting.value === undefined ? 0 : Math.max(0, reviewed.value.length - fitting.value)))
+
+const allDialog = useTemplateRef('allDialog')
+/** The dialog and its list are only there while open. */
+const listing = ref(false)
+let more: HTMLElement | undefined
+
+async function showAll(event: MouseEvent) {
+  more = event.currentTarget as HTMLElement
+  // Focused by hand: not every browser does it on click, and the dialog gives the focus back to it.
+  more.focus()
+  listing.value = true
+  await nextTick()
+  allDialog.value?.open()
+}
+
+/** The dialog is left for the song: coming back, the focus returns to what opened it. */
+function openListed(id: string) {
+  allDialog.value?.close()
+  listing.value = false
+  emit('open', id, more!)
+}
 
 const bpm = (value: number) => Math.round(value)
 
@@ -125,14 +158,10 @@ const facts = computed(() => {
     text: t(`set.tabs.export.${key}`, n),
   }))
 })
-
-const item =
-  'flex min-h-13 w-full items-start gap-2.5 rounded-row border border-rim border-l-3 bg-glass-in px-3 py-2 text-left wrap-anywhere [@media(height<880px)]:min-h-11 [@media(height<880px)]:py-1 [@media(height<880px)]:leading-tight'
-const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
 </script>
 
 <template>
-  <div class="glass-card gap-0! p-0!" data-summary>
+  <div ref="root" class="glass-card gap-0! p-0!" data-summary>
     <div ref="list" role="tablist" :aria-label="t('set.tabs.label')" class="relative grid shrink-0 grid-cols-5 border-b border-hair px-1" @keydown="onKey">
       <button
         v-for="id in IDS"
@@ -172,31 +201,18 @@ const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
         :tabindex="tab === id ? 0 : undefined"
         :inert="tab !== id"
         class="scrollbar-slim col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col gap-2 rounded-b-card p-3 focus-visible:-outline-offset-3 fit:overflow-y-auto [@media(height<880px)]:gap-1.5 [@media(height<880px)]:p-2"
-        :class="tab !== id && 'invisible max-lg:hidden'"
+        :class="[tab !== id && 'invisible max-lg:hidden', id === 'review' && hidden && 'fit:overflow-y-hidden!']"
       >
         <h2 class="sr-only">{{ t(`set.tabs.${id}.title`) }}</h2>
 
         <template v-if="id === 'review'">
-          <ul v-if="reviewed.length" class="flex flex-col gap-1.5 [@media(height<880px)]:gap-1">
-            <li v-for="entry in reviewed" :key="entry.id">
-              <button
-                type="button"
-                :data-review="entry.id"
-                :class="[item, phaseColor[entry.phase].edge]"
-                @click="emit('open', entry.id, $event.currentTarget as HTMLElement)"
-              >
-                <span v-if="entry.mark === 'warning'" aria-hidden="true" :class="mark" class="rounded-full bg-warn text-on-warn">!</span>
-                <span v-else-if="entry.mark === 'unknown'" aria-hidden="true" :class="mark" class="rounded-full border-2 border-current">?</span>
-                <span v-else aria-hidden="true" class="mt-0.5 shrink-0 rounded-sm border-2 border-dashed border-current px-1.5 text-11 font-heavy">
-                  {{ t('set.graph.gap') }}
-                </span>
-                <span class="flex min-w-0 flex-col">
-                  <strong class="font-strong [@media(height<880px)]:text-13">{{ entry.head }}</strong>
-                  <span class="text-13 [@media(height<880px)]:text-12">{{ entry.at }}. {{ entry.text }}</span>
-                </span>
-              </button>
-            </li>
-          </ul>
+          <template v-if="reviewed.length">
+            <ReviewList :entries="reviewed" :shown="fitting" @open="(entry, from) => emit('open', entry, from)" />
+            <!-- What does not fit is not scrolled to: it is all in a dialog. -->
+            <button v-if="hidden" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll">
+              {{ t('set.tabs.review.more', { n: hidden }) }}
+            </button>
+          </template>
           <p v-else>{{ t('set.tabs.review.none') }}</p>
         </template>
 
@@ -231,11 +247,11 @@ const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
                 <button
                   type="button"
                   data-biggest
-                  :class="[item, phaseColor[jump.phase].edge]"
+                  :class="[summaryItem, phaseColor[jump.phase].edge]"
                   @click="emit('open', jump.id, $event.currentTarget as HTMLElement)"
                 >
-                  <span v-if="jump.forced" aria-hidden="true" :class="mark" class="rounded-full bg-warn text-on-warn">!</span>
-                  <span v-else aria-hidden="true" :class="mark" class="rounded-full border-2 border-current">=</span>
+                  <span v-if="jump.forced" aria-hidden="true" :class="summaryMark" class="rounded-full bg-warn text-on-warn">!</span>
+                  <span v-else aria-hidden="true" :class="summaryMark" class="rounded-full border-2 border-current">=</span>
                   <span class="flex min-w-0 flex-col">
                     <strong class="font-strong [@media(height<880px)]:text-13">
                       <span v-if="jump.forced" class="sr-only">{{ t('set.warnings.bpm') }}. </span>
@@ -309,13 +325,20 @@ const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
           </ul>
         </template>
 
-        <ul v-else class="flex flex-col">
-          <li v-for="fact in facts" :key="fact.key" :data-fact="fact.key" class="flex items-baseline gap-3 border-b border-hair py-1 [@media(height<880px)]:py-0.5">
-            <b class="min-w-9 text-right text-20 tabular-nums">{{ fact.n }}</b>
-            <span class="min-w-0 wrap-anywhere">{{ fact.text }}</span>
-          </li>
-        </ul>
+        <template v-else>
+          <slot name="exported" />
+          <ul class="flex flex-col">
+            <li v-for="fact in facts" :key="fact.key" :data-fact="fact.key" class="flex items-baseline gap-3 border-b border-hair py-1 [@media(height<880px)]:py-0.5">
+              <b class="min-w-9 text-right text-20 tabular-nums">{{ fact.n }}</b>
+              <span class="min-w-0 wrap-anywhere">{{ fact.text }}</span>
+            </li>
+          </ul>
+        </template>
       </div>
     </div>
+
+    <AppDialog v-if="listing" ref="allDialog" :title="t('set.tabs.review.title')" @close="listing = false">
+      <ReviewList :entries="reviewed" @open="openListed" />
+    </AppDialog>
   </div>
 </template>

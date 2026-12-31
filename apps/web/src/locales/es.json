@@ -758,6 +758,7 @@
         "title": "Para revisar",
         "figure": "{n} cosas por revisar | {n} cosa por revisar | {n} cosas por revisar",
         "before": "Antes de «{title}»",
+        "more": "Ver {n} más",
         "none": "Nada que revisar: sin avisos, huecos ni canciones sin datos."
       },
       "tempo": {

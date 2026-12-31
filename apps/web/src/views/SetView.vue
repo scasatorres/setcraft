@@ -121,6 +121,14 @@ const summarySlot = useTemplateRef<HTMLElement>('summarySlot')
 let summaryOpener: { id: string; from: HTMLElement } | undefined
 const media = matchMedia('(min-width: 64rem)')
 const wide = ref(media.matches)
+/** A window where the page does not scroll: what the panel cannot give room to goes elsewhere. */
+const fitMedia = matchMedia('(min-width: 64rem) and (min-height: 34rem)')
+const fit = ref(fitMedia.matches)
+const onHeight = () => (fit.value = fitMedia.matches)
+fitMedia.addEventListener('change', onHeight)
+onUnmounted(() => fitMedia.removeEventListener('change', onHeight))
+const lineSlot = useTemplateRef<HTMLElement>('lineSlot')
+const exportedSlot = useTemplateRef<HTMLElement>('exportedSlot')
 // Crossing the breakpoint moves the open detail: the focus inside it goes along. The main
 // action of the set is only in its row on wide screens: below, the menu has it.
 async function onWidth() {
@@ -372,6 +380,7 @@ onMounted(async () => {
             {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
           </p>
         </div>
+        <div ref="lineSlot" class="flex w-72 min-w-0 flex-col gap-1 empty:hidden *:py-1" />
         <component
           :is="primary.href ? 'a' : 'button'"
           v-if="primary"
@@ -415,15 +424,18 @@ onMounted(async () => {
           class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
           :aria-label="t('set.summaryLabel')"
         >
-          <SetLine
-            v-if="set.missingArtists.length"
-            :title="t('set.incomplete.line')"
-            :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
-          />
+          <!-- Without page scroll it is in the name row: the column has no height to give. -->
+          <Teleport :to="lineSlot" :disabled="!fit || !lineSlot">
+            <SetLine
+              v-if="set.missingArtists.length"
+              :title="t('set.incomplete.line')"
+              :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
+            />
+          </Teleport>
           <!-- What is under it takes what it needs, and the graph gives it up, down to a limit. -->
           <SessionGraph
             :key="set.id"
-            class="fit:min-h-45 fit:flex-[0_100_max(230px,min(46%,100%_-_346px))]"
+            class="fit:min-h-45 fit:flex-[0_10000_max(230px,min(46%,100%_-_346px))]"
             :phases="set.phases"
             :bpm="set.bpm"
             :lit="openPhase"
@@ -445,6 +457,7 @@ onMounted(async () => {
               :exported="set.export"
               :busy="editing || grabbed"
               :covered="covered"
+              :exported-to="fit ? exportedSlot : null"
               @done="set.export = $event"
               @finished="focusTrigger"
               @reread="rereadExport"
@@ -462,7 +475,11 @@ onMounted(async () => {
                 :minutes="set.trackMinutes"
                 :allow-repeated="set.settings.allowRepeated"
                 @open="openFromSummary"
-              />
+              >
+                <template #exported>
+                  <div ref="exportedSlot" class="empty:hidden" />
+                </template>
+              </SummaryTabs>
             </Teleport>
           </div>
         </section>
