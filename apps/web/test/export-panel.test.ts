@@ -98,7 +98,8 @@ describe('exporting a set', () => {
     expect(page.link().attributes('href')).toBe(playlist)
     expect(page.link().text()).toBe('Abrir lista en Spotify')
     expect(page.action('update').text()).toContain('Actualizar en Spotify')
-    expect(document.activeElement).toBe(page.status().element)
+    // The main action is a link now, another element: it is the one focused.
+    expect(document.activeElement).toBe(page.view.get('[data-primary]').element)
   })
 
   it('does not send an empty name', async () => {
@@ -124,6 +125,9 @@ describe('exporting a set', () => {
 
     expect(page.sent).toEqual([{ confirmUpdate: true }])
     expect(page.toast().text()).toContain('Lista actualizada en Spotify')
+    // Asked from the menu: back to the dots. It is announced by the live region.
+    expect(document.activeElement).toBe(page.view.get('[data-set-menu]').element)
+    expect(page.view.get('[data-toasts]').attributes('aria-live')).toBe('polite')
   })
 
   it('offers another one when the playlist was deleted', async () => {
@@ -146,7 +150,7 @@ describe('exporting a set', () => {
     expect(page.sent).toEqual([{ confirmUpdate: true }, { confirmUpdate: true, createNew: true, name: 'Friday' }])
     expect(page.toast().text()).toContain('Lista creada en Spotify')
     expect(page.action('update').exists()).toBe(true)
-    expect(document.activeElement).toBe(page.status().element)
+    expect(document.activeElement).toBe(page.view.get('[data-primary]').element)
   })
 
   it('explains a half export and tries again with the same name', async () => {
@@ -329,6 +333,17 @@ describe('one place for each action of a set', () => {
     )
     await item.trigger('click')
     expect(view.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0)
+  })
+
+  it('narrow: after exporting, the focus is back on the dots', async () => {
+    narrow()
+    const page = await open([ok(true)])
+    await page.click('[data-set-menu]')
+    await page.click('[data-set-action="export"]')
+
+    await page.submit()
+
+    expect(document.activeElement).toBe(page.view.get('[data-set-menu]').element)
   })
 
   it('has nothing to export without tracks', async () => {

@@ -231,6 +231,9 @@ const regenerate = () => editor.regenerate(() => regenerateDialog.value?.close()
 const exportPanel = useTemplateRef<InstanceType<typeof ExportPanel>>('exportPanel')
 const setMenu = useTemplateRef('setMenu')
 const more = useTemplateRef<HTMLButtonElement>('more')
+const primaryControl = useTemplateRef<HTMLElement>('primaryControl')
+/** What was last asked of Spotify came from the main action, not from the menu. */
+let fromRow = false
 const spotify = computed<SetMenuItem[]>(() => exportPanel.value?.actions ?? [])
 const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
 
@@ -254,6 +257,7 @@ function openSetMenu() {
 }
 
 function choose(id: string) {
+  fromRow = false
   more.value?.focus()
   if (id === 'rename') return renameDialog.value?.open()
   if (id === 'regenerate') return askRegenerate()
@@ -264,7 +268,14 @@ function choose(id: string) {
 function doPrimary(event: MouseEvent) {
   ;(event.currentTarget as HTMLElement).focus()
   const { id, disabled } = primary.value!
-  if (!disabled) exportPanel.value?.perform(id)
+  if (disabled) return
+  fromRow = true
+  exportPanel.value?.perform(id)
+}
+
+/** Back to what was pressed. The main action may be a new element, or gone with a narrower window. */
+function focusTrigger() {
+  ;((fromRow && primaryControl.value) || more.value)?.focus()
 }
 
 onMounted(async () => {
@@ -307,6 +318,7 @@ onMounted(async () => {
         <component
           :is="primary.href ? 'a' : 'button'"
           v-if="primary"
+          ref="primaryControl"
           :type="primary.href ? undefined : 'button'"
           :href="primary.href"
           :rel="primary.href ? 'noreferrer' : undefined"
@@ -366,6 +378,7 @@ onMounted(async () => {
             :exported="set.export"
             :busy="editing || grabbed"
             @done="set.export = $event"
+            @finished="focusTrigger"
             @reread="rereadExport"
             @expired="router.push('/entrar')"
             @missing="gone"

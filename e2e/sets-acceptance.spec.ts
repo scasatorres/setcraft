@@ -55,6 +55,8 @@ async function noOverflow(page: Page) {
       .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > width + 1)
       .map((el) => `${el.tagName} ${el.textContent?.slice(0, 30)}`)
     const clipped = [...document.querySelectorAll('main *')]
+      // The name and the summary of a set are cut with an ellipsis in its row (DESIGN.md).
+      .filter((el) => !el.matches('[data-name-row] h1, [data-name-row] p'))
       .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
       .map((el) => el.textContent?.slice(0, 30))
     return { page: document.documentElement.scrollWidth - width, outside: outside.slice(0, 5), clipped }
@@ -303,6 +305,11 @@ test('8: titles, artists and set names without spaces do not overflow', async ({
   await page.goto(`/sesiones/${id}`)
   await expect(title(page)).toHaveText('W'.repeat(60))
   await noOverflow(page)
+  // Cut on screen, the whole name and summary are still there for assistive technology.
+  await expect(page.getByRole('heading', { level: 1, name: 'W'.repeat(60), exact: true })).toBeVisible()
+  await expect(page.locator('[data-name-row] p')).toMatchAriaSnapshot(
+    `- paragraph: /^House, \\d+ min, \\d+ BPM\\. \\d+ canciones( y \\d+ huecos?)?\\.$/`,
+  )
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'W'.repeat(60) })).toBeVisible()
   await noOverflow(page)

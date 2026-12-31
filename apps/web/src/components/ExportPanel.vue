@@ -23,6 +23,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   done: [exported: SetExport]
+  /** It went well: the focus goes back to what was pressed. */
+  finished: []
   /** It was not completed: what there is of the playlist has to be read again. */
   reread: []
   expired: []
@@ -102,7 +104,7 @@ async function run(request: ExportRequest, id: ActionId) {
   outcome.value = null
   loginFailure.value = null
   toasts.dismiss(halfway)
-  // The control that was pressed goes away with its notice.
+  // While it is on its way the focus is on what says so, to be read out.
   await nextTick()
   box.value?.focus()
   const result = await store.exportSet(props.setId, request)
@@ -117,7 +119,11 @@ async function run(request: ExportRequest, id: ActionId) {
       text: t(`set.export.${kind}.text`, said, result.total),
       short: result.created ? t('set.export.created.short', said, result.total) : undefined,
     })
+    // The notification is what says it went well.
     emit('done', { state: 'done', url: result.url })
+    // Once the row and the menu offer what comes next.
+    await nextTick()
+    return emit('finished')
   } else if (result.reason === 'expired') return emit('expired')
   else if (result.reason === 'missing') return emit('missing')
   else {

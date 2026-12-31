@@ -43,7 +43,16 @@ async function ready(page: Page) {
   return createSet(page.request)
 }
 
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+/** Waits for what ends: the spinner of an export on its way never does. */
+const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
 
 /** How many visible controls offer each action, in the whole page with the menu open. */
 async function inventory(page: Page) {
@@ -378,10 +387,127 @@ test.describe('in English', () => {
   })
 })
 
-// Instead of the old check that an open detail did not cover «Borrar sesión» at the foot.
-test('with a detail open, the actions of the name row and the foot stay uncovered', async ({ page }) => {
+/** The focus is on the trigger of what was confirmed: the main action or the three dots. */
+const onTrigger = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement
+    if (el.matches('[data-primary], [data-set-menu]')) return 'trigger'
+    const box = el.getBoundingClientRect()
+    return `${el.tagName} ${[...el.attributes].map((a) => a.name).join(' ')} ${box.width}x${box.height} "${el.textContent?.trim()}"`
+  })
+
+for (const action of ['export', 'update'] as const) {
+  test(`keyboard: after a confirmed ${action} succeeds, the focus returns to the trigger`, async ({ page }) => {
+    const id = await ready(page)
+    if (action === 'update') expect((await askExport(page.request, id)).status()).toBe(200)
+    await open(page, id)
+    const isWide = page.viewportSize()!.width >= 1024
+    if (action === 'export' && isWide) await primary(page).press('Enter')
+    else {
+      await setDots(page).press('Enter')
+      await dialog(page)
+        .getByRole('button', { name: action === 'export' ? 'Exportar a Spotify' : 'Actualizar en Spotify' })
+        .press('Enter')
+    }
+    await inDialog(page, action === 'export' ? 'Crear lista' : 'Actualizar la lista').press('Enter')
+    const done = action === 'export' ? 'Lista creada en Spotify' : 'Lista actualizada en Spotify'
+    await expect(page.getByText(done, { exact: true })).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect.poll(() => onTrigger(page)).toBe('trigger')
+  })
+}
+
+test('while an export is on its way there is one home for it, and nothing is sent twice', async ({ page }) => {
+  const playlists = await tracker()
+  const id = await ready(page)
+  let posts = 0
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/api/sets/*/export', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    await held
+    await route.continue()
+  })
+  await open(page, id)
+  await exportFromScreen(page)
+  await expect(page.getByText(/^Exportando \d+ canciones…$/)).toBeVisible()
+
+  const found = await inventory(page)
+  expect(found).toEqual({ ...none, export: 1 })
+  const isWide = page.viewportSize()!.width >= 1024
+  if (!isWide) await openSetMenu(page)
+  const exporting = page.locator('[data-set-action="export"]')
+  await expect(exporting).toHaveAttribute('aria-disabled', 'true')
+  await exporting.press('Enter')
+  await expect(page.getByLabel('Nombre de la lista').filter({ visible: true })).toHaveCount(0)
+  if (!isWide) await page.keyboard.press('Escape')
+
+  release()
+  await expect(page.getByText('Lista creada en Spotify', { exact: true })).toBeVisible()
+  expect(posts).toBe(1)
+  expect(await playlists()).toHaveLength(1)
+})
+
+test('«Abrir lista en Spotify» leads to the playlist, from the row or the menu', async ({ page }) => {
+  const playlists = await tracker()
+  const id = await ready(page)
+  expect((await askExport(page.request, id)).status()).toBe(200)
+  const url = `https://open.spotify.com/playlist/${(await playlists())[0]!.id}`
+  await open(page, id)
+  if (page.viewportSize()!.width < 1024) await openSetMenu(page)
+  const link = page.getByRole('link', { name: 'Abrir lista en Spotify' })
+  await expect(link).toHaveAttribute('href', url)
+  const asked = page.waitForRequest(url)
+  await link.press('Enter')
+  await asked
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('crossing the breakpoint keeps one home for each action and does not lose the focus', async ({ page }) => {
   once()
-  for (const size of SIZES.slice(2)) {
+  const id = await ready(page)
+  await page.setViewportSize(SIZES[2]!)
+  await open(page, id)
+  await primary(page).focus()
+  await page.setViewportSize(SIZES[0]!)
+  await expect(primary(page)).toHaveCount(0)
+  await expect(setDots(page)).toBeFocused()
+  expect(await inventory(page)).toEqual({ ...none, export: 1 })
+
+  // With the sheet open, widened: the main action goes back to the row, and only there.
+  await openSetMenu(page)
+  await page.setViewportSize(SIZES[2]!)
+  await expect(primary(page)).toHaveCount(1)
+  await expect(dialog(page).locator('[data-set-action="export"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(setDots(page)).toBeFocused()
+})
+
+test('a half export with a long name fits, in the row and in the menu', async ({ page }) => {
+  once()
+  await signIn(page.request)
+  const id = await createSet(page.request, { name: 'N'.repeat(60) })
+  await spotifyMode({ itemsStatus: 500 })
+  expect((await askExport(page.request, id)).status()).toBe(502)
+  await spotifyMode()
+  for (const size of SIZES) {
+    await page.setViewportSize(size)
+    await open(page, id)
+    expect(await layout(page), `${size.width}`).toEqual(clean)
+    await openSetMenu(page)
+    await expect(inDialog(page, 'Borrar sesión')).toBeVisible()
+    await settled(page)
+    expect(await layout(page), `menu ${size.width}`).toEqual(clean)
+    await page.keyboard.press('Escape')
+  }
+})
+
+// Instead of the old check that an open detail did not cover «Borrar sesión» at the foot.
+test('with a detail open, the actions of the name row and the attribution stay uncovered', async ({ page }) => {
+  once()
+  for (const size of SIZES) {
     await page.setViewportSize(size)
     await sql('delete from sets')
     const { set } = await openSet(page)
@@ -390,10 +516,13 @@ test('with a detail open, the actions of the name row and the foot stay uncovere
       const at = el.getBoundingClientRect()
       return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2))
     }
+    // Narrow screens put the detail under its row, and the name row scrolls with the page.
+    await page.evaluate(() => window.scrollTo(0, 0))
     expect(await setDots(page).evaluate(onTop), `dots ${size.width}`).toBe(true)
-    expect(await primary(page).evaluate(onTop), `primary ${size.width}`).toBe(true)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    const credit = page.getByText('Títulos y artistas de Spotify, a través de ReccoBeats.').filter({ visible: true })
-    expect(await credit.first().evaluate(onTop), `foot ${size.width}`).toBe(true)
+    if (size.width >= 1024) expect(await primary(page).evaluate(onTop), `primary ${size.width}`).toBe(true)
+    // The attribution: at the foot of the column, which narrow screens put above the phases.
+    const credit = page.getByText('Títulos y artistas de Spotify, a través de ReccoBeats.').filter({ visible: true }).first()
+    await credit.scrollIntoViewIfNeeded()
+    expect(await credit.evaluate(onTop), `credit ${size.width}`).toBe(true)
   }
 })
