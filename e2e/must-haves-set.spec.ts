@@ -17,12 +17,15 @@ test('adding a must-have from inside a set, and undoing it', async ({ page }, in
 
   await setAction(page, 'Añadir imprescindible')
   const dialog = page.getByRole('dialog', { name: 'Añadir imprescindible' })
-  await dialog.getByRole('searchbox', { name: 'Buscar en Spotify una canción' }).fill('faro')
+  await dialog.getByRole('searchbox', { name: 'Buscar una canción en Spotify' }).fill('faro')
+  await expect(dialog.getByRole('button', { name: 'Añadir faro 1', exact: true })).toBeVisible()
+  await page.screenshot({ path: `e2e/.screens/must-haves-add-dialog-${page.viewportSize()!.width}.png` })
   await dialog.getByRole('button', { name: 'Añadir faro 1', exact: true }).click()
 
   await expect(dialog).toBeHidden()
   await expect(page.getByText(/imprescindible, (añadida a|ha rellenado)/)).toBeVisible()
   await expect.poll(() => mustHaves(id)).toBe('1')
+  await page.screenshot({ path: `e2e/.screens/must-haves-added-${page.viewportSize()!.width}.png` })
   // Without a gap in the set, it gets one track longer.
   expect(Number(await length(id))).toBe(Number(before) + 1)
 

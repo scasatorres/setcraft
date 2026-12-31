@@ -1,4 +1,5 @@
 // Must-have tracks: searched in «Crear», added, removed and kept in the set that is made.
+// The screenshots are compared with the approved mockup: the project sets the width, 375 or 1280 px.
 import { closeControl, expect, openControl, signIn, sql, test } from './helpers'
 import { openDetail, toPage } from './set-edit'
 
@@ -26,6 +27,7 @@ test('searching, adding and removing a must-have, and making a set with it', asy
   await expect(removers).toHaveCount(1)
   await expect(removers).toHaveAccessibleName(/^Quitar la imprescindible Pedida /)
   const title = (await removers.getAttribute('aria-label'))!.replace('Quitar la imprescindible ', '')
+  await page.screenshot({ path: `e2e/.screens/must-haves-chosen-${page.viewportSize()!.width}.png`, fullPage: true })
   await closeControl(page)
   await expect(token).toHaveText('1 imprescindible')
 
@@ -35,5 +37,6 @@ test('searching, adding and removing a must-have, and making a set with it', asy
   const detail = await openDetail(page, title)
   await expect(detail).toBeVisible()
   await expect(page.getByText('Imprescindible', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+  await page.screenshot({ path: `e2e/.screens/must-haves-detail-${page.viewportSize()!.width}.png`, fullPage: true })
   await expect.poll(async () => (await sql('select count(*) as n from set_tracks where must_have'))[0]!.n).toBe('1')
 })
