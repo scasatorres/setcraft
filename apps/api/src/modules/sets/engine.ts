@@ -419,6 +419,73 @@ export function placeMustHaves(input: MustHaveInput) {
   return { slots, duration }
 }
 
+/** An entry in sight of a saved set: a track, or a gap. */
+export interface SetPlace {
+  id: string
+  /** Index of its phase. */
+  phase: number
+  track: Pick<Candidate, 'id' | 'artistIds'> | null
+  gap: { bpmFrom: number; bpmTo: number } | null
+}
+
+export interface PlaceInSetInput {
+  profile: ProfileId
+  phases: { key: PhaseKey; bpmFrom: number; bpmTo: number }[]
+  /** In the order of the set. */
+  entries: SetPlace[]
+  /** The one asked for. */
+  track: Candidate
+  /** Those of the set, to rank the energy among them. */
+  others: Candidate[]
+  /** The gap asked for: it goes there, however it sounds. */
+  gapId?: string
+}
+
+/**
+ * Where a track asked for goes in a saved set, taking nothing out: the gap whose BPM it fits
+ * (one without BPM fits any) or, without one, a new position of a phase, the closest by BPM
+ * and energy and not next to the same artist where possible. `bpm` is read next to it.
+ */
+export function placeInSet({ profile, phases, entries, track, others, gapId }: PlaceInSetInput) {
+  const byId = new Map([...others, track].map((t) => [t.id, t]))
+  const energy = ranked([...byId.values()]).find((t) => t.id === track.id)!.energy
+  const read = (target: number) => (track.bpm === null ? null : nearest(track.bpm, target))
+  const cost = (target: number, wanted: number, neighbours: (SetPlace | undefined)[]) => {
+    const bpm = read(target)
+    return (
+      (bpm === null ? 0 : (Math.abs(bpm - target) / target) * 1000) +
+      Math.abs(energy - wanted) / 5 +
+      neighbours.filter((n) => n?.track && sharesArtist(n.track, track)).length * SAME_ARTIST
+    )
+  }
+
+  const gaps = entries.flatMap((entry, at) => {
+    if (!entry.gap || (gapId && entry.id !== gapId)) return []
+    const { bpmFrom, bpmTo } = entry.gap
+    const centre = (bpmFrom + bpmTo) / 2
+    const bpm = read(centre)
+    if (!gapId && bpm !== null && (bpm < bpmFrom || bpm > bpmTo)) return []
+    const inPhase = entries.filter((other) => other.phase === entry.phase)
+    const wanted = aim(profile, phases[entry.phase]!, inPhase.indexOf(entry), inPhase.length).energy
+    return [{ entryId: entry.id, bpm, cost: cost(centre, wanted, [entries[at - 1], entries[at + 1]]) }]
+  })
+  // Stable: of two as good, the first one.
+  const [gap] = gaps.sort((a, b) => a.cost - b.cost)
+  if (gap) return { entryId: gap.entryId, bpm: gap.bpm }
+
+  const places = phases.flatMap((phase, p) => {
+    const size = entries.filter((entry) => entry.phase === p).length
+    const before = entries.filter((entry) => entry.phase < p).length
+    return Array.from({ length: size + 1 }, (_, index) => {
+      const { target, energy: wanted } = aim(profile, phase, index, size + 1)
+      const at = before + index
+      return { phase: p, index, bpm: read(target), cost: cost(target, wanted, [entries[at - 1], entries[at]]) }
+    })
+  })
+  const [best] = places.sort((a, b) => a.cost - b.cost)
+  return { phase: best!.phase, index: best!.index, bpm: best!.bpm }
+}
+
 export interface EngineInput {
   profile: ProfileId
   duration: number

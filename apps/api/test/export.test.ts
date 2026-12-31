@@ -186,6 +186,49 @@ describe('POST /api/sets/:id/export', () => {
     expect(response.text).not.toContain('fake-access-token')
   })
 
+  it('says the set changed since it was sent, until it is as it was or is sent again', async () => {
+    const id = await makeSet([1, null, 2])
+    const { url: playlist } = (await exportSet(id)).body
+    const gone = (removed: boolean) => pool.query('update set_tracks set removed = $2 where set_id = $1 and position = 2', [id, removed])
+
+    await gone(true)
+    expect(await exportOfDetail(id)).toEqual({ state: 'done', url: playlist, changed: true })
+    await gone(false)
+    expect(await exportOfDetail(id)).toEqual({ state: 'done', url: playlist })
+    await gone(true)
+    await exportSet(id, { confirmUpdate: true })
+    expect(await exportOfDetail(id)).toEqual({ state: 'done', url: playlist })
+  })
+
+  it('says an exported set has changes after adding a must-have, until that is undone', async () => {
+    const id = await makeSet([1, null, 2])
+    await pool.query(
+      `insert into tracks (spotify_id, title, title_key, popularity, source) values ($1, 'N', 'n', 1, 'reccobeats') on conflict do nothing`,
+      [trackId(9)],
+    )
+    await pool.query(
+      `insert into set_phases (set_id, position, key, minutes, bpm_from, bpm_to) values ($1, 0, 'warm', 12, 120, 122)`,
+      [id],
+    )
+    // Only a track with its artists is one of the catalog.
+    const artist = 'Artist000000000000009a'
+    await pool.query(`insert into artists (spotify_id, name) values ($1, 'A') on conflict do nothing`, [artist])
+    await pool.query(
+      'insert into track_artists (track_id, artist_id, position) values ($1, $2, 0) on conflict do nothing',
+      [trackId(9), artist],
+    )
+    const { url: playlist } = (await exportSet(id)).body
+
+    const added = await call(`/api/sets/${id}/must-haves`, { method: 'POST', cookie, json: { revision: 0, trackId: trackId(9) } })
+
+    expect(added.status).toBe(200)
+    expect(added.body.set.export).toEqual({ state: 'done', url: playlist, changed: true })
+    const undone = await call(`/api/sets/${id}/must-haves/${added.body.entryId}/undo`, {
+      method: 'POST', cookie, json: { revision: added.body.set.revision, done: added.body.done },
+    })
+    expect(undone.body.export).toEqual({ state: 'done', url: playlist })
+  })
+
   it('updates the same playlist, renamed to the current name of the set', async () => {
     const id = await makeSet([1, 2])
     const first = (await exportSet(id, { name: 'Typed' })).body

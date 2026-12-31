@@ -393,6 +393,8 @@ export const setExportSchema = z
     state: z.enum(['exporting', 'partial', 'done']),
     /** Null while it is being created. */
     url: z.url().nullable(),
+    /** The songs of the set, or their order, are no longer those sent. */
+    changed: z.boolean().optional(),
   })
   .nullable()
 
@@ -460,6 +462,26 @@ export const editEntrySchema = z.union([
 ])
 
 export type EditEntry = z.infer<typeof editEntrySchema>
+
+/** What adding a must-have to a saved set did: filled a gap, made the set longer or marked one already in it. */
+export const mustHaveDoneSchema = z.enum(['filled', 'inserted', 'marked'])
+
+export type MustHaveDone = z.infer<typeof mustHaveDoneSchema>
+
+/** Body of POST /api/sets/:id/must-haves. `entryId`: the gap it goes to; without it, the app decides. */
+export const addMustHaveSchema = z.strictObject({ revision, trackId: spotifyIdSchema, entryId: z.uuid().optional() })
+
+export type AddMustHave = z.infer<typeof addMustHaveSchema>
+
+/** Answer to it. `entryId`: where the track is. */
+export const mustHaveAddedSchema = z.object({ done: mustHaveDoneSchema, entryId: z.uuid(), set: setDetailSchema })
+
+export type MustHaveAdded = z.infer<typeof mustHaveAddedSchema>
+
+/** Body of POST /api/sets/:id/must-haves/:entryId/undo, which answers with the set. */
+export const undoMustHaveSchema = z.strictObject({ revision, done: mustHaveDoneSchema })
+
+export type UndoMustHave = z.infer<typeof undoMustHaveSchema>
 
 /** Body of POST /api/sets/:id/entries/:entryId/alternatives. Pages of three, from 0. */
 export const askAlternativesSchema = z.strictObject({ revision, page: place })

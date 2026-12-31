@@ -163,4 +163,49 @@ describe('choosing tracks that must be in the set', () => {
 
     expect(panel(view).text()).toContain('6 imprescindibles suman unos 24 min y pediste 20 min')
   })
+
+  it('warns by the minutes per track that were chosen, from one over what fits', async () => {
+    const view = await open({ add: (id) => Response.json({ id, title: id.slice(0, 2), artists: ['x'] }) })
+    await view.get('#duration').setValue('20')
+    await view.get('#per-track').setValue('3')
+    for (let i = 0; i < 8; i++) {
+      const track = { id: `${i}`.repeat(22), title: `M${i}`, artists: ['x'] }
+      FOUND.push(track)
+      await search(view, track.title)
+      await add(view, FOUND.length - 1)
+      // 20 min at 3 min a track hold 7.
+      expect(panel(view).text().includes('pasan de la duración')).toBe(i === 7)
+    }
+    FOUND.splice(2)
+
+    expect(panel(view).text()).toContain('8 imprescindibles suman unos 24 min y pediste 20 min')
+  })
+
+  it('says a track could not be checked, and adds it on trying again', async () => {
+    let down = true
+    const view = await open({
+      add: () => (down ? Response.json({ error: 'catalog_unavailable' }, { status: 503 }) : Response.json(FOUND[0])),
+    })
+
+    await search(view)
+    await add(view, 0)
+    expect(token(view)).toContain('sin imprescindibles')
+    expect(panel(view).text()).toContain('No se ha podido añadir «Same title»')
+
+    down = false
+    await add(view, 0)
+
+    expect(token(view)).toBe('1 imprescindible')
+  })
+
+  it('can still create the set after a track could not be added', async () => {
+    const view = await open({ add: () => Response.json({ error: 'track_without_data' }, { status: 422 }) })
+
+    await search(view)
+    await add(view, 0)
+    await submit(view)
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).not.toHaveProperty('mustHaveIds')
+  })
 })

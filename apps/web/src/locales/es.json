@@ -396,7 +396,14 @@
     "splitTap": "Toca una fase para ajustarla."
   },
   "set": {
-    "mustHave": "Imprescindible",
+    "mustHave": {
+      "badge": "Imprescindible",
+      "open": "Añadir imprescindible",
+      "filled": "«{title}», imprescindible, ha rellenado un hueco de {phase}.",
+      "inserted": "«{title}», imprescindible, añadida a {phase}. La sesión dura más.",
+      "marked": "«{title}» ya estaba en {phase}, posición {n}. Ahora es imprescindible.",
+      "undone": "Deshecho: añadir «{title}» como imprescindible."
+    },
     "pages": {
       "label": "Páginas de la sesión",
       "phases": "Fases y canciones",
@@ -556,6 +563,14 @@
       "banned": {
         "title": "Está vetada",
         "text": "No puede volver a la sesión."
+      },
+      "full": {
+        "title": "Ya tienes 20 imprescindibles",
+        "text": "Es el máximo por sesión. Tu sesión no ha cambiado."
+      },
+      "already": {
+        "title": "Ya era imprescindible",
+        "text": "Esa canción ya está en la sesión como imprescindible, en otra edición."
       }
     },
     "rename": {
@@ -747,7 +762,11 @@
       "updateHint": "Sustituye tu lista privada",
       "openList": "Abrir lista en Spotify",
       "createHint": "Crea una lista privada en tu cuenta",
-      "retryHint": "Completa la misma lista, sin duplicar"
+      "retryHint": "Completa la misma lista, sin duplicar",
+      "changed": {
+        "title": "La lista no tiene los últimos cambios",
+        "text": "La sesión ha cambiado desde que se exportó. Actualiza la lista en Spotify."
+      }
     },
     "detail": {
       "open": "Ver la ficha de {title}",
@@ -874,7 +893,8 @@
       "text": "{n} imprescindibles suman unos {minutes} min y pediste {duration} min. Entran todas y la sesión quedará más larga. | {n} imprescindible suma unos {minutes} min y pediste {duration} min. Entra y la sesión quedará más larga. | {n} imprescindibles suman unos {minutes} min y pediste {duration} min. Entran todas y la sesión quedará más larga.",
       "short": "Las imprescindibles pasan de la duración: entran todas y la sesión quedará más larga."
     },
-    "attribution": "Canciones de Spotify."
+    "attribution": "Canciones de Spotify.",
+    "hintInSet": "Entra sin quitar nada: rellena un hueco que encaje o alarga la sesión. Si ya está, queda marcada."
   },
   "artists": {
     "title": "Artistas de referencia",

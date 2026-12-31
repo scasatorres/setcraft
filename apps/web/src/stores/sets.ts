@@ -2,8 +2,10 @@ import {
   alternativesSchema,
   createdSetSchema,
   exportedSchema,
+  mustHaveAddedSchema,
   setDetailSchema,
   setListSchema,
+  type AddMustHave,
   type Alternatives,
   type BanEntry,
   type CorrectEntry,
@@ -11,8 +13,10 @@ import {
   type EditEntry,
   type Exported,
   type ExportRequest,
+  type MustHaveAdded,
   type SetDetail,
   type SetSummary,
+  type UndoMustHave,
 } from '@setcraft/shared'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -144,6 +148,8 @@ export const useSetsStore = defineStore('sets', () => {
       const { error } = ((await response.json().catch(() => null)) ?? {}) as { error?: unknown }
       if (error === 'track_unavailable') return 'taken'
       if (error === 'banned') return 'banned'
+      if (error === 'too_many_must_haves') return 'full'
+      if (error === 'already_must_have') return 'already'
       if (response.status === 409) return 'stale'
       if (error === 'catalog_unavailable') return 'catalog'
       // The firewall also answers 429: only the API's own says the day is used up.
@@ -189,6 +195,18 @@ export const useSetsStore = defineStore('sets', () => {
   /** As `edit`. */
   function correct(id: string, entryId: string, asked: CorrectEntry) {
     return parsed<SetDetail>(post(`${entryPath(id, entryId)}/correction`, 'PUT', asked), setDetailSchema)
+  }
+
+  /** As `edit`. */
+  function addMustHave(id: string, asked: AddMustHave) {
+    const path = `/${encodeURIComponent(id)}/must-haves`
+    return parsed<MustHaveAdded>(post(path, 'POST', asked), mustHaveAddedSchema)
+  }
+
+  /** As `edit`. */
+  function undoMustHave(id: string, entryId: string, asked: UndoMustHave) {
+    const path = `/${encodeURIComponent(id)}/must-haves/${encodeURIComponent(entryId)}/undo`
+    return parsed<SetDetail>(post(path, 'POST', asked), setDetailSchema)
   }
 
   /** Changes nothing, so whatever means the set is not as read is `stale`. */
@@ -237,5 +255,5 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { exportSet, status, list, removed, load, get, hand, take, create, rename, remove, edit, ban, correct, regenerate, alternatives }
+  return { exportSet, status, list, removed, load, get, hand, take, create, rename, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
 })

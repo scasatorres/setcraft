@@ -396,7 +396,14 @@
     "splitTap": "Tap a phase to adjust it."
   },
   "set": {
-    "mustHave": "Must-have",
+    "mustHave": {
+      "badge": "Must-have",
+      "open": "Add must-have",
+      "filled": "“{title}”, a must-have, filled a gap in {phase}.",
+      "inserted": "“{title}”, a must-have, added to {phase}. The set is now longer.",
+      "marked": "“{title}” was already in {phase}, position {n}. It is now a must-have.",
+      "undone": "Undone: adding “{title}” as a must-have."
+    },
     "pages": {
       "label": "Session pages",
       "phases": "Phases and songs",
@@ -556,6 +563,14 @@
       "banned": {
         "title": "It is banned",
         "text": "It cannot come back to the set."
+      },
+      "full": {
+        "title": "You already have 20 must-haves",
+        "text": "That is the most a set can hold. Your set has not changed."
+      },
+      "already": {
+        "title": "It was already a must-have",
+        "text": "That song is already in the set as a must-have, from another release."
       }
     },
     "rename": {
@@ -747,7 +762,11 @@
       "updateHint": "Replaces your private playlist",
       "openList": "Open playlist in Spotify",
       "createHint": "Creates a private playlist in your account",
-      "retryHint": "Completes the same playlist, without duplicates"
+      "retryHint": "Completes the same playlist, without duplicates",
+      "changed": {
+        "title": "The playlist does not have the latest changes",
+        "text": "The set has changed since it was exported. Update the playlist in Spotify."
+      }
     },
     "detail": {
       "open": "Show details of {title}",
@@ -874,7 +893,8 @@
       "text": "{n} must-haves add up to about {minutes} min and you asked for {duration} min. All are in and the set will be longer. | {n} must-have adds up to about {minutes} min and you asked for {duration} min. It is in and the set will be longer. | {n} must-haves add up to about {minutes} min and you asked for {duration} min. All are in and the set will be longer.",
       "short": "The must-haves run past the duration: all are in and the set will be longer."
     },
-    "attribution": "Tracks from Spotify."
+    "attribution": "Tracks from Spotify.",
+    "hintInSet": "Nothing is taken out: it fills a gap that fits or makes the set longer. If it is already there, it gets marked."
   },
   "artists": {
     "title": "Reference artists",

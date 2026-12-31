@@ -78,7 +78,7 @@ function onEscape(event: KeyboardEvent) {
         <span data-title class="text-13 font-strong leading-tight wrap-anywhere lg:text-15">{{ entry.title }}</span>
         <span :id="`${id}-artists`" class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-12 leading-tight text-muted wrap-anywhere">
           <span class="min-w-0">{{ entry.artists.join(', ') }}</span>
-          <span v-if="entry.mustHave" class="rounded-full border border-line px-1.5 font-strong">{{ t('set.mustHave') }}</span>
+          <span v-if="entry.mustHave" class="rounded-full border border-line px-1.5 font-strong">{{ t('set.mustHave.badge') }}</span>
           <span
             v-if="entry.pinned && !entry.mustHave"
             class="rounded-full px-1.5 font-strong"

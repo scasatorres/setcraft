@@ -19,16 +19,36 @@ const running = sql<boolean>`coalesce(${setExports.claimedAt} > now() - interval
 
 const playlistUrl = (id: string) => `https://open.spotify.com/playlist/${id}`
 
+/** The tracks of a set in order. Gaps have no track; what was removed or banned is not in it. */
+async function tracksOf(db: NodePgDatabase, setId: string) {
+  const rows = await db
+    .select({ trackId: setTracks.trackId })
+    .from(setTracks)
+    .where(
+      and(
+        eq(setTracks.setId, setId),
+        eq(setTracks.removed, false),
+        eq(setTracks.banned, false),
+        isNotNull(setTracks.trackId),
+      ),
+    )
+    .orderBy(asc(setTracks.position))
+  return rows.map((row) => row.trackId!)
+}
+
 /** What is known of the playlist of a set, without asking Spotify. */
 export async function exportOf(db: NodePgDatabase, setId: string) {
   const [row] = await db
-    .select({ playlistId: setExports.playlistId, state: setExports.state, running })
+    .select({ playlistId: setExports.playlistId, state: setExports.state, trackIds: setExports.trackIds, running })
     .from(setExports)
     .where(eq(setExports.setId, setId))
   if (!row) return null
   const url = row.playlistId ? playlistUrl(row.playlistId) : null
   if (row.running) return { state: 'exporting' as const, url }
-  return url ? { state: row.state, url } : null
+  if (!url) return null
+  const sent = row.state === 'done' ? row.trackIds : null
+  const changed = !!sent && sent.join() !== (await tracksOf(db, setId)).join()
+  return { state: row.state, url, ...(changed && { changed }) }
 }
 
 /** Mounted under a set: `POST /api/sets/:id/export`. */
@@ -55,20 +75,7 @@ export function exportRouter({ db, requireUser, playlists }: ExportDependencies)
       response.status(404).json({ error: 'not_found' })
       return
     }
-    // In the order of the set. Gaps have no track; what was removed or banned is not in it.
-    const rows = await db
-      .select({ trackId: setTracks.trackId })
-      .from(setTracks)
-      .where(
-        and(
-          eq(setTracks.setId, set.id),
-          eq(setTracks.removed, false),
-          eq(setTracks.banned, false),
-          isNotNull(setTracks.trackId),
-        ),
-      )
-      .orderBy(asc(setTracks.position))
-    const trackIds = rows.map((row) => row.trackId!)
+    const trackIds = await tracksOf(db, set.id)
     if (!trackIds.length) {
       response.status(422).json({ error: 'nothing_to_export' })
       return
@@ -128,7 +135,7 @@ export function exportRouter({ db, requireUser, playlists }: ExportDependencies)
           if (name) await spotify.rename(playlistId, name)
         }
         await spotify.replace(playlistId, trackIds)
-        await save({ state: 'done', exportedAt: new Date() })
+        await save({ state: 'done', exportedAt: new Date(), trackIds })
         const body: Exported = { url: playlistUrl(playlistId), total: trackIds.length, created }
         return { status: 200, body }
       } catch (error) {

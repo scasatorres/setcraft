@@ -14,7 +14,7 @@ defineProps<{
   editing: boolean
 }>()
 
-const emit = defineEmits<{ alternatives: []; remove: [] }>()
+const emit = defineEmits<{ alternatives: []; mustHave: []; remove: [] }>()
 
 const { t, locale } = useI18n()
 </script>
@@ -33,6 +33,16 @@ const { t, locale } = useI18n()
         @click="emit('alternatives')"
       >
         {{ t('set.gap.candidates') }}
+      </button>
+      <button
+        type="button"
+        data-action="must-have"
+        class="btn"
+        aria-haspopup="dialog"
+        :aria-disabled="editing"
+        @click="emit('mustHave')"
+      >
+        {{ t('set.mustHave.open') }}
       </button>
       <RouterLink
         :to="{ path: '/crear', query: settings }"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PhaseKey, SetDetail, SetEntry } from '@setcraft/shared'
+import type { PhaseKey, SetDetail, SetEntry, SetExport } from '@setcraft/shared'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,6 +11,7 @@ import DeleteDialog from '../components/DeleteDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
 import GapCard from '../components/GapCard.vue'
 import MoveDialog from '../components/MoveDialog.vue'
+import MustHaveDialog from '../components/MustHaveDialog.vue'
 import PhaseCard from '../components/PhaseCard.vue'
 import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
@@ -78,13 +79,19 @@ async function load() {
   status.value = 'ready'
 }
 
-/** After an export that was not completed. What cannot be read leaves what there was. */
+/** After an export. What cannot be read, or is older than what there is, leaves what there was. */
 async function rereadExport() {
   const id = set.value!.id
   const read = await store.get(id)
   if (!here) return
   if (read === 'expired') return router.push('/entrar')
-  if (typeof read === 'object' && set.value?.id === id) set.value.export = read.export
+  if (typeof read === 'object' && set.value?.id === id && read.revision >= set.value.revision) set.value.export = read.export
+}
+
+/** The answer of an export does not say whether the set changed while it ran. */
+function onExported(exported: SetExport) {
+  set.value!.export = exported
+  return rereadExport()
 }
 
 async function gone() {
@@ -121,6 +128,22 @@ const correctionDialog = useTemplateRef('correctionDialog')
 const moveDialog = useTemplateRef('moveDialog')
 const alternativesDialog = useTemplateRef('alternativesDialog')
 const regenerateDialog = useTemplateRef('regenerateDialog')
+const mustHaveDialog = useTemplateRef('mustHaveDialog')
+
+/** Those the set already has, as the search names them. */
+const chosenTracks = computed(() =>
+  tracks.value.flatMap(({ mustHave, url, title, artists }) =>
+    mustHave ? [{ id: url.slice(url.lastIndexOf('/') + 1), title, artists }] : [],
+  ),
+)
+
+/** From the menu, or from a gap. */
+function askMustHave(gapId?: string) {
+  if (busy()) return
+  // Focused by hand: not every browser does it on click, and the dialog gives the focus back to it.
+  if (gapId) region.value?.querySelector<HTMLElement>(`[data-entry="${gapId}"] [data-action="must-have"]`)?.focus()
+  mustHaveDialog.value?.open(gapId)
+}
 
 // The detail of one track at a time. Wide, it goes beside the list; else, as a deck in its phase.
 const openId = ref<string | null>(null)
@@ -447,6 +470,7 @@ const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
 const menuItems = computed<SetMenuItem[]>(() => [
   // In the row on wide screens; here, first and filled.
   ...(wide.value ? spotify.value.slice(1) : spotify.value.map((item, index) => ({ ...item, main: index === 0 }))),
+  { id: 'must-have', label: t('set.mustHave.open'), disabled: editing.value },
   { id: 'rename', label: t('set.rename.open'), disabled: editing.value },
   {
     id: 'regenerate',
@@ -466,6 +490,7 @@ function openSetMenu() {
 function choose(id: string) {
   fromRow = false
   more.value?.focus()
+  if (id === 'must-have') return askMustHave()
   if (id === 'rename') return renameDialog.value?.open()
   if (id === 'regenerate') return askRegenerate()
   if (id === 'delete') return deleteDialog.value?.open()
@@ -644,7 +669,7 @@ onMounted(async () => {
               :busy="editing || grabbed"
               :covered="covered"
               :exported-to="fit ? exportedSlot : null"
-              @done="set.export = $event"
+              @done="onExported"
               @finished="focusTrigger"
               @reread="rereadExport"
               @expired="router.push('/entrar')"
@@ -766,6 +791,7 @@ onMounted(async () => {
                 :settings="sameSettings"
                 :editing="editing"
                 @alternatives="askAlternatives(entry, phase.key)"
+                @must-have="askMustHave(entry.id)"
                 @remove="removeEntry(entry)"
               />
             </template>
@@ -816,6 +842,8 @@ onMounted(async () => {
         @stale="staleSet"
         @expired="router.push('/entrar')"
       />
+
+      <MustHaveDialog ref="mustHaveDialog" :chosen="chosenTracks" @add="editor.addMustHave" />
 
       <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="kept - mustHaves" :must-haves="mustHaves" :gaps="gaps" @confirm="regenerate" />
 

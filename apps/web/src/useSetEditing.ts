@@ -1,5 +1,5 @@
 // The changes to the entries of the set on screen, with what is said about them.
-import type { Alternative, BanEntry, EditEntry, SetDetail, SetEntry } from '@setcraft/shared'
+import type { Alternative, BanEntry, EditEntry, MustHaveDone, SetDetail, SetEntry, TrackRef } from '@setcraft/shared'
 import { computed, nextTick, onUnmounted, ref, type Ref, type ShallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -15,6 +15,8 @@ interface Undoable {
   title: string | null
   /** Where the moved one was and is, and the mark it had. Without it, it was removed. */
   move?: { from: Place; to: Place; pinned: boolean }
+  /** What adding it as a must-have did. */
+  added?: MustHaveDone
   /** What its notification says. */
   toast: () => Omit<Toast, 'action'>
 }
@@ -83,7 +85,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   const showPhase = (index: number) => (chosen.value = index)
 
   /** The control of an entry or of its detail, after the list is drawn again. Else, its row. */
-  async function focusOn(id: string, action: 'move' | 'more' | 'remove' | 'alternatives' | 'open') {
+  async function focusOn(id: string, action: 'move' | 'more' | 'remove' | 'alternatives' | 'open' | 'must-have') {
     showEntry(id)
     await nextTick()
     const find = (selector: string) => region.value?.querySelector<HTMLElement>(selector)
@@ -107,7 +109,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   }
 
   /** Still done, as the set was last read: there is something to take back. */
-  function pending({ id, move }: Undoable) {
+  function pending({ id, move, added }: Undoable) {
+    if (added) return tracks.value.some((track) => track.id === id && track.mustHave)
     if (!move) return !entries.value.some((entry) => entry.id === id)
     if (!entries.value.some((entry) => entry.id === id)) return false
     const { phase, index } = placeOf(set.value!.phases, id)
@@ -143,7 +146,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     announcement.value = ''
     const result = await send(asked)
     let read: Answer | 'missing' = result
-    if (result === 'stale' || result === 'failed' || result === 'gone' || result === 'taken') {
+    if (result === 'stale' || result === 'failed' || result === 'gone' || result === 'taken' || result === 'full' || result === 'already') {
       read = await store.get(asked.id)
     }
     if (!isHere()) return false
@@ -170,9 +173,11 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
     if (last.value && !pending(last.value)) last.value = null
     const undoable = offering && !!last.value
-    if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken' || result === 'banned') {
+    const said = ['catalog', 'limit', 'failed', 'taken', 'banned', 'full', 'already'] as const
+    const problem = said.find((one) => one === result)
+    if (problem) {
       banned = result === 'banned'
-      sayProblem(result, undoable)
+      sayProblem(problem, undoable)
     } else if (typeof read === 'object') sayProblem('stale', undoable)
     else {
       unread.value = true
@@ -185,7 +190,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     return false
   }
 
-  function sayProblem(problem: 'stale' | 'failed' | 'catalog' | 'taken' | 'limit' | 'banned', undoable: boolean) {
+  function sayProblem(problem: 'stale' | 'failed' | 'catalog' | 'taken' | 'limit' | 'banned' | 'full' | 'already', undoable: boolean) {
     const toast: Omit<Toast, 'action'> = {
       kind: problem === 'stale' ? 'warning' : 'error',
       title: t(`set.edit.${problem}.title`),
@@ -265,9 +270,54 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     return true
   }
 
+  /** Puts a track the catalog knows in the set, in the gap `gapId` if given. */
+  async function addMustHave(track: TrackRef, gapId?: string) {
+    if (busy()) return
+    let added: { done: MustHaveDone; entryId: string } | undefined
+    const done = await change(async (from) => {
+      const asked = { revision: from.revision, trackId: track.id, ...(gapId && { entryId: gapId }) }
+      const result = await store.addMustHave(from.id, asked)
+      if (typeof result !== 'object') return result
+      added = result
+      return result.set
+    })
+    if (!done) return
+    const { done: how, entryId: id } = added!
+    showEntry(id)
+    const { phase, index } = placeOf(set.value!.phases, id)
+    const said = { title: track.title, phase: t(`phases.${set.value!.phases[phase]!.key}`), n: index + 1 }
+    last.value = {
+      id,
+      title: track.title,
+      added: how,
+      toast: () => ({ kind: 'done', text: t(`set.mustHave.${how}`, said) }),
+    }
+    // What was pressed is gone with its dialog.
+    offerUndo({ ...last.value.toast(), focus: 'action' })
+    await nextTick()
+    region.value?.querySelector(`[data-entry="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  async function undoAdded(id: string, title: string, added: MustHaveDone) {
+    const done = await change(async (from) => {
+      const result = await store.undoMustHave(from.id, id, { revision: from.revision, done: added })
+      if (result === 'gone') forget()
+      return result
+    })
+    if (!done) return
+    last.value = null
+    announcement.value = t('set.mustHave.undone', { title })
+    if (added === 'filled') return focusOn(id, 'must-have')
+    if (added === 'marked') return focusOn(id, 'open')
+    await nextTick()
+    // Its row is gone.
+    region.value?.querySelector<HTMLElement>('[data-set-menu]')?.focus()
+  }
+
   async function undo() {
     if (busy()) return
-    const { id, title, move } = last.value!
+    const { id, title, move, added } = last.value!
+    if (added) return undoAdded(id, title!, added)
     if (!(await edit(id, move ? { move: { ...move.from, pinned: move.pinned } } : { removed: false }))) return
     last.value = null
     if (!move) return focusOn(id, title === null ? 'remove' : 'open')
@@ -381,6 +431,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     ban,
     correct,
     useAlternative,
+    addMustHave,
     staleSet,
     regenerate,
   }

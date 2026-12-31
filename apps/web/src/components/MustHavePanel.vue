@@ -8,8 +8,16 @@ import { useTracksStore } from '../stores/tracks'
 import AppNotice from './AppNotice.vue'
 import { useSpotifySearch } from './useSpotifySearch'
 
-/** The tracks that are in the set whatever happens. `over` is set when they pass the asked duration. */
-const props = defineProps<{ chosen: TrackRef[]; addition: TrackAddition; over: { minutes: number; duration: number } | null }>()
+/**
+ * The tracks that are in the set whatever happens. `over` is set when they pass the asked duration.
+ * `inSet`: of a saved set, in a dialog with its own title; there they are only added.
+ */
+const props = defineProps<{
+  chosen: TrackRef[]
+  addition: TrackAddition
+  over: { minutes: number; duration: number } | null
+  inSet?: boolean
+}>()
 // The parent does the adding and keeps the list.
 const emit = defineEmits<{ add: [track: TrackRef]; dismiss: []; remove: [id: string] }>()
 
@@ -66,8 +74,8 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
 <template>
   <div ref="root" role="group" :aria-labelledby="titleId" class="flex min-w-0 flex-col gap-2">
     <!-- Below 64rem the sheet already shows the title. -->
-    <h2 :id="titleId" class="text-17 font-strong tracking-title max-lg:sr-only">{{ t('mustHaves.title') }}</h2>
-    <p class="text-13 text-muted">{{ t('mustHaves.hint') }}</p>
+    <h2 :id="titleId" class="text-17 font-strong tracking-title max-lg:sr-only" :class="inSet && 'sr-only'">{{ t('mustHaves.title') }}</h2>
+    <p class="text-13 text-muted">{{ t(inSet ? 'mustHaves.hintInSet' : 'mustHaves.hint') }}</p>
 
     <!-- Enter searches: it must not send the form around it. -->
     <div class="flex scroll-mt-2 items-center gap-2 rounded-full border border-line bg-surface px-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink has-focus-visible:outline-solid">
@@ -140,7 +148,7 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
     </div>
 
     <p v-if="full" class="text-13">{{ t('mustHaves.full', { max: MAX_MUST_HAVES }) }}</p>
-    <template v-if="chosen.length">
+    <template v-if="chosen.length && !inSet">
       <h3 data-chosen class="text-13 font-strong tabular-nums">{{ t('mustHaves.chosen', chosen.length) }}</h3>
       <ul class="flex flex-col divide-y divide-hair">
         <li v-for="(track, index) in chosen" :key="track.id" class="flex min-h-13 items-center justify-between gap-2">

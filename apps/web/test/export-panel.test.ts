@@ -50,14 +50,19 @@ const detail = (over: object = {}) => ({
 async function open(answers: (() => Response)[], reads: object[] = [detail()]) {
   const sent: unknown[] = []
   let read = 0
+  /** A read after an export that went well knows of its playlist. */
+  let made: object | null = null
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/me') return Response.json({ role: 'member' })
     if (url === '/api/auth/login') return Response.json({ url: 'https://accounts.example/authorize' })
     if (url === `/api/sets/${id}/export`) {
       sent.push(JSON.parse(init.body as string))
-      return answers.shift()!()
+      const response = await answers.shift()!()
+      if (response.ok) made = { state: 'done', url: playlist }
+      return response
     }
-    return Response.json(reads[Math.min(read++, reads.length - 1)])
+    const set = reads[Math.min(read++, reads.length - 1)] as { export?: unknown }
+    return Response.json(made && !set.export ? { ...set, export: made } : set)
   })
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -101,6 +106,17 @@ describe('exporting a set', () => {
     expect(page.action('update').text()).toContain('Actualizar en Spotify')
     // The main action is a link now, another element: it is the one focused.
     expect(document.activeElement).toBe(page.view.get('[data-primary]').element)
+  })
+
+  it('says the set changed while it was being exported', async () => {
+    const changed = detail({ revision: 1, export: { state: 'done', url: playlist, changed: true } })
+    const page = await open([ok(true)], [detail(), changed])
+    await page.click('[data-set-action="export"]')
+
+    await page.submit()
+
+    expect(page.view.text()).toContain('La sesión ha cambiado')
+    expect(page.view.get('[data-primary]').text()).toContain('Actualizar en Spotify')
   })
 
   it('does not send an empty name', async () => {
@@ -289,11 +305,12 @@ describe('one place for each action of a set', () => {
       removeEventListener: () => {},
     }))
   }
-  const rest = ['rename', 'regenerate', 'delete']
+  const rest = ['must-have', 'rename', 'regenerate', 'delete']
   const states: [string, object | null, string[]][] = [
     ['not exported', null, ['export']],
     ['being exported', { state: 'exporting', url: null }, ['export']],
     ['exported', { state: 'done', url: playlist }, ['open', 'update']],
+    ['exported and then changed', { state: 'done', url: playlist, changed: true }, ['update', 'open']],
     ['half exported', { state: 'partial', url: playlist }, ['retry', 'open']],
   ]
   const row = (view: Awaited<ReturnType<typeof open>>['view']) =>
