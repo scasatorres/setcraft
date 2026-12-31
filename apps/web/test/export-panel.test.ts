@@ -73,9 +73,10 @@ async function open(answers: (() => Response)[], reads: object[] = [detail()]) {
     await flushPromises()
   }
   const status = () => view.find('[data-export-status]')
-  const link = () => view.find('[data-playlist]')
+  const link = () => view.find('a[data-set-action="open"]')
+  const action = (id: string) => view.find(`[data-set-action="${id}"]`)
   const toast = () => view.find('[data-toast]')
-  return { view, router, sent, click, submit, status, link, toast }
+  return { view, router, sent, click, submit, status, link, toast, action }
 }
 
 const ok = (created: boolean) => () => Response.json({ url: playlist, total: 2, created })
@@ -84,7 +85,7 @@ const refuse = (status: number, body: object, headers?: HeadersInit) => () => Re
 describe('exporting a set', () => {
   it('asks for the name, says gaps are left out, and shows the link to the playlist', async () => {
     const page = await open([ok(true)])
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
     expect(page.view.text()).toContain('Se crea una lista privada con 2 canciones en este orden. El hueco no se exporta.')
     const input = page.view.find('#playlist-name')
     expect((input.element as HTMLInputElement).value).toBe('Friday')
@@ -95,14 +96,15 @@ describe('exporting a set', () => {
     expect(page.sent).toEqual([{ name: 'At home' }])
     expect(page.toast().text()).toContain('«At home», privada, con 2 canciones.')
     expect(page.link().attributes('href')).toBe(playlist)
-    expect(page.link().text()).toBe('Abrir en Spotify')
-    expect(page.view.find('[data-export]').text()).toBe('Actualizar la lista')
-    expect(document.activeElement).toBe(page.status().element)
+    expect(page.link().text()).toBe('Abrir lista en Spotify')
+    expect(page.action('update').text()).toContain('Actualizar en Spotify')
+    // The main action is a link now, another element: it is the one focused.
+    expect(document.activeElement).toBe(page.view.get('[data-primary]').element)
   })
 
   it('does not send an empty name', async () => {
     const page = await open([])
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
     await page.view.find('#playlist-name').setValue('  ')
 
     await page.submit()
@@ -113,7 +115,7 @@ describe('exporting a set', () => {
 
   it('asks for confirmation before updating', async () => {
     const page = await open([ok(false)], [detail({ export: { state: 'done', url: playlist } })])
-    await page.click('[data-export]')
+    await page.click('[data-set-action="update"]')
     expect(page.sent).toEqual([])
     expect(page.view.text()).toContain('pasa a llamarse «Friday»')
 
@@ -123,27 +125,32 @@ describe('exporting a set', () => {
 
     expect(page.sent).toEqual([{ confirmUpdate: true }])
     expect(page.toast().text()).toContain('Lista actualizada en Spotify')
+    // Asked from the menu: back to the dots. It is announced by the live region.
+    expect(document.activeElement).toBe(page.view.get('[data-set-menu]').element)
+    expect(page.view.get('[data-toasts]').attributes('aria-live')).toBe('polite')
   })
 
   it('offers another one when the playlist was deleted', async () => {
     const done = detail({ export: { state: 'done', url: playlist } })
     const page = await open([refuse(409, { error: 'playlist_gone' }), ok(true)], [done])
-    await page.click('[data-export]')
+    await page.click('[data-set-action="update"]')
     await page.view.findAll('dialog [data-confirm]').find((b) => b.text() === 'Actualizar la lista')!.trigger('click')
     await flushPromises()
     expect(page.status().text()).toContain('La lista ya no está en Spotify')
     expect(page.link().exists()).toBe(false)
     // Nothing offers to update what is not there, and the focus is on what says so.
-    expect(page.view.find('[data-export]').exists()).toBe(false)
+    expect(page.action('update').exists()).toBe(false)
     expect(document.activeElement).toBe(page.status().element)
-    expect(page.status().find('[data-create-another]').exists()).toBe(true)
+    // The line has no button: the action is the one of the row.
+    expect(page.status().findAll('button')).toHaveLength(0)
 
-    await page.click('[data-create-another]')
+    await page.click('[data-set-action="export"]')
+    await page.submit()
 
-    expect(page.sent).toEqual([{ confirmUpdate: true }, { confirmUpdate: true, createNew: true }])
+    expect(page.sent).toEqual([{ confirmUpdate: true }, { confirmUpdate: true, createNew: true, name: 'Friday' }])
     expect(page.toast().text()).toContain('Lista creada en Spotify')
-    expect(page.view.find('[data-export]').text()).toBe('Actualizar la lista')
-    expect(document.activeElement).toBe(page.status().element)
+    expect(page.action('update').exists()).toBe(true)
+    expect(document.activeElement).toBe(page.view.get('[data-primary]').element)
   })
 
   it('explains a half export and tries again with the same name', async () => {
@@ -151,14 +158,14 @@ describe('exporting a set', () => {
       [refuse(502, { error: 'export_partial', added: 0, total: 2 }), ok(false)],
       [detail(), detail({ export: { state: 'partial', url: playlist } })],
     )
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
     await page.view.find('#playlist-name').setValue('At home')
     await page.submit()
     expect(page.status().text()).toContain('Solo hay confirmación de 0 de 2 canciones.')
     expect(page.view.get('[data-toast][role="alert"]').text()).toBe('Exportación a mediasVan 0 de 2. No se duplica.')
     expect(page.link().attributes('href')).toBe(playlist)
 
-    await page.click('[data-retry]')
+    await page.click('[data-set-action="retry"]')
 
     expect(page.sent).toEqual([{ name: 'At home' }, { name: 'At home' }])
     expect(page.toast().text()).toContain('Lista actualizada en Spotify')
@@ -168,7 +175,7 @@ describe('exporting a set', () => {
     const page = await open([ok(false)], [detail({ export: { state: 'partial', url: playlist } })])
 
     expect(page.status().text()).toContain('La exportación se quedó a medias')
-    await page.click('[data-retry]')
+    await page.click('[data-set-action="retry"]')
 
     expect(page.sent).toEqual([{}])
   })
@@ -178,7 +185,7 @@ describe('exporting a set', () => {
       [refuse(409, { error: 'confirm_update' }), ok(false)],
       [detail(), detail({ export: { state: 'done', url: playlist } })],
     )
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
     await page.submit()
     const dialog = page.view.findAll('dialog').find((d) => d.text().includes('¿Actualizar la lista?'))!
     expect((dialog.element as HTMLDialogElement).open).toBe(true)
@@ -200,7 +207,7 @@ describe('exporting a set', () => {
       [refuse(status, { ...body, added: 100, total: 120 }, { 'retry-after': '60' })],
       [detail(), detail({ export: { state: 'partial', url: playlist } })],
     )
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
 
     await page.submit()
 
@@ -213,7 +220,7 @@ describe('exporting a set', () => {
       [detail({ export: { state: 'partial', url: playlist } })],
     )
 
-    await page.click('[data-retry]')
+    await page.click('[data-set-action="retry"]')
 
     expect(page.status().text()).toContain('La lista está incompleta. No la cargues')
   })
@@ -221,7 +228,7 @@ describe('exporting a set', () => {
   it('asks to sign in again and keeps the set on screen', async () => {
     const page = await open([refuse(403, { error: 'spotify_permission' })])
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
     await page.submit()
     expect(page.status().text()).toContain('Tu sesión sigue guardada')
     expect(page.view.text()).toContain('Same title')
@@ -239,11 +246,147 @@ describe('exporting a set', () => {
     [{ error: 'export_running' }, '', 409, 'Hay una exportación en marcha'],
   ])('explains %j', async (body, wait, status, text) => {
     const page = await open([refuse(status, body, { 'retry-after': wait })])
-    await page.click('[data-export]')
+    await page.click('[data-set-action="export"]')
 
     await page.submit()
 
     expect(page.status().text()).toContain(text)
     expect(document.activeElement).toBe(page.status().element)
+  })
+})
+
+describe('one place for each action of a set', () => {
+  /** The row shows its main action from 64rem only. */
+  function narrow() {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('64rem'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  }
+  const rest = ['rename', 'regenerate', 'delete']
+  const states: [string, object | null, string[]][] = [
+    ['not exported', null, ['export']],
+    ['being exported', { state: 'exporting', url: null }, ['export']],
+    ['exported', { state: 'done', url: playlist }, ['open', 'update']],
+    ['half exported', { state: 'partial', url: playlist }, ['retry', 'open']],
+  ]
+  const row = (view: Awaited<ReturnType<typeof open>>['view']) =>
+    view.findAll('[data-name-row] [data-set-action]').map((e) => e.attributes('data-set-action'))
+  const menu = (view: Awaited<ReturnType<typeof open>>['view']) =>
+    view.findAll('dialog [data-set-action]').map((e) => e.attributes('data-set-action'))
+
+  it.each(states)('wide, %s: the main one in the row and the rest behind the dots', async (_, state, spotify) => {
+    const { view } = await open([], [detail({ export: state })])
+
+    expect(row(view)).toEqual(spotify.slice(0, 1))
+    expect(menu(view)).toEqual([...spotify.slice(1), ...rest])
+    expect(view.findAll('[data-set-action]')).toHaveLength(spotify.length + rest.length)
+  })
+
+  it.each(states)('narrow, %s: all behind the dots, the main one first and filled', async (_, state, spotify) => {
+    narrow()
+    const { view } = await open([], [detail({ export: state })])
+
+    expect(row(view)).toEqual([])
+    expect(menu(view)).toEqual([...spotify, ...rest])
+    expect(view.findAll('dialog .btn-primary[data-set-action]').map((e) => e.attributes('data-set-action'))).toEqual(spotify.slice(0, 1))
+  })
+
+  it('leaves no other button that exports, regenerates, renames or deletes in the page', async () => {
+    const { view } = await open([], [detail({ export: { state: 'partial', url: playlist } })])
+
+    const loose = view
+      .findAll('button, a')
+      .filter((e) => !e.element.closest('dialog') && !e.attributes('data-set-action'))
+      .map((e) => e.text())
+    expect(loose.filter((text) => /Exportar|Reintentar|Regenerar|Cambiar nombre|Borrar|Abrir lista/.test(text))).toEqual([])
+  })
+
+  it.each(['rename', 'regenerate', 'delete'])('closes the menu, opens %s and gives the focus back to the dots', async (action) => {
+    const { view } = await open([])
+    const dots = view.get('[data-set-menu]')
+    expect(dots.attributes('aria-label')).toBe('Más acciones de la sesión')
+    await dots.trigger('click')
+    await flushPromises()
+    const opened = () => view.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)
+    expect(opened()).toHaveLength(1)
+
+    await view.get(`[data-set-action="${action}"]`).trigger('click')
+    await flushPromises()
+    expect(opened()).toHaveLength(1)
+    expect(opened()[0]!.find(`[data-set-action="${action}"]`).exists()).toBe(false)
+    await opened()[0]!.get('button[aria-label="Cerrar"]').trigger('click')
+
+    expect(opened()).toHaveLength(0)
+    expect(document.activeElement).toBe(dots.element)
+  })
+
+  it('says why it cannot regenerate, and does nothing', async () => {
+    const pinned = { ...detail().phases[0]!, entries: [{ ...track(0), pinned: true }] }
+    const { view } = await open([], [detail({ phases: [pinned] })])
+    const item = view.get('[data-set-action="regenerate"]')
+
+    expect(item.attributes('aria-disabled')).toBe('true')
+    expect(view.get(`[id="${item.attributes('aria-describedby')}"]`).text()).toBe(
+      'Todo está fijado: suelta alguna canción para regenerar.',
+    )
+    await item.trigger('click')
+    expect(view.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0)
+  })
+
+  it('narrow: after exporting, the focus is back on the dots', async () => {
+    narrow()
+    const page = await open([ok(true)])
+    await page.click('[data-set-menu]')
+    await page.click('[data-set-action="export"]')
+
+    await page.submit()
+
+    expect(document.activeElement).toBe(page.view.get('[data-set-menu]').element)
+  })
+
+  it('leaves the focus where it was taken while the export was on its way', async () => {
+    let answer: (response: Response) => void = () => {}
+    const page = await open([() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    elsewhere.focus()
+
+    answer(Response.json({ url: playlist, total: 2, created: true }))
+    await flushPromises()
+
+    expect(document.activeElement).toBe(elsewhere)
+    elsewhere.remove()
+  })
+
+  it('has nothing to export without tracks', async () => {
+    const empty = { ...detail().phases[0]!, entries: [gap] }
+    const { view, action, sent } = await open([], [detail({ phases: [empty] })])
+
+    expect(action('export').attributes('aria-disabled')).toBe('true')
+    expect(action('export').attributes('aria-describedby')).toBe('nothing-to-export')
+    await action('export').trigger('click')
+
+    expect(view.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0)
+    expect(sent).toEqual([])
+  })
+
+  it('shows in the row that it is exporting, and does not send twice', async () => {
+    let answer: (response: Response) => void = () => {}
+    const page = await open([() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    const primary = page.view.get('[data-primary]')
+    expect(primary.attributes('aria-busy')).toBe('true')
+    expect(primary.attributes('aria-disabled')).toBe('true')
+    await primary.trigger('click')
+    expect(page.sent).toHaveLength(1)
+    answer(Response.json({ url: playlist, total: 2, created: true }))
+    await flushPromises()
+
+    expect(page.view.get('[data-primary]').text()).toBe('Abrir lista en Spotify')
   })
 })

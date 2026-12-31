@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 5 (export to Spotify), on screen.
 import type { Page } from '@playwright/test'
-import { expect, goTo, signIn, spotifyMode, sql, test } from './helpers'
+import { expect, goTo, setAction, setDots, signIn, spotifyMode, sql, test } from './helpers'
 import { createSet, entries, fromMenu, openButton, read } from './set-edit'
 import { deleteInSpotify, tracker, uris } from './set-export'
 
@@ -21,7 +21,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const text = (page: Page, value: string) => page.getByText(value, { exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const inDialog = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true })
-const link = (page: Page) => page.getByRole('link', { name: 'Abrir en Spotify', exact: true })
+const link = (page: Page) => page.locator('a[data-set-action="open"]')
 const focused = (page: Page) => page.locator(':focus')
 
 async function open(page: Page, id: string) {
@@ -57,7 +57,7 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
   })
   await open(page, id)
 
-  await button(page, 'Exportar a Spotify').click()
+  await setAction(page, 'Exportar a Spotify')
   await expect(dialog(page)).toContainText(`Se crea una lista privada con ${expected.length} canciones en este orden.`)
   await expect(dialog(page).getByLabel('Nombre de la lista')).toHaveValue('Viernes en casa')
   await fits(page)
@@ -65,28 +65,27 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
 
   await expect(text(page, 'Lista creada en Spotify')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
-  // The success is a notification; the focus stays on what the page says of the playlist.
-  await expect(focused(page)).toContainText('En una lista de Spotify')
   let made = await playlists()
   expect(made).toHaveLength(1)
   expect(posts).toBe(1)
   expect(made[0]).toMatchObject({ name: 'Viernes en casa', public: false, uris: expected })
   const url = `https://open.spotify.com/playlist/${made[0]!.id}`
-  await expect(link(page)).toBeVisible()
+  await expect(link(page)).toHaveCount(1)
   await expect(link(page)).toHaveAttribute('href', url)
   await fits(page)
 
   // Updating asks first: cancelling, with the button or the keyboard, sends nothing.
-  await button(page, 'Actualizar la lista').click()
+  await setAction(page, 'Actualizar en Spotify')
   await expect(dialog(page).getByRole('heading', { name: '¿Actualizar la lista?' })).toBeVisible()
   await fits(page)
   await inDialog(page, 'Cancelar').click()
   await expect(dialog(page)).toHaveCount(0)
-  await button(page, 'Actualizar la lista').press('Enter')
-  await expect(dialog(page)).toBeVisible()
+  await setDots(page).press('Enter')
+  await dialog(page).getByRole('button', { name: 'Actualizar en Spotify' }).press('Enter')
+  await expect(dialog(page).getByRole('heading', { name: '¿Actualizar la lista?' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(button(page, 'Actualizar la lista')).toBeFocused()
+  await expect(setDots(page)).toBeFocused()
   expect(posts).toBe(1)
 
   // A song removed with the screen open: the update says so and sends what is left.
@@ -96,7 +95,7 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
   const left = await uris(id)
   expect(left).toHaveLength(expected.length - 1)
 
-  await button(page, 'Actualizar la lista').click()
+  await setAction(page, 'Actualizar en Spotify')
   await expect(dialog(page)).toContainText(`con ${left.length} canciones`)
   await inDialog(page, 'Actualizar la lista').click()
   await expect(text(page, 'Lista actualizada en Spotify')).toBeVisible()
@@ -107,7 +106,7 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
 
   // Deleted in Spotify while the screen is open.
   await deleteInSpotify(made[0]!.id)
-  await button(page, 'Actualizar la lista').click()
+  await setAction(page, 'Actualizar en Spotify')
   await inDialog(page, 'Actualizar la lista').click()
   await expect(text(page, 'La lista ya no está en Spotify')).toBeVisible()
   await expect(link(page)).toHaveCount(0)
@@ -115,7 +114,8 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
   expect(await playlists()).toHaveLength(1)
   await fits(page)
 
-  await button(page, 'Crear otra lista').click()
+  await setAction(page, 'Exportar a Spotify')
+  await inDialog(page, 'Crear lista').click()
   await expect(text(page, 'Lista creada en Spotify')).toBeVisible()
   made = await playlists()
   expect(made).toHaveLength(2)
@@ -142,7 +142,7 @@ test.describe('failures and late answers', () => {
     await open(page, id)
     await spotifyMode({ itemsStatus: 500 })
 
-    await button(page, 'Exportar a Spotify').click()
+    await setAction(page, 'Exportar a Spotify')
     await inDialog(page, 'Crear lista').click()
 
     await expect(text(page, 'La exportación se quedó a medias')).toBeVisible()
@@ -152,12 +152,12 @@ test.describe('failures and late answers', () => {
     await expect(text(page, 'Lista creada en Spotify')).toHaveCount(0)
 
     // A second failure says the same and still adds no playlist.
-    await button(page, 'Reintentar').click()
+    await setAction(page, 'Reintentar exportación')
     await expect(focused(page)).toContainText('La exportación se quedó a medias')
     expect(await playlists()).toHaveLength(1)
 
     await spotifyMode()
-    await button(page, 'Reintentar').click()
+    await setAction(page, 'Reintentar exportación')
 
     await expect(text(page, 'Lista actualizada en Spotify')).toBeVisible()
     await expect(text(page, 'La exportación se quedó a medias')).toHaveCount(0)
@@ -176,7 +176,7 @@ test.describe('failures and late answers', () => {
     await sql("update spotify_tokens set access_expires_at = now() - interval '1 hour'")
     await spotifyMode({ revoked: true })
 
-    await button(page, 'Exportar a Spotify').click()
+    await setAction(page, 'Exportar a Spotify')
     await inDialog(page, 'Crear lista').click()
 
     await expect(page.getByText('Tu sesión sigue guardada', { exact: false })).toBeVisible()
@@ -191,9 +191,9 @@ test.describe('failures and late answers', () => {
     await page.getByRole('link', { name: /Viernes en casa/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Viernes en casa' })).toBeVisible()
     expect(await read(page.request, id)).toEqual(before)
-    await button(page, 'Exportar a Spotify').click()
+    await setAction(page, 'Exportar a Spotify')
     await inDialog(page, 'Crear lista').click()
-    await expect(link(page)).toBeVisible()
+    await expect(link(page)).toHaveCount(1)
     expect(await playlists()).toHaveLength(1)
   })
 
@@ -209,11 +209,11 @@ test.describe('failures and late answers', () => {
       await route.continue()
     })
     await open(page, first)
-    await button(page, 'Exportar a Spotify').click()
+    await setAction(page, 'Exportar a Spotify')
     await inDialog(page, 'Crear lista').click()
     const songs = entries(await read(page.request, first)).filter((e) => e.type === 'track').length
     await expect(page.getByText(`Exportando ${songs} canciones…`)).toBeVisible()
-    await expect(button(page, 'Exportar a Spotify')).toBeDisabled()
+    await expect(page.locator('[data-set-action="export"]')).toHaveAttribute('aria-disabled', 'true')
 
     // Leaves through the links of the app, without reloading it.
     await goTo(page, 'Sesiones')
@@ -223,13 +223,13 @@ test.describe('failures and late answers', () => {
     release()
     await answered
 
-    await expect(button(page, 'Exportar a Spotify')).toBeVisible()
+    await expect(page.locator('[data-set-action="export"]')).toHaveCount(1)
     await expect(text(page, 'Lista creada en Spotify')).toHaveCount(0)
     await expect(link(page)).toHaveCount(0)
 
     await goTo(page, 'Sesiones')
     await page.getByRole('link', { name: /Primera/ }).click()
-    await expect(button(page, 'Actualizar la lista')).toBeVisible()
-    await expect(link(page)).toBeVisible()
+    await expect(page.locator('[data-set-action="update"]')).toHaveCount(1)
+    await expect(link(page)).toHaveCount(1)
   })
 })

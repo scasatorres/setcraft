@@ -1,6 +1,6 @@
 // Acceptance criteria of the visual refresh, slice 3: menu, dialogs, long names, rings, segmented, skeletons, tooltips.
 import type { Locator, Page } from '@playwright/test'
-import { dismissNotification, expect, menuButton, section, signIn, spotifyMode, sql, test } from './helpers'
+import { dismissNotification, expect, menuButton, openSetMenu, section, setAction, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 import { createSet } from './set-edit'
 
@@ -419,8 +419,13 @@ test('long names written by people fit in the screens and their dialogs', async 
     await page.goto(`/sesiones/${id}`)
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(await overflow(page), `set ${size.width}`).toEqual([])
+    await openSetMenu(page)
+    expect(await overflow(page), `menu ${size.width}`).toEqual([])
+    await cornerClose(page.getByRole('dialog'))
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     for (const open of ['Cambiar nombre', 'Borrar sesión']) {
-      await page.getByRole('button', { name: open, exact: true }).click()
+      await setAction(page, open)
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       expect(await overflow(page), `${open} ${size.width}`).toEqual([])

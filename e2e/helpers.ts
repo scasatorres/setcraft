@@ -70,6 +70,25 @@ export async function dismissNotification(page: Page) {
   await expect(notification).toHaveCount(0)
 }
 
+/** The three dots of the name row of a set. */
+export const setDots = (page: Page) => page.getByRole('button', { name: /^(Más acciones de la sesión|More set actions)$/ })
+
+export async function openSetMenu(page: Page) {
+  await setDots(page).click()
+}
+
+/**
+ * An action of the set, wherever it is: the main one of Spotify in the name row from 64rem, the
+ * rest behind the three dots.
+ */
+export async function setAction(page: Page, name: string) {
+  await expect(setDots(page)).toBeVisible()
+  const primary = page.locator('[data-primary]').filter({ hasText: name })
+  if (await primary.count()) return primary.click()
+  await openSetMenu(page)
+  await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+}
+
 /** The button of the menu, which only narrow screens show. */
 export const menuButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Men[uú]/ })
 

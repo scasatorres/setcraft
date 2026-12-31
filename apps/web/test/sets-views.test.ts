@@ -1247,7 +1247,7 @@ describe('editing a set', () => {
   ])('says why it did not regenerate with a %i, changing nothing', async (status, error, message) => {
     const { view } = await edit(() => Response.json({ error }, { status }))
 
-    await click(view.get('[data-regenerate]'))
+    await click(view.get('[data-set-action="regenerate"]'))
     await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
 
     expect(view.text()).toContain(message)
@@ -1258,7 +1258,7 @@ describe('editing a set', () => {
     const pinned = { ...made.phases[0]!, entries: [{ ...titled(0, 'First'), pinned: true }, titled(1, 'Second')] }
     const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [pinned, made.phases[1]] }))
 
-    await click(view.get('[data-regenerate]'))
+    await click(view.get('[data-set-action="regenerate"]'))
 
     expect(dialog('¿Regenerar lo no fijado?').querySelector('p')!.textContent).toBe(
       'Se vuelven a buscar 2 canciones. Se queda 1 fijada, en su sitio. Los huecos se intentan rellenar. ' +
@@ -1299,7 +1299,7 @@ describe('editing a set', () => {
       () => (removed ? answered(1, [1], [2, 3]) : Response.json(made)),
     )
     await remove(view, 'First')
-    await click(view.get('[data-regenerate]'))
+    await click(view.get('[data-set-action="regenerate"]'))
     await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
     expect(toast()).toContain('Buscando canciones')
 
@@ -1314,7 +1314,7 @@ describe('editing a set', () => {
     const { view, sent } = await edit((body) => ('removed' in body ? answered(1, [1], [2, 3]) : answered(2, [1], [2, 0])))
     await remove(view, 'First')
 
-    await click(view.get('[data-regenerate]'))
+    await click(view.get('[data-set-action="regenerate"]'))
     expect(dialog('¿Regenerar lo no fijado?').textContent).toContain('Se vuelven a buscar 2 canciones.')
     expect(sent).toHaveLength(1)
     await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))

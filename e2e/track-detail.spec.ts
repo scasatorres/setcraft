@@ -1,6 +1,6 @@
 // Acceptance criteria of the track detail on the set screen (slice 11).
 import type { Page, Route } from '@playwright/test'
-import { expect, live, sql, test } from './helpers'
+import { expect, live, sql, test, setAction } from './helpers'
 import {
   change, detailOf, entries, inRows, makeGap, moreActions, openButton, openDetail, openPhaseOf, openSet, pinButton, read, titlesOf,
 } from './set-edit'
@@ -175,7 +175,7 @@ test('removing from the detail closes it, and undoing does not open it again', a
 test('regenerating with a detail open never leaves the detail of a song that is gone', async ({ page }) => {
   const { id, set, t } = await open(page)
   await openDetail(page, t[1]!)
-  await page.getByRole('button', { name: 'Regenerar lo no fijado' }).click()
+  await setAction(page, 'Regenerar lo no fijado')
   await page.getByRole('dialog').getByRole('button', { name: 'Regenerar', exact: true }).click()
   await expect.poll(async () => (await read(page.request, id)).revision).toBe(set.revision + 1)
   await expect(page.locator('[aria-live]').filter({ hasText: 'Canciones cambiadas.' })).toHaveCount(1)
@@ -380,7 +380,7 @@ test('a failure notice is seen with a dialog open over the detail', async ({ pag
   const patches = await holdPatches(page, id)
   await pin.click()
   await expect.poll(() => patches.sent.length).toBe(1)
-  await page.getByRole('button', { name: 'Borrar sesión' }).press('Enter')
+  await setAction(page, 'Borrar sesión')
   await expect(page.getByRole('dialog')).toBeVisible()
   patches.release(true)
   const notice = page.getByText('No se ha confirmado el cambio', { exact: true })
@@ -393,22 +393,3 @@ test('a failure notice is seen with a dialog open over the detail', async ({ pag
     }))
     .toBe(true)
 })
-
-for (const size of SIZES) {
-  test(`with a detail open, "Borrar sesión" at the foot is not covered at ${size.width}x${size.height}`, async ({ page }) => {
-    once()
-    await page.setViewportSize(size)
-    const { t } = await open(page)
-    await openDetail(page, t[1]!)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    const remove = page.getByRole('button', { name: 'Borrar sesión' })
-    const onTop = () =>
-      remove.evaluate((b) => {
-        const at = b.getBoundingClientRect()
-        const top = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
-        return b.contains(top) ? 'itself' : (top?.getAttribute('aria-label') ?? top?.textContent?.trim().slice(0, 40))
-      })
-    await page.screenshot({ path: `${SHOTS}/foot-${size.width}.png`, animations: 'disabled' })
-    expect(await onTop()).toBe('itself')
-  })
-}

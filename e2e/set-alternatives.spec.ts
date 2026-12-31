@@ -1,6 +1,6 @@
 // Acceptance criteria of slice 4b, in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
-import { expect, live, sql, test } from './helpers'
+import { expect, live, sql, test, openSetMenu, setAction, setDots } from './helpers'
 import { alternatives, catalogDown, generations, loseCatalog, pool, regenerate } from './set-alternatives'
 import {
   createSet, edit, entries, makeGap, marks, detailOf, inRows, openDetail, moveHandle, openCard, openSet, pinButton, read, removeSong,
@@ -29,7 +29,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const dialog = (page: Page) => page.getByRole('dialog')
 const uses = (page: Page) => dialog(page).getByRole('button', { name: /^Usar / })
 const moreThree = (page: Page) => dialog(page).getByRole('button', { name: 'Ver otras tres', exact: true })
-const regenerateOpen = (page: Page) => button(page, 'Regenerar lo no fijado')
+const regenerateOpen = (page: Page) => setAction(page, 'Regenerar lo no fijado')
 const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Regenerar', exact: true })
 const shows = async (page: Page, set: SetDetail) => expect.poll(() => titles(page)).toEqual(titlesOf(set))
 const focusKept = (page: Page) =>
@@ -201,7 +201,7 @@ test('4: a catalog that does not answer is explained, changes nothing, and can b
   await page.keyboard.press('Escape')
 
   await loseCatalog()
-  await regenerateOpen(page).click()
+  await regenerateOpen(page)
   await confirm(page).click()
   await expect(page.getByText('El catálogo no responde', { exact: true })).toBeVisible()
   await expect(page.getByText('Tu sesión no ha cambiado.', { exact: false })).toBeVisible()
@@ -212,7 +212,7 @@ test('4: a catalog that does not answer is explained, changes nothing, and can b
   expect(await generations()).toBe(1)
 
   await catalogDown(false)
-  await regenerateOpen(page).click()
+  await regenerateOpen(page)
   await confirm(page).click()
   await expect.poll(async () => (await read(page.request, id)).revision).toBe(set.revision + 1)
   await expect(page.getByText('El catálogo no responde', { exact: true })).toHaveCount(0)
@@ -233,7 +233,7 @@ test('4: a lost connection or a broken server is explained and nothing stays loc
     await expect(dialog(page).getByText('Tu sesión no ha cambiado.', { exact: false }), failure).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
-    await regenerateOpen(page).click()
+    await regenerateOpen(page)
     await confirm(page).click()
     await expect(live(page, page.getByText('No se ha confirmado el cambio', { exact: true })), failure).toBeVisible()
     await expect(page.getByText('Buscando canciones nuevas…'), failure).toHaveCount(0)
@@ -283,7 +283,7 @@ test('a set changed elsewhere is reloaded before alternatives or regeneration', 
     const changed = await elsewhere()
     if (action === 'alternatives') await ask(page, t[PLACE]!)
     else {
-      await regenerateOpen(page).click()
+      await regenerateOpen(page)
       await confirm(page).click()
     }
     await expect(live(page, page.getByText('La sesión había cambiado', { exact: true })), action).toBeVisible()
@@ -303,8 +303,8 @@ test('1: regenerating asks first; cancelling does nothing', async ({ page }) => 
   const set = await read(page.request, id)
   const posts: string[] = []
   page.on('request', (r) => void (r.method() === 'POST' && posts.push(r.url())))
-  await regenerateOpen(page).focus()
-  await page.keyboard.press('Enter')
+  await setDots(page).press('Enter')
+  await dialog(page).getByRole('button', { name: 'Regenerar lo no fijado' }).press('Enter')
   await expect(dialog(page).getByRole('heading', { name: '¿Regenerar lo no fijado?' })).toBeVisible()
   await expect(dialog(page).getByText('Se vuelven a buscar 14 canciones.', { exact: false })).toBeVisible()
   await expect(dialog(page).getByText('Se queda 1 fijada, en su sitio.', { exact: false })).toBeVisible()
@@ -312,11 +312,11 @@ test('1: regenerating asks first; cancelling does nothing', async ({ page }) => 
   await noOverflow(page)
   await dialog(page).getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(regenerateOpen(page)).toBeFocused()
-  await regenerateOpen(page).click()
+  await expect(setDots(page)).toBeFocused()
+  await regenerateOpen(page)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(regenerateOpen(page)).toBeFocused()
+  await expect(setDots(page)).toBeFocused()
   expect(posts).toEqual([])
   expect(await read(page.request, id)).toEqual(set)
 })
@@ -327,14 +327,19 @@ test('1: regenerating shows progress, sends once and keeps the pinned song in it
   await expect(await pinButton(page, t[2]!)).toHaveAttribute('aria-checked', 'true')
   const set = await read(page.request, id)
   const { sent, release } = await hold(page, `**/api/sets/${id}/regenerate`)
-  await regenerateOpen(page).click()
+  await regenerateOpen(page)
   await confirm(page).dblclick()
   await expect(page.getByText('Buscando canciones nuevas…', { exact: true })).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
   await focusKept(page)
   await noOverflow(page)
   // Nothing else gets through meanwhile.
-  await regenerateOpen(page).click({ force: true })
+  await openSetMenu(page)
+  const again = dialog(page).getByRole('button', { name: 'Regenerar lo no fijado' })
+  await expect(again).toHaveAttribute('aria-disabled', 'true')
+  await again.click({ force: true })
+  await expect(page.getByRole('heading', { name: '¿Regenerar lo no fijado?' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
   release()
   await expect(page.getByText('Buscando canciones nuevas…', { exact: true })).toHaveCount(0)
@@ -355,7 +360,7 @@ test('1: a removal can no longer be undone after regenerating', async ({ page })
   const { id, t } = await open(page)
   await removeSong(page, t[1]!)
   await expect(button(page, 'Deshacer')).toBeVisible()
-  await regenerateOpen(page).click()
+  await regenerateOpen(page)
   await confirm(page).click()
   await expect.poll(async () => (await read(page.request, id)).revision).toBe(2)
   await expect(button(page, 'Deshacer')).toHaveCount(0)
@@ -369,7 +374,7 @@ test('4: the daily limit is explained and the set stays; alternatives still work
       expect((await regenerate(page.request, id, { revision })).status()).toBe(200)
     }
   })
-  await regenerateOpen(page).click()
+  await regenerateOpen(page)
   await confirm(page).click()
   await expect(live(page, page.getByText('Has llegado al límite de hoy', { exact: true }))).toBeVisible()
   await expect(page.getByText('Tu sesión no ha cambiado.', { exact: false })).toBeVisible()
@@ -389,7 +394,7 @@ test('in English: the alternatives and the confirmation', async ({ page }) => {
   await expect(dialog(page).getByRole('button', { name: /^Use / })).toHaveCount(3)
   await noOverflow(page)
   await page.keyboard.press('Escape')
-  await button(page, 'Regenerate what is not pinned').click()
+  await setAction(page, 'Regenerate what is not pinned')
   await expect(dialog(page)).toBeVisible()
   await noOverflow(page)
 })

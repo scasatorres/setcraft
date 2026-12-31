@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Sesión: el nombre y el resumen van en una fila arriba, con una sola acción principal de Spotify y un menú de tres puntos («Más acciones de la sesión»; en escritorio se despliega bajo el botón, en el móvil es una hoja con todo dentro). Cada acción está en un solo sitio: «Cambiar nombre», «Regenerar lo no fijado» y «Borrar sesión» pasan al menú (desaparece el botón de borrar del pie); «Actualizar la lista» se llama «Actualizar en Spotify», «Abrir en Spotify» de la lista, «Abrir lista en Spotify», y «Reintentar», «Reintentar exportación». Con la lista borrada en Spotify, «Exportar a Spotify» crea otra y deja elegir el nombre.
 - Al usar ratón o dedo ya no aparece el recuadro de foco tras abrir un menú o hacer una acción (se veía en Safari). Al moverte con el teclado sigue igual, y ya no lo hacen aparecer las teclas modificadoras ni los atajos.
 - Al arrastrar una canción, la que llevas es una fila opaca con sombra y el destino, un hueco que dice la fase y la posición. Los nombres de fase y el borde de la abierta quedan como en el diseño.
 - Fases de la sesión en tarjetas, con una abierta cada vez: la cerrada dice con qué BPM y tonalidad «Entra» y «Sale». Las canciones van en filas de una columna con posición, cambio de BPM, BPM y tonalidad; desaparece la línea de transición entre canciones (el detalle completo está en la ficha). «Abrir en Spotify» y «Escribirlos» pasan de la fila a la ficha. Al arrastrar sobre una fase cerrada, soltar la deja al principio (si baja) o al final (si sube), y mantener la abre.

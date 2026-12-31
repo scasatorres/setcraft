@@ -53,6 +53,8 @@ async function noOverflow(page: Page) {
         .filter((el) => getComputedStyle(el).overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1 && !el.closest('.sr-only'))
         .map((el) => el.tagName),
       clipped: all
+        // The name and the summary of a set are cut with an ellipsis in its row (DESIGN.md).
+        .filter((el) => !el.matches('[data-name-row] h1, [data-name-row] p'))
         .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
         .map((el) => el.textContent?.slice(0, 30)),
     }
@@ -386,6 +388,11 @@ test('long names and many bans fit at 320 px, in the dialog, the notice and the 
   await confirm(page).click()
   await expect(text(page, `«${t[2]}» vetada`)).toBeVisible()
   await noOverflow(page)
+  // Cut on screen, the whole name and summary are still there for assistive technology.
+  await expect(page.getByRole('heading', { level: 1, name: 'Viernes en casa', exact: true })).toBeVisible()
+  await expect(page.locator('[data-name-row] p')).toMatchAriaSnapshot(
+    `- paragraph: /^House, \\d+ min, \\d+ BPM\\. \\d+ canciones( y \\d+ huecos?)?\\.$/`,
+  )
 
   await sql(`insert into bans (user_id, kind, spotify_id, name, artists)
     select u.id, 'track', 'fake' || n, '${LONG}' || n, array['${LONG}', 'Otra persona'] from users u, generate_series(1, 60) n`)
