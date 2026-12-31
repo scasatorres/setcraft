@@ -8,6 +8,7 @@ import AppDialog from './AppDialog.vue'
 import AppNotice from './AppNotice.vue'
 import SetLine from './SetLine.vue'
 import { useToastsStore } from '../stores/toasts'
+import type { SetMenuItem } from './setMenu'
 
 const props = defineProps<{
   setId: string
@@ -28,6 +29,8 @@ const emit = defineEmits<{
   missing: []
 }>()
 
+type ActionId = 'export' | 'update' | 'retry' | 'open'
+
 const { t } = useI18n()
 const store = useSetsStore()
 const session = useSessionStore()
@@ -40,6 +43,8 @@ const box = useTemplateRef<HTMLElement>('box')
 const playlistName = ref('')
 const invalidName = ref(false)
 const sending = ref(false)
+/** The action being sent. */
+const sendingAs = ref<ActionId>('export')
 /** What was asked for last, to ask again. */
 let asked: ExportRequest = {}
 /** The failure of the last attempt made here: success is only a notification. */
@@ -60,10 +65,13 @@ const notice = computed(
 const url = computed(() => props.exported?.url)
 const gapsText = computed(() => (props.gaps ? t('set.export.gaps', props.gaps) : ''))
 
-function open() {
+/** The dialogs ask first; `retry` sends again what was asked. */
+function perform(id: string) {
+  if (id === 'retry') return run(asked, 'retry')
   if (props.busy || sending.value || !props.tracks) return
-  if (url.value) return updateDialog.value?.open()
-  playlistName.value = props.name
+  if (id === 'update') return updateDialog.value?.open()
+  if (id !== 'export') return
+  playlistName.value = (notice.value === 'gone' && asked.name) || props.name
   invalidName.value = false
   exportDialog.value?.open()
 }
@@ -77,17 +85,19 @@ async function create() {
     return nameField.value?.focus()
   }
   exportDialog.value?.close()
-  await run({ name: input.data })
+  // With the playlist deleted in Spotify, another one has to be asked for.
+  await run(notice.value === 'gone' ? { ...asked, name: input.data, createNew: true } : { name: input.data }, 'export')
 }
 
 async function update() {
   updateDialog.value?.close()
-  await run({ confirmUpdate: true })
+  await run({ confirmUpdate: true }, 'update')
 }
 
-async function run(request: ExportRequest) {
+async function run(request: ExportRequest, id: ActionId) {
   if (props.busy || sending.value) return
   asked = request
+  sendingAs.value = id
   sending.value = true
   outcome.value = null
   loginFailure.value = null
@@ -134,9 +144,6 @@ function check() {
   emit('reread')
 }
 
-const retry = () => run(asked)
-const createAnother = () => run({ ...asked, createNew: true })
-
 async function signIn() {
   loginFailure.value = await session.login()
 }
@@ -175,6 +182,42 @@ const failure = computed(() => {
   }
   return null
 })
+
+/** The last attempt, or the one found, was left undone and can be sent again. */
+const retryable = computed(
+  () =>
+    notice.value !== 'gone' &&
+    (props.exported?.state === 'partial' ||
+      ['limit', 'quota', 'partial', 'unconfirmed', 'createUnconfirmed', 'failed'].includes(outcome.value?.reason ?? '')),
+)
+
+function action(id: ActionId): SetMenuItem {
+  const base = { id, spotify: true }
+  if (id === 'open') return { ...base, label: t('set.export.openList'), href: url.value! }
+  // Without tracks there is nothing to send; a retry says so by itself.
+  const none = !props.tracks && id !== 'retry'
+  const hint = {
+    export: t('set.export.createHint'),
+    update: t('set.export.updateHint'),
+    retry: props.exported?.state === 'partial' ? t('set.export.retryHint') : undefined,
+  }[id]
+  return {
+    ...base,
+    label: t(`set.export.${id === 'export' ? 'open' : id}`),
+    hint: none ? t('set.export.empty.text') : hint,
+    disabled: props.busy || sending.value || none,
+  }
+}
+
+/** What can be done with Spotify now, the main one first. Where each goes is up to the screen. */
+const actions = computed<SetMenuItem[]>(() => {
+  if (sending.value) return [action(sendingAs.value)]
+  if (notice.value === 'gone') return [action('export')]
+  if (retryable.value) return [action('retry'), ...(url.value ? [action('open')] : [])]
+  return url.value ? [action('open'), action('update')] : [action('export')]
+})
+
+defineExpose({ actions, sending, perform })
 </script>
 
 <template>
@@ -189,35 +232,14 @@ const failure = computed(() => {
         <AppNotice v-else-if="notice === 'running'" kind="warning" :title="t('set.export.running.title')" :text="t('set.export.running.text')">
           <div><button type="button" class="btn" @click="check">{{ t('set.export.running.check') }}</button></div>
         </AppNotice>
-        <template v-else-if="notice === 'gone'">
-          <SetLine :title="t('set.export.gone.title')" :text="t('set.export.gone.text')" />
-          <button type="button" class="btn btn-primary self-start" data-create-another @click="createAnother">{{ t('set.export.gone.create') }}</button>
-        </template>
+        <SetLine v-else-if="notice === 'gone'" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')" />
         <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="withIncomplete(t('set.export.permission.text'))">
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
           <p v-if="loginFailure" role="alert" class="text-sm text-down">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>
-        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text">
-          <div v-if="notice !== 'empty'"><button type="button" class="btn" data-retry :aria-disabled="busy" @click="retry">{{ t('set.export.retry') }}</button></div>
-        </AppNotice>
+        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text" />
       </template>
     </div>
-    <a v-if="url && !sending && notice !== 'gone'" :href="url" rel="noreferrer" class="inline-flex min-h-11 items-center self-start text-neon underline underline-offset-3" data-playlist>
-      {{ t('set.open') }}
-    </a>
-    <!-- There is no list to update: the button under the line creates another. -->
-    <button
-      v-if="notice !== 'gone'"
-      type="button"
-      class="btn btn-primary self-start"
-      data-export
-      aria-haspopup="dialog"
-      :aria-disabled="busy || sending || !tracks"
-      :aria-describedby="tracks ? undefined : 'nothing-to-export'"
-      @click="open"
-    >
-      {{ t(url ? 'set.export.update' : 'set.export.open') }}
-    </button>
     <p v-if="!tracks" id="nothing-to-export" class="text-sm text-muted">{{ t('set.export.empty.text') }}</p>
 
     <AppDialog ref="exportDialog" :title="t('set.export.open')">
@@ -247,7 +269,7 @@ const failure = computed(() => {
     <AppDialog ref="updateDialog" :title="t('set.export.updateTitle')">
       <p class="wrap-anywhere">{{ [t('set.export.replaces', { name, n: tracks }, tracks), gapsText].filter(Boolean).join(' ') }}</p>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.update') }}</button>
+        <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.updateConfirm') }}</button>
         <button type="button" class="btn btn-line" @click="updateDialog?.close()">{{ t('set.export.cancel') }}</button>
       </div>
     </AppDialog>

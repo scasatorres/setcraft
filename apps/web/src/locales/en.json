@@ -617,7 +617,7 @@
     },
     "export": {
       "open": "Export to Spotify",
-      "update": "Update the playlist",
+      "update": "Update in Spotify",
       "updateTitle": "Update the playlist?",
       "creates": "A private playlist is created with {n} tracks in this order. | A private playlist is created with {n} track. | A private playlist is created with {n} tracks in this order.",
       "gaps": "The {n} gaps are not exported. | The gap is not exported. | The {n} gaps are not exported.",
@@ -627,7 +627,7 @@
       "cancel": "Cancel",
       "sending": "Exporting {n} tracks… | Exporting {n} track… | Exporting {n} tracks…",
       "progress": "Export",
-      "retry": "Try again",
+      "retry": "Retry export",
       "created": {
         "title": "Playlist created in Spotify",
         "text": "“{name}”, private, with {n} tracks. You can load it in rekordbox now. | “{name}”, private, with {n} track. You can load it in rekordbox now. | “{name}”, private, with {n} tracks. You can load it in rekordbox now.",
@@ -648,8 +648,7 @@
       },
       "gone": {
         "title": "The playlist is no longer in Spotify",
-        "text": "It looks like you deleted it. You can create another one with the current set.",
-        "create": "Create another playlist"
+        "text": "It looks like you deleted it. You can create another one with the current set."
       },
       "partial": {
         "title": "The export stopped halfway",
@@ -695,7 +694,12 @@
       "incomplete": {
         "counted": "The playlist is incomplete: only {added} of {total} tracks are confirmed. Do not load it into rekordbox until it is complete.",
         "text": "The playlist is incomplete. Do not load it into rekordbox until it is complete."
-      }
+      },
+      "updateConfirm": "Update the playlist",
+      "updateHint": "Replaces your private playlist",
+      "openList": "Open playlist in Spotify",
+      "createHint": "Creates a private playlist in your account",
+      "retryHint": "Completes the same playlist, without duplicates"
     },
     "detail": {
       "open": "Show details of {title}",
@@ -713,6 +717,10 @@
       "first": "Opens the set",
       "afterGap": "Comes after a gap",
       "from": "From “{title}”"
+    },
+    "menu": {
+      "open": "More set actions",
+      "tip": "More actions"
     }
   },
   "artists": {

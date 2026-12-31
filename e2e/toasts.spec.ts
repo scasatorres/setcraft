@@ -1,6 +1,6 @@
 // Acceptance criteria of the visual refresh, slice 4: notifications and fixed lines.
 import type { Locator, Page } from '@playwright/test'
-import { expect, live, menuButton, signIn, spotifyMode, sql, test, openControl } from './helpers'
+import { expect, live, menuButton, signIn, spotifyMode, sql, test, openControl, setAction, setDots } from './helpers'
 import {
   createSet, fromMenu, moreActions, openButton, openMore, openSet, pinButton, removeSong, removeSongByKeyboard, titles,
 } from './set-edit'
@@ -39,7 +39,7 @@ const run = (page: Page, ms: number) => page.clock.runFor(ms)
 async function opened(page: Page) {
   await page.clock.install()
   const { id } = await openSet(page)
-  await expect(button(page, 'Exportar a Spotify')).toBeVisible()
+  await expect(setDots(page)).toBeVisible()
   await expect.poll(async () => (await titles(page)).length).toBeGreaterThan(5)
   return { id, t: await titles(page) }
 }
@@ -495,14 +495,14 @@ for (const scheme of ['light', 'dark'] as const) {
 
     await page.setViewportSize(SIZES[2]!)
     await spotifyMode({ itemsStatus: 500 })
-    await button(page, 'Exportar a Spotify').click()
+    await setAction(page, 'Exportar a Spotify')
     await page.getByRole('dialog').getByRole('button', { name: 'Crear lista', exact: true }).click()
     await expect(toast(page)).toContainText('Exportación a medias')
     await expect(toast(page)).toContainText('No se duplica.')
     await checked('toast-partial')
     await spotifyMode()
     await page.setViewportSize(SIZES[2]!)
-    await button(page, 'Reintentar').click()
+    await setAction(page, 'Reintentar exportación')
     await expect(toast(page)).toContainText(/Lista (creada|actualizada) en Spotify/)
     await checked('toast-exported')
   })
@@ -518,7 +518,7 @@ test('regenerating says it in the place of the last notification, for as long as
     await route.continue()
   })
   const regenerate = async () => {
-    await button(page, 'Regenerar lo no fijado').click()
+    await setAction(page, 'Regenerar lo no fijado')
     await page.getByRole('dialog').getByRole('button', { name: 'Regenerar', exact: true }).click()
     await page.mouse.move(2, 700)
   }
@@ -569,11 +569,11 @@ test('the fixed lines of a session: in their place, lasting, and gone after expo
   const [missing] = await sql('select spotify_id as id from artists order by spotify_id limit 1')
   await sql(`update sets set missing_artist_ids = array['${missing!.id}'] where id = '${id}'`)
   await page.reload()
-  await button(page, 'Exportar a Spotify').click()
+  await setAction(page, 'Exportar a Spotify')
   await page.getByRole('dialog').getByRole('button', { name: 'Crear lista', exact: true }).click()
   await expect(toast(page)).toContainText('Lista creada en Spotify')
   await deleteInSpotify((await playlists())[0]!.id)
-  await button(page, 'Actualizar la lista').click()
+  await setAction(page, 'Actualizar en Spotify')
   await page.getByRole('dialog').getByRole('button', { name: 'Actualizar la lista', exact: true }).click()
   const gone = /La lista ya no está en Spotify\. Parece que la borraste\./
   await fixed(page, gone)
@@ -604,7 +604,8 @@ test('the fixed lines of a session: in their place, lasting, and gone after expo
   await page.screenshot({ path: `${SHOTS}/line-gone-dark-1280.png`, fullPage: true })
 
   // Goes when the session is exported again.
-  await button(page, 'Crear otra lista').click()
+  await setAction(page, 'Exportar a Spotify')
+  await page.getByRole('dialog').getByRole('button', { name: 'Crear lista', exact: true }).click()
   await expect(toast(page)).toContainText('Lista creada en Spotify')
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: gone })).toHaveCount(0)
 })

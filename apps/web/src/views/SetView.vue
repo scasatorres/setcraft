@@ -15,6 +15,8 @@ import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
 import SetCurve from '../components/SetCurve.vue'
 import SetLine from '../components/SetLine.vue'
+import SetMenu from '../components/SetMenu.vue'
+import type { SetMenuItem } from '../components/setMenu'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
@@ -111,13 +113,15 @@ const detail = useTemplateRef<InstanceType<typeof TrackDetail>[]>('detail')
 const detailSlot = useTemplateRef<HTMLElement>('detailSlot')
 const media = matchMedia('(min-width: 64rem)')
 const wide = ref(media.matches)
-// Crossing the breakpoint moves the open detail: the focus inside it goes along.
+// Crossing the breakpoint moves the open detail: the focus inside it goes along. The main
+// action of the set is only in its row on wide screens: below, the menu has it.
 async function onWidth() {
   const held = document.activeElement as HTMLElement | null
   wide.value = media.matches
-  if (!held?.closest('[data-detail]')) return
+  const primary = !media.matches && held?.matches('[data-primary]')
+  if (!primary && !held?.closest('[data-detail]')) return
   await nextTick()
-  held.focus()
+  ;(primary ? more.value : held)?.focus()
 }
 media.addEventListener('change', onWidth)
 onUnmounted(() => media.removeEventListener('change', onWidth))
@@ -222,6 +226,47 @@ function askRegenerate() {
 
 const regenerate = () => editor.regenerate(() => regenerateDialog.value?.close())
 
+// The actions of the set: each one in one place, its row or the menu.
+
+const exportPanel = useTemplateRef<InstanceType<typeof ExportPanel>>('exportPanel')
+const setMenu = useTemplateRef('setMenu')
+const more = useTemplateRef<HTMLButtonElement>('more')
+const spotify = computed<SetMenuItem[]>(() => exportPanel.value?.actions ?? [])
+const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
+
+const menuItems = computed<SetMenuItem[]>(() => [
+  // In the row on wide screens; here, first and filled.
+  ...(wide.value ? spotify.value.slice(1) : spotify.value.map((item, index) => ({ ...item, main: index === 0 }))),
+  { id: 'rename', label: t('set.rename.open'), disabled: editing.value },
+  {
+    id: 'regenerate',
+    label: t('set.regenerate.open'),
+    hint: free.value ? undefined : t(entries.value.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty'),
+    disabled: editing.value || !free.value,
+  },
+  { id: 'delete', label: t('set.delete.open'), danger: true },
+])
+
+// Focused by hand: not every browser does it on click, and what opens gives the focus back to it.
+function openSetMenu() {
+  more.value?.focus()
+  setMenu.value?.open()
+}
+
+function choose(id: string) {
+  more.value?.focus()
+  if (id === 'rename') return renameDialog.value?.open()
+  if (id === 'regenerate') return askRegenerate()
+  if (id === 'delete') return deleteDialog.value?.open()
+  exportPanel.value?.perform(id)
+}
+
+function doPrimary(event: MouseEvent) {
+  ;(event.currentTarget as HTMLElement).focus()
+  const { id, disabled } = primary.value!
+  if (!disabled) exportPanel.value?.perform(id)
+}
+
 onMounted(async () => {
   await load()
   await nextTick()
@@ -247,8 +292,52 @@ onMounted(async () => {
       <div><button type="button" class="btn" @click="reload">{{ t('set.failed.reload') }}</button></div>
     </AppNotice>
 
-    <!-- The foot stays out of the grid: the sticky column ends where the grid does. -->
-    <div v-else-if="set" class="flex flex-col gap-8">
+    <!-- The name row, and under it the set. -->
+    <div v-else-if="set" class="flex flex-col gap-4">
+      <div class="flex items-center gap-2" data-name-row>
+        <div class="min-w-0 flex-1 min-[75rem]:flex min-[75rem]:items-baseline min-[75rem]:gap-4">
+          <h1 ref="title" tabindex="-1" class="truncate text-20 leading-tight font-strong tracking-title lg:text-24 min-[75rem]:text-36 min-[75rem]:tracking-display">
+            {{ set.name }}
+          </h1>
+          <p class="truncate text-13 font-strong tabular-nums min-[75rem]:shrink-0 min-[75rem]:text-17">
+            {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
+            {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
+          </p>
+        </div>
+        <component
+          :is="primary.href ? 'a' : 'button'"
+          v-if="primary"
+          :type="primary.href ? undefined : 'button'"
+          :href="primary.href"
+          :rel="primary.href ? 'noreferrer' : undefined"
+          data-primary
+          :data-set-action="primary.id"
+          class="btn btn-primary w-60 shrink-0"
+          :aria-haspopup="primary.id === 'export' || primary.id === 'update' ? 'dialog' : undefined"
+          :aria-busy="exportPanel?.sending || undefined"
+          :aria-disabled="primary.disabled || undefined"
+          :aria-describedby="tracks.length ? undefined : 'nothing-to-export'"
+          @click="primary.href || doPrimary($event)"
+        >
+          <span v-if="exportPanel?.sending" data-spinner aria-hidden="true" class="size-4 shrink-0 rounded-full border-3 border-current border-r-transparent motion-safe:animate-spin" />
+          {{ primary.label }}
+        </component>
+        <button
+          ref="more"
+          type="button"
+          class="btn btn-line w-11 shrink-0 px-0"
+          aria-haspopup="dialog"
+          :aria-label="t('set.menu.open')"
+          :data-tip="t('set.menu.tip')"
+          data-set-menu
+          @click="openSetMenu"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+        </button>
+      </div>
+
       <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-10">
         <!-- With a track open it may not fit the window: then it scrolls by itself. -->
         <section
@@ -256,18 +345,6 @@ onMounted(async () => {
           :class="openId && 'scrollbar-slim lg:-m-1.5 lg:max-h-[calc(100dvh-var(--sp-20))] lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0'"
           :aria-label="t('set.summaryLabel')"
         >
-          <div class="flex flex-col gap-2">
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h1 ref="title" tabindex="-1" class="min-w-0 text-[1.75rem] leading-tight font-bold wrap-anywhere">
-                {{ set.name }}
-              </h1>
-              <button type="button" class="btn text-sm" :aria-disabled="editing" @click="editing || renameDialog?.open()">{{ t('set.rename.open') }}</button>
-            </div>
-            <p class="text-sm tabular-nums">
-              {{ t('set.summary', { profile: t(`profiles.short.${set.profile}`), duration: set.duration, bpm: set.bpm }) }}.
-              {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
-            </p>
-          </div>
           <SetLine
             v-if="set.missingArtists.length"
             :title="t('set.incomplete.line')"
@@ -280,6 +357,7 @@ onMounted(async () => {
             <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
           </p>
           <ExportPanel
+            ref="exportPanel"
             :key="set.id"
             :set-id="set.id"
             :name="set.name"
@@ -292,21 +370,6 @@ onMounted(async () => {
             @expired="router.push('/entrar')"
             @missing="gone"
           />
-          <div class="flex flex-col gap-2">
-            <button
-              type="button"
-              class="btn self-start"
-              data-regenerate
-              :aria-disabled="editing || !free"
-              :aria-describedby="free ? undefined : 'nothing-to-regenerate'"
-              @click="askRegenerate"
-            >
-              {{ t('set.regenerate.open') }}
-            </button>
-            <p v-if="!free" id="nothing-to-regenerate" class="text-sm">
-              {{ t(entries.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty') }}
-            </p>
-          </div>
           <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
         </section>
 
@@ -376,15 +439,13 @@ onMounted(async () => {
           </PhaseCard>
         </section>
       </div>
-
-      <div class="border-t border-edge pt-5">
-        <button type="button" class="btn btn-danger" @click="deleteDialog?.open()">{{ t('set.delete.open') }}</button>
-      </div>
     </div>
 
     <p class="sr-only" aria-live="assertive" data-announcement>{{ announcement }}</p>
 
     <template v-if="set">
+      <SetMenu ref="setMenu" :title="set.name" :items="menuItems" :anchor="wide ? more : null" @choose="choose" />
+
       <TrackMenu
         ref="menu"
         :entry="menuEntry"

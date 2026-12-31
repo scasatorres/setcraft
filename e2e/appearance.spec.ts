@@ -1,7 +1,7 @@
 // Acceptance criteria of the visual refresh, slice 2: theme, transparencies, contrast, sizes, focus.
 import type { Page } from '@playwright/test'
 import { WEB } from './env'
-import { expect, origin, signIn, spotifyMode, sql, test } from './helpers'
+import { expect, origin, signIn, spotifyMode, sql, test, openSetMenu, setAction } from './helpers'
 import { enter, invite, ownerApi } from './invitations'
 import { ban } from './set-bans'
 import { createSet, edit, flatten, makeGap, change, read, entries, openPhaseOf } from './set-edit'
@@ -218,12 +218,13 @@ async function screens(page: Page): Promise<Screen[]> {
     { name: 'create', open: async () => { await page.goto('/crear'); await heading(page, 'Crear sesión') } },
     { name: 'set', open: set },
     { name: 'set-menu', open: menu },
+    { name: 'set-actions', open: async () => { await set(); await openSetMenu(page); await dialog(page) } },
     { name: 'set-ban', open: async () => { await menu(); await press(page, 'Vetar canción o artista'); await expect(page.getByRole('button', { name: 'Vetar', exact: true })).toBeVisible() } },
     { name: 'set-alternatives', open: async () => { await set(); await openPhaseOf(page, title!); await press(page, `Ver la ficha de ${title}`); await press(page, 'Alternativas'); await expect(page.getByRole('button', { name: /^Usar / }).first()).toBeVisible() } },
     { name: 'set-correct', open: async () => { await menu(); await press(page, 'Corregir BPM y tonalidad'); await expect(page.getByLabel('Tonalidad Camelot')).toBeVisible() } },
-    { name: 'set-regenerate', open: async () => { await set(); await press(page, 'Regenerar lo no fijado'); await dialog(page) } },
-    { name: 'set-delete', open: async () => { await set(); await press(page, 'Borrar sesión'); await dialog(page) } },
-    { name: 'set-export', open: async () => { await set(); await press(page, 'Exportar a Spotify'); await dialog(page) } },
+    { name: 'set-regenerate', open: async () => { await set(); await setAction(page, 'Regenerar lo no fijado'); await dialog(page) } },
+    { name: 'set-delete', open: async () => { await set(); await setAction(page, 'Borrar sesión'); await dialog(page) } },
+    { name: 'set-export', open: async () => { await set(); await setAction(page, 'Exportar a Spotify'); await dialog(page) } },
     { name: 'account', open: account },
     { name: 'account-delete', open: async () => { await account(); await press(page, 'Desconectar y borrar mis datos'); await dialog(page) } },
     { name: 'invitations', open: async () => { await page.goto('/invitaciones'); await expect(page.getByRole('button', { name: 'Retirar acceso a «Marta»' })).toBeVisible() } },

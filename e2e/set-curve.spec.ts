@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 3c: the curve, renaming and deleting a set.
 import type { Page } from '@playwright/test'
 import { WEB } from './env'
-import { count, expect, origin, signIn, spotifyMode, sql, test } from './helpers'
+import { count, expect, origin, signIn, spotifyMode, sql, test, setAction, setDots } from './helpers'
 import { enter, invite } from './invitations'
 import { createSet, marks } from './set-edit'
 
@@ -102,8 +102,12 @@ const widths = () => (test.info().project.name === 'mobile' ? [360, 375] : [1280
 const focusedSomewhere = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/^(BODY|HTML)$/)
 
-const renameButton = (page: Page) => page.getByRole('button', { name: 'Cambiar nombre', exact: true })
-const deleteButton = (page: Page) => page.getByRole('button', { name: 'Borrar sesión', exact: true })
+const rename = (page: Page) => setAction(page, 'Cambiar nombre')
+/** By keyboard, from the three dots, which get the focus back. */
+async function byKeyboard(page: Page, name: string) {
+  await setDots(page).press('Enter')
+  await dialog(page).getByRole('button', { name, exact: true }).press('Enter')
+}
 const dialog = (page: Page) => page.getByRole('dialog')
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const name = (page: Page) => dialog(page).getByLabel('Nombre')
@@ -230,11 +234,11 @@ test.describe('criterion 1: the curve', () => {
     await expect(curve(page)).toHaveAccessibleName(/energy/i)
     await expect(curve(page)).not.toHaveAccessibleName(/energía|sin /i)
     await expect(page.locator('figure')).not.toContainText(/Barras|Línea|aviso|hueco/)
-    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    await setAction(page, 'Rename')
     await expect(dialog(page)).toContainText('Name')
     await expect(dialog(page)).not.toContainText(/Nombre|Guardar|Cancelar/)
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Delete set', exact: true }).click()
+    await setAction(page, 'Delete set')
     await expect(dialog(page)).toContainText('Normal')
     await expect(dialog(page)).not.toContainText(/Borrar|Cancelar|canciones/)
   })
@@ -280,17 +284,17 @@ test.describe('criterion 2: renaming', () => {
 
     // Keyboard: open, leave without changing with Escape, Cancel and the close button.
     for (const leave of ['Escape', 'Cancelar', 'Cerrar']) {
-      await renameButton(page).press('Enter')
+      await byKeyboard(page, 'Cambiar nombre')
       await expect(name(page)).toHaveValue('Viernes en casa')
       await name(page).fill('Descartado')
       if (leave === 'Escape') await page.keyboard.press('Escape')
       else await dialog(page).getByRole('button', { name: leave }).press('Enter')
       await expect(dialog(page)).toBeHidden()
-      await expect(renameButton(page), `focus after ${leave}`).toBeFocused()
+      await expect(setDots(page), `focus after ${leave}`).toBeFocused()
       await expect(title(page)).toHaveText('Viernes en casa')
     }
 
-    await renameButton(page).click()
+    await rename(page)
     await expect(name(page)).toHaveValue('Viernes en casa')
     await shot(page, 'dialogo-cambiar-nombre', widths())
     for (const bad of ['', '    ']) {
@@ -307,12 +311,12 @@ test.describe('criterion 2: renaming', () => {
     expect(patches).toEqual([])
 
     for (const value of ['W', 'W'.repeat(60)]) {
-      if (!(await dialog(page).isVisible())) await renameButton(page).click()
+      if (!(await dialog(page).isVisible())) await rename(page)
       await name(page).fill(`  ${value} `.trim())
       await name(page).press('Enter')
       await expect(dialog(page)).toBeHidden()
       await expect(title(page)).toHaveText(value)
-      await expect(renameButton(page)).toBeFocused()
+      await expect(setDots(page)).toBeFocused()
     }
     expect(patches).toHaveLength(2)
     await noOverflow(page)
@@ -328,7 +332,7 @@ test.describe('criterion 2: renaming', () => {
     await createSet(page.request)
     await page.goto('/')
     await page.getByRole('link', { name: /Viernes en casa/ }).click()
-    await renameButton(page).click()
+    await rename(page)
     await name(page).fill('Sábado fuera')
     await save(page).click()
     await expect(title(page)).toHaveText('Sábado fuera')
@@ -340,7 +344,7 @@ test.describe('criterion 2: renaming', () => {
   test('a failure keeps the dialog and the name typed; retrying works; a double submit sends one', async ({ page }) => {
     await open(page)
     const patches = await intercept(page, 'PATCH', (n) => (n === 1 ? 'fail' : 'go'))
-    await renameButton(page).click()
+    await rename(page)
     await name(page).fill('Otro nombre')
     await save(page).click()
     await expect(dialog(page).getByText('No se ha confirmado el cambio')).toBeVisible()
@@ -349,8 +353,8 @@ test.describe('criterion 2: renaming', () => {
 
     // Closing and opening again starts clean.
     await page.keyboard.press('Escape')
-    await expect(renameButton(page)).toBeFocused()
-    await renameButton(page).click()
+    await expect(setDots(page)).toBeFocused()
+    await rename(page)
     await expect(dialog(page).getByText('No se ha confirmado el cambio')).toHaveCount(0)
     await name(page).fill('Otro nombre')
     await save(page).dblclick()
@@ -365,14 +369,14 @@ test.describe('criterion 3: deleting', () => {
     const id = await open(page)
     const deletes = await intercept(page, 'DELETE', () => 'go')
     for (const leave of ['Escape', 'Cancelar', 'Cerrar']) {
-      await deleteButton(page).press('Enter')
+      await byKeyboard(page, 'Borrar sesión')
       await expect(dialog(page)).toContainText('¿Borrar «Viernes en casa»?')
       await focusedSomewhere(page)
       if (leave === 'Cancelar') await shot(page, 'dialogo-borrar', widths())
       if (leave === 'Escape') await page.keyboard.press('Escape')
       else await dialog(page).getByRole('button', { name: leave }).press('Enter')
       await expect(dialog(page)).toBeHidden()
-      await expect(deleteButton(page), `focus after ${leave}`).toBeFocused()
+      await expect(setDots(page), `focus after ${leave}`).toBeFocused()
     }
     expect(deletes.count).toBe(0)
     expect(await count('sets')).toBe(1)
@@ -387,7 +391,7 @@ test.describe('criterion 3: deleting', () => {
     await page.getByRole('link', { name: /Se va/ }).click()
     await expect(title(page)).toHaveText('Se va')
     const url = page.url()
-    await deleteButton(page).press('Enter')
+    await byKeyboard(page, 'Borrar sesión')
     await confirm(page).press('Enter')
 
     await expect(page).toHaveURL(`${WEB}/`)
@@ -398,12 +402,12 @@ test.describe('criterion 3: deleting', () => {
     expect(await count('sets')).toBe(1)
     await page.goto(url)
     await expect(page.getByRole('alert')).toContainText('No encontramos esta sesión')
-    await expect(deleteButton(page)).toHaveCount(0)
+    await expect(setDots(page)).toHaveCount(0)
   })
 
   test('the last one leaves the empty list, and does not give back the quota', async ({ page }) => {
     await open(page)
-    await deleteButton(page).click()
+    await setAction(page, 'Borrar sesión')
     await confirm(page).click()
     await expect(page.getByRole('heading', { name: 'Todavía no tienes sesiones' })).toBeVisible()
     await focusedSomewhere(page)
@@ -415,7 +419,7 @@ test.describe('criterion 3: deleting', () => {
     test(`a ${what === 'fail' ? 'failed' : 'unanswered'} deletion says so, and retrying ends with the set gone`, async ({ page }) => {
       await open(page)
       const deletes = await intercept(page, 'DELETE', (n) => (n === 1 ? what : 'go'))
-      await deleteButton(page).click()
+      await setAction(page, 'Borrar sesión')
       await confirm(page).click()
       await expect(dialog(page).getByText('No se ha confirmado el borrado')).toBeVisible()
       expect(await count('sets')).toBe(what === 'fail' ? 1 : 0)
@@ -430,7 +434,7 @@ test.describe('criterion 3: deleting', () => {
   test('a double confirm sends one deletion', async ({ page }) => {
     await open(page)
     const deletes = await intercept(page, 'DELETE', () => 'go')
-    await deleteButton(page).click()
+    await setAction(page, 'Borrar sesión')
     await confirm(page).dblclick()
     await expect(page).toHaveURL(`${WEB}/`)
     expect(deletes.count).toBe(1)
@@ -441,7 +445,7 @@ test.describe('criterion 3: deleting', () => {
     await createSet(page.request)
     await page.goto('/')
     await page.getByRole('link', { name: /Viernes en casa/ }).click()
-    await deleteButton(page).click()
+    await setAction(page, 'Borrar sesión')
     await expect(dialog(page)).toBeVisible()
     await page.goBack()
     await expect(page).toHaveURL(`${WEB}/`)
@@ -462,8 +466,8 @@ test.describe('criterion 3: deleting', () => {
     expect((await page.request.delete(`${WEB}/api/sets/${id}`, { headers: origin })).status()).toBe(404)
     await page.goto(`/sesiones/${id}`)
     await expect(page.getByRole('alert')).toContainText('No encontramos esta sesión')
-    await expect(renameButton(page)).toHaveCount(0)
-    await expect(deleteButton(page)).toHaveCount(0)
+    await expect(setDots(page)).toHaveCount(0)
+    await expect(setDots(page)).toHaveCount(0)
     expect((await sql('select name from sets')).map((r) => r.name)).toEqual(['Viernes en casa'])
   })
 })

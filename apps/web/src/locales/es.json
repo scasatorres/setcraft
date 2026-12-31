@@ -617,7 +617,7 @@
     },
     "export": {
       "open": "Exportar a Spotify",
-      "update": "Actualizar la lista",
+      "update": "Actualizar en Spotify",
       "updateTitle": "¿Actualizar la lista?",
       "creates": "Se crea una lista privada con {n} canciones en este orden. | Se crea una lista privada con {n} canción. | Se crea una lista privada con {n} canciones en este orden.",
       "gaps": "Los {n} huecos no se exportan. | El hueco no se exporta. | Los {n} huecos no se exportan.",
@@ -627,7 +627,7 @@
       "cancel": "Cancelar",
       "sending": "Exportando {n} canciones… | Exportando {n} canción… | Exportando {n} canciones…",
       "progress": "Exportación",
-      "retry": "Reintentar",
+      "retry": "Reintentar exportación",
       "created": {
         "title": "Lista creada en Spotify",
         "text": "«{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canción. Ya puedes cargarla en rekordbox. | «{name}», privada, con {n} canciones. Ya puedes cargarla en rekordbox.",
@@ -648,8 +648,7 @@
       },
       "gone": {
         "title": "La lista ya no está en Spotify",
-        "text": "Parece que la borraste. Puedes crear otra con la sesión actual.",
-        "create": "Crear otra lista"
+        "text": "Parece que la borraste. Puedes crear otra con la sesión actual."
       },
       "partial": {
         "title": "La exportación se quedó a medias",
@@ -695,7 +694,12 @@
       "incomplete": {
         "counted": "La lista está incompleta: solo hay confirmación de {added} de {total} canciones. No la cargues en rekordbox hasta completarla.",
         "text": "La lista está incompleta. No la cargues en rekordbox hasta completarla."
-      }
+      },
+      "updateConfirm": "Actualizar la lista",
+      "updateHint": "Sustituye tu lista privada",
+      "openList": "Abrir lista en Spotify",
+      "createHint": "Crea una lista privada en tu cuenta",
+      "retryHint": "Completa la misma lista, sin duplicar"
     },
     "detail": {
       "open": "Ver la ficha de {title}",
@@ -713,6 +717,10 @@
       "first": "Abre la sesión",
       "afterGap": "Viene después de un hueco",
       "from": "Desde «{title}»"
+    },
+    "menu": {
+      "open": "Más acciones de la sesión",
+      "tip": "Más acciones"
     }
   },
   "artists": {
