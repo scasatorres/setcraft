@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import playwright from '../playwright.config'
 
 interface Job {
   needs?: string | string[]
@@ -12,7 +11,7 @@ interface Job {
   uses?: string
   environment?: string
   'timeout-minutes'?: number
-  strategy?: { matrix: { include: { projects: string }[] } }
+  strategy?: { matrix: { shard: number[] } }
   secrets?: unknown
   permissions?: Record<string, string>
   steps?: { uses?: string; run?: string; env?: Record<string, string> }[]
@@ -64,13 +63,14 @@ describe('checks', () => {
     for (const job of Object.values(jobs)) expect(job['timeout-minutes']).toBe(10)
   })
 
-  it('runs every Playwright project in exactly one job of the matrix', () => {
-    const run = jobs.e2e.strategy!.matrix.include.flatMap(({ projects }) =>
-      [...projects.matchAll(/--project=(\S+)/g)].map(([, name]) => name),
-    )
+  it('runs every browser test in exactly one shard of the matrix', () => {
+    const { shard } = jobs.e2e.strategy!.matrix
+    const run = jobs.e2e.steps!.at(-1)!.run
 
-    expect(run.sort()).toEqual(playwright.projects!.map(({ name }) => name).sort())
-    expect(jobs.e2e.steps!.at(-1)!.run).toContain('playwright test ${{ matrix.projects }}')
+    // The total is the number of jobs, so the list has to count from 1 without gaps.
+    expect(shard).toEqual(shard.map((_, index) => index + 1))
+    expect(run).toContain('playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}')
+    expect(run).not.toContain('--project')
   })
 })
 

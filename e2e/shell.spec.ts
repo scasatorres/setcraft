@@ -552,3 +552,17 @@ test.describe('tooltips', () => {
     })
   })
 })
+
+test('focus ring: not after a click, there again with the keyboard', async ({ page }) => {
+  await signIn(page.request)
+  await page.setViewportSize(PHONE)
+  await page.goto('/cuenta')
+  const ringed = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)
+  await openMenu(page)
+  expect(await ringed()).toBe('none')
+  await page.keyboard.press('Shift')
+  await page.keyboard.press('Control+a')
+  expect(await ringed()).toBe('none')
+  await page.keyboard.press('Tab')
+  expect(await ringed()).toBe('solid')
+})
