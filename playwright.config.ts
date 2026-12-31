@@ -47,7 +47,7 @@ export default defineConfig({
     ...(process.env.E2E_ENGINES
       ? (['Desktop Safari', 'Desktop Firefox'] as const).map((device) => ({
           name: device === 'Desktop Safari' ? 'webkit' : 'firefox',
-          testMatch: /simple-screens\.spec\.ts/,
+          testMatch: /(simple-screens|move)\.spec\.ts/,
           use: { ...devices[device] },
         }))
       : []),
