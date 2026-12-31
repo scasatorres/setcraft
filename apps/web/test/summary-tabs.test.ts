@@ -246,6 +246,18 @@ describe('a review that does not fit', () => {
     expect(inSight(view)).toBe(3)
   })
 
+  it('does not lose the focus when the control that had it goes', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    ;(view.get('[data-more]').element as HTMLElement).focus()
+
+    await view.setProps({ phases: [{ ...long[0]!, entries: long[0]!.entries.slice(0, 3) }] })
+
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
+    await vi.waitFor(() => expect(document.activeElement).toBe(tab(view, 'review').element))
+  })
+
   it('keeps the dialog modal and in place when the panel is moved', async () => {
     shortPage()
     const Moved = defineComponent({

@@ -7,7 +7,7 @@ const CONTROL = 44
  * How many items of a list fit in a box of fixed height, leaving room under them for the control
  * that shows the rest. `undefined` while they all fit, as when the box grows with them.
  */
-export function useFitCount(root: Ref<HTMLElement | null>, box: () => HTMLElement | null | undefined, changes: () => unknown) {
+export function useFitCount(root: Ref<HTMLElement | null>, box: () => HTMLElement | null | undefined, changes: () => unknown, lost: () => void) {
   const count = ref<number>()
   let frame = 0
   const observed = new Set<Element>()
@@ -54,6 +54,8 @@ export function useFitCount(root: Ref<HTMLElement | null>, box: () => HTMLElemen
     // What had the focus may be among what is put away.
     const item = held && element.contains(held) ? held.closest('li') : null
     if (item && item.style.display === 'none') element.querySelector<HTMLElement>('[data-more]')?.focus()
+    // All fit and the control went with the focus on it.
+    if (held?.matches('[data-more]') && !held.isConnected) lost()
   }
 
   function later() {

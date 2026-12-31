@@ -100,6 +100,7 @@ function useCapped(id: Listed, total: () => number) {
     root,
     () => root.value?.querySelector<HTMLElement>(`[data-page="${id}"]`),
     () => [reviewed.value, data.value.artists, locale.value],
+    focusTab,
   )
   return { shown, hidden: computed(() => (shown.value === undefined ? 0 : Math.max(0, total() - shown.value))) }
 }
@@ -129,7 +130,11 @@ async function closeListed() {
   listing.value = undefined
   await nextTick()
   // With the window resized meanwhile all may fit: what opened the dialog is gone.
-  if (!more?.isConnected) list.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+  if (!more?.isConnected) focusTab()
+}
+
+function focusTab() {
+  list.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
 }
 
 /** The dialog is left for the song: coming back, the focus returns to what opened it. */
