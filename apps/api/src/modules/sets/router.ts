@@ -199,9 +199,11 @@ async function rewrite(tx: Transaction, setId: string, entries: Omit<typeof setT
 
 /** The minutes a phase was made with grow, or shrink, by those of one track. */
 async function stretch(tx: Transaction, setId: string, phase: number, minutes: number) {
+  // The same whole minutes both ways, or a half would not come back.
+  const whole = Math.sign(minutes) * Math.round(Math.abs(minutes))
   await tx
     .update(setPhases)
-    .set({ minutes: sql`greatest(0, ${setPhases.minutes} + ${Math.round(minutes)}::int)` })
+    .set({ minutes: sql`greatest(0, ${setPhases.minutes} + ${whole}::int)` })
     .where(and(eq(setPhases.setId, setId), eq(setPhases.position, phase)))
 }
 

@@ -454,6 +454,20 @@ describe('adding a must-have to a saved set', () => {
     expect(await stored(set)).toEqual(rows)
   })
 
+  it('gives back the same minutes on undoing when a track counts for half a minute more', async () => {
+    const cookie = await signIn()
+    const id = await chosen(cookie, 'half', 150)
+    const set = await made(cookie, { trackMinutes: 3.5 })
+    const minutes = (of: SetDetail) => of.phases.map((phase) => phase.minutes)
+
+    const result = await added(cookie, set, id)
+
+    expect(result.done).toBe('inserted')
+    expect(result.set.duration).toBe(set.duration + 4)
+    const back = await undone(cookie, result.set, result.entryId, 'inserted')
+    expect(minutes(back)).toEqual(minutes(set))
+  })
+
   it('goes to the gap it was asked from, and marks the jump', async () => {
     const cookie = await signIn()
     const id = await chosen(cookie, 'jump', 150)
