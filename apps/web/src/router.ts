@@ -40,10 +40,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     }
     const session = useSessionStore()
     // A step inside a set, as opening a song on a phone, does not wait for the server: the focus and
-    // the keys that follow would be lost meanwhile. The session is renewed all the same.
+    // the keys that follow would be lost meanwhile. The session is renewed all the same, and the access
+    // screen follows if it turns out to be over.
     const within = to.matched[0] === from.matched[0] && to.params.id !== undefined && to.params.id === from.params.id
     if (within && session.status === 'signedIn') {
-      void session.load()
+      void session.load().then(() => {
+        const over = session.status === 'expired' || session.status === 'signedOut'
+        if (over && router.currentRoute.value.meta.signedIn) void router.push('/entrar')
+      })
       return true
     }
     await session.load()
