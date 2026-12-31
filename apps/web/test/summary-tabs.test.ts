@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import type { SetDetail, SetEntry } from '@setcraft/shared'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SummaryTabs from '../src/components/SummaryTabs.vue'
 import { createAppI18n } from '../src/i18n'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
@@ -68,7 +70,7 @@ function panel(locale = 'es', over: SetDetail['phases'] = phases) {
   return mount(SummaryTabs, {
     attachTo: document.body,
     props: { phases: over, references, minutes: 4, allowRepeated: false },
-    global: { plugins: [createAppI18n()] },
+    global: { plugins: [createAppI18n(), createPinia()] },
   })
 }
 
@@ -178,5 +180,77 @@ describe('the panel of a set', () => {
     expect(page(view, 'review').text()).toContain('Nada que revisar')
     expect(page(view, 'tempo').text()).toContain('No hay saltos que comparar.')
     expect(page(view, 'keys').text()).toContain('No hay transiciones con tonalidad que comparar.')
+  })
+})
+
+/** The review page is 150px tall, each of its lines 50px. happy-dom lays nothing out. */
+function shortPage() {
+  const isReview = (element: Element) => element.getAttribute('data-page') === 'review'
+  const lines = (element: Element) => element.querySelectorAll('li').length
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+    return isReview(this) ? 150 : 0
+  })
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+    return isReview(this) ? lines(this) * 50 : 0
+  })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const at = this.tagName === 'LI' ? [...this.parentElement!.children].indexOf(this) + 1 : 3
+    return { bottom: at * 50 } as DOMRect
+  })
+}
+
+describe('a review that does not fit', () => {
+  /** Twelve songs without BPM, all with the same title and artist. */
+  const long: SetDetail['phases'] = [{ ...phases[0]!, entries: Array.from({ length: 12 }, (_, i) => track(i, { bpm: null })) }]
+  const inSight = (view: VueWrapper) =>
+    page(view, 'review').findAll('li').filter((item) => (item.element as HTMLElement).style.display !== 'none').length
+
+  it('shows what fits and says how many more there are', async () => {
+    shortPage()
+    const view = panel('es', long)
+
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    expect(inSight(view)).toBe(2)
+    expect(view.get('[data-more]').text()).toBe('Ver 10 más')
+    expect(flat(tab(view, 'review').text())).toBe('12Revisar')
+  })
+
+  it('lists them all in a dialog, and coming from it the focus goes back to what opened it', async () => {
+    shortPage()
+    const view = panel('en', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    const more = view.get('[data-more]')
+    expect(more.text()).toBe('See 10 more')
+
+    await more.trigger('click')
+    await flushPromises()
+    const listed = view.get('dialog').findAll('[data-review]')
+    expect(listed).toHaveLength(12)
+    await listed[11]!.trigger('click')
+
+    expect(view.emitted('open')).toEqual([[entryId(11), more.element]])
+    expect(view.find('dialog').exists()).toBe(false)
+  })
+
+  it('shows them all again once they fit', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+
+    await view.setProps({ phases: [{ ...long[0]!, entries: long[0]!.entries.slice(0, 3) }] })
+
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
+    expect(inSight(view)).toBe(3)
+  })
+
+  it('lists them all on a phone, also after being cut on a desktop', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+
+    await view.setProps({ swipeable: true })
+
+    expect(view.find('[data-more]').exists()).toBe(false)
+    expect(inSight(view)).toBe(12)
   })
 })

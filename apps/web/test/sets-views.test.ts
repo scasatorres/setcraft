@@ -789,6 +789,25 @@ describe('editing a set', () => {
       await flushPromises()
       expect(openHeads(view)).toEqual(['false', 'true'])
     })
+
+    it('keeps the title of the graph while dragging over another phase', async () => {
+      const { view } = await edit(vi.fn())
+      const title = () => view.get('[data-graph-title]').text()
+      const before = title()
+      expect(before).toMatch(/^Calentamiento: /)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      const drop = dragFirstOver(view, 1)
+      vi.advanceTimersByTime(600)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(title()).toBe(before)
+
+      drop({ type: 'pointercancel' })
+      await flushPromises()
+      expect(title()).toMatch(/^Subida: /)
+    })
   })
 
   it('pins and unpins, sending the revision it saw', async () => {
@@ -1749,6 +1768,20 @@ describe('the corrections of the account', () => {
 })
 
 describe('opening a song from the graph', () => {
+  // happy-dom lays nothing out: what is checked is what the low desktop window is given.
+  it('keeps the column of the graph in sight on a low desktop window, scrolling on its own', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    expect(view.get('section[aria-label="Resumen"]').classes()).toEqual(
+      expect.arrayContaining([
+        'short:sticky',
+        'short:top-4',
+        'short:max-h-[calc(100dvh-var(--sp-20))]',
+        'short:overflow-y-auto',
+      ]),
+    )
+  })
+
   async function onScreen(wide: boolean) {
     vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
     const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))

@@ -147,7 +147,7 @@ test('3, 4: warnings and gaps on screen are exactly those of the set', async ({ 
   const main = page.locator('main')
   expect(await countByPhase(page, main.getByText('Hueco de unos 4 minutos'))).toBe(set.gaps.length)
   expect(await countByPhase(page, main.getByText(/(Salto forzado|Chocan las tonalidades)/))).toBe(set.warned.length)
-  await expect(main.getByText(new RegExp(`(?<!\\d)${set.warned.length} transici(ón|ones) con aviso`))).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: /^Antes de/ })).toHaveCount(set.warned.length)
   expect(await countByPhase(page, main.getByText(/entre \d+ y \d+ BPM/))).toBeGreaterThan(0)
   await noOverflow(page)
   await shot(page, 'sesion-avisos-hueco')

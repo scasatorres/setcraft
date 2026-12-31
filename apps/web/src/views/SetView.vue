@@ -147,6 +147,14 @@ function revealSong() {
   graph.reveal(region.value?.querySelector('[data-deck]')?.closest('[data-phase-card]'))
 }
 
+/** A window where the page does not scroll: what the panel cannot give room to goes elsewhere. */
+const fitMedia = matchMedia('(min-width: 64rem) and (min-height: 34rem)')
+const fit = ref(fitMedia.matches)
+const onHeight = () => (fit.value = fitMedia.matches)
+fitMedia.addEventListener('change', onHeight)
+onUnmounted(() => fitMedia.removeEventListener('change', onHeight))
+const lineSlot = useTemplateRef<HTMLElement>('lineSlot')
+const exportedSlot = useTemplateRef<HTMLElement>('exportedSlot')
 // Crossing the breakpoint moves the open detail: the focus inside it goes along. The main
 // action of the set is only in its row on wide screens: below, the menu has it.
 async function onWidth() {
@@ -507,6 +515,7 @@ onMounted(async () => {
             {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
           </p>
         </div>
+        <div ref="lineSlot" class="flex w-72 min-w-0 flex-col gap-1 empty:hidden *:py-1" />
         <component
           :is="primary.href ? 'a' : 'button'"
           v-if="primary"
@@ -542,15 +551,22 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- On a desktop window the two columns share its height: the page does not scroll. -->
+      <!-- On a desktop window the two columns share its height: the page does not scroll. On a low
+           one it does, and the column of the graph stays in sight, scrolling on its own. -->
       <div class="max-lg:flex max-lg:flex-col max-lg:gap-4 lg:grid lg:items-start lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
         <!-- The room for the focus rings of what scrolls in it is its own: nothing sticks out sideways. -->
-        <section class="flex min-w-0 flex-col gap-4 max-lg:contents fit:-mx-1.5 fit:min-h-0 fit:px-1.5 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2" :aria-label="t('set.summaryLabel')">
-          <SetLine
-            v-if="set.missingArtists.length"
-            :title="t('set.incomplete.line')"
-            :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
-          />
+        <section
+          class="flex min-w-0 flex-col gap-4 max-lg:contents fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
+          :aria-label="t('set.summaryLabel')"
+        >
+          <!-- Without page scroll it is in the name row: the column has no height to give. -->
+          <Teleport :to="lineSlot" :disabled="!fit || !lineSlot">
+            <SetLine
+              v-if="set.missingArtists.length"
+              :title="t('set.incomplete.line')"
+              :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
+            />
+          </Teleport>
           <!-- What is under it takes what it needs, and the graph gives it up, down to a limit. -->
           <!-- On a phone it sticks under the name and shrinks to a strip. -->
           <div
@@ -566,7 +582,7 @@ onMounted(async () => {
             >
               <SessionGraph
                 :key="set.id"
-                class="max-lg:h-full fit:min-h-45 fit:flex-[0_100_max(230px,min(46%,100%_-_346px))]"
+                class="max-lg:h-full fit:min-h-45 fit:flex-[0_10000_max(230px,min(46%,100%_-_346px))] short:shrink-0"
                 :phases="set.phases"
                 :bpm="set.bpm"
                 :lit="openPhase"
@@ -590,6 +606,7 @@ onMounted(async () => {
               :exported="set.export"
               :busy="editing || grabbed"
               :covered="covered"
+              :exported-to="fit ? exportedSlot : null"
               @done="set.export = $event"
               @finished="focusTrigger"
               @reread="rereadExport"
@@ -608,7 +625,11 @@ onMounted(async () => {
                 :allow-repeated="set.settings.allowRepeated"
                 :swipeable="!wide"
                 @open="openFromSummary"
-              />
+              >
+                <template #exported>
+                  <div ref="exportedSlot" class="empty:hidden" />
+                </template>
+              </SummaryTabs>
             </Teleport>
           </div>
         </section>

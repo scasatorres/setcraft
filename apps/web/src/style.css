@@ -5,6 +5,8 @@
 @custom-variant opaque (&:where([data-glass='off'], [data-glass='off'] *));
 /* A desktop window tall enough for the screens that do not scroll the page. */
 @custom-variant fit (@media (width >= 64rem) and (height >= 34rem));
+/* A desktop width too low for that: the page scrolls. */
+@custom-variant short (@media (width >= 64rem) and (height < 34rem));
 
 /* Tokens of DESIGN.md. */
 :root {
