@@ -31,7 +31,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     ],
   })
 
-  router.beforeEach(async (to) => {
+  router.beforeEach(async (to, from) => {
     if (to.path === '/estado') return true
     // The code leaves the address at once; the access screen takes it from there.
     if (to.path === '/invitacion') {
@@ -39,6 +39,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       return { path: '/entrar', query, replace: true }
     }
     const session = useSessionStore()
+    // A step inside a set, as opening a song on a phone, does not wait for the server: the focus and
+    // the keys that follow would be lost meanwhile. The session is renewed all the same.
+    const within = to.matched[0] === from.matched[0] && to.params.id !== undefined && to.params.id === from.params.id
+    if (within && session.status === 'signedIn') {
+      void session.load()
+      return true
+    }
     await session.load()
     if (to.meta.signedIn && session.status !== 'signedIn') return '/entrar'
     if (to.meta.ownerOnly && session.role !== 'owner') return '/'

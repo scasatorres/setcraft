@@ -88,9 +88,11 @@ async function open({ wide = false, warned = true, from = '/' as string | null, 
     },
   }))
   let answer: object = made(warned)
-  vi.stubGlobal('fetch', async (url: string) =>
-    Response.json(url === '/api/me' ? { role: 'member' } : url === '/api/sets' ? { sets: [] } : answer),
-  )
+  let held = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (held && url === '/api/me') return new Promise<Response>(() => {})
+    return Response.json(url === '/api/me' ? { role: 'member' } : url === '/api/sets' ? { sets: [] } : answer)
+  })
   const pinia = createPinia()
   setActivePinia(pinia)
   window.history.replaceState(null, '', from ?? path)
@@ -124,7 +126,9 @@ async function open({ wide = false, warned = true, from = '/' as string | null, 
   }
   /** What the server says from now on. */
   const answers = (next: object) => (answer = next)
-  return { view, router, pinia, $, url, click, back, key, openSong, shows, resize, answers }
+  /** From now on the server does not answer about the session. */
+  const holdSession = () => (held = true)
+  return { view, router, pinia, $, url, click, back, key, openSong, shows, resize, answers, holdSession }
 }
 
 const song = (n: number) => `${set}?cancion=${entryId(n)}`
@@ -314,6 +318,35 @@ describe('the song deck', () => {
     expect(url()).toBe(set)
     await back()
     expect(url()).toBe('/')
+  })
+})
+
+describe('the song deck with a slow server', () => {
+  const graph = '[role="slider"][aria-valuemax="4"]'
+
+  it('stays closed with Escape right after opening it from the graph', async () => {
+    const { $, url, key, holdSession } = await open()
+    holdSession()
+    $(graph)!.focus()
+
+    await key(graph, 'Enter')
+    expect(url()).toBe(song(0))
+    await key(graph, 'Escape')
+
+    expect(opened()).toEqual([])
+    expect(url()).toBe(set)
+  })
+
+  it('does not leave the focus on the page while changing song with its button', async () => {
+    const { $, url, click, openSong, holdSession } = await open()
+    await openSong(0)
+    holdSession()
+
+    await click('[data-deck-step="1"]')
+
+    expect(url()).toBe(song(1))
+    expect(opened()).toEqual([entryId(1)])
+    expect(document.activeElement).toBe($('[data-deck-step="1"]'))
   })
 })
 
