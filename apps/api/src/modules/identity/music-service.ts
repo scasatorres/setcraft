@@ -9,6 +9,13 @@ export interface MusicService {
   searchArtists(accessToken: string, query: string): Promise<FoundArtist[]>
 }
 
+/** What choosing single tracks needs from it. */
+export interface MusicTracks {
+  searchTracks(accessToken: string, query: string): Promise<FoundTrack[]>
+  /** The recording code of a track, which other catalogs also know it by. */
+  trackIsrc(accessToken: string, trackId: string): Promise<string | null>
+}
+
 /** What exporting needs from it. */
 export interface MusicPlaylists {
   /** A new, empty and private playlist of the user; returns its identifier. */
@@ -39,6 +46,12 @@ export interface RefreshedTokens {
 export interface FoundArtist {
   id: string
   name: string
+}
+
+export interface FoundTrack {
+  id: string
+  title: string
+  artists: string[]
 }
 
 /**

@@ -16,6 +16,11 @@ export interface TrackFeatures {
   features(trackIds: string[], deadline: Deadline): Promise<Map<string, Features>>
 }
 
+export interface TrackLookup {
+  /** The track the source knows by that Spotify ID or ISRC, or null. */
+  track(ref: string, deadline: Deadline): Promise<(SourceTrack & { features: Features | null }) | null>
+}
+
 export interface SourceArtist {
   spotifyId: string
   /** Identifier of the source, needed to ask it for the tracks. */

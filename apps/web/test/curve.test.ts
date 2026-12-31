@@ -6,6 +6,7 @@ const track = (position: number, bpm: number | null, energy: number | null, warn
   type: 'track',
   id: `t${position}`,
   pinned: false,
+  mustHave: false,
   position,
   title: 'Same title',
   artists: ['One'], artistIds: [],

@@ -71,6 +71,14 @@ createServer((request, response) => {
     }
     if (url.pathname === '/v1/search') {
       const q = url.searchParams.get('q')
+      if (url.searchParams.get('type') === 'track') {
+        const tracks = [1, 2].map((n) => ({
+          id: createHash('sha1').update(`${q}:track:${n}`).digest('hex').slice(0, 22),
+          name: `${q} ${n}`,
+          artists: [{ name: `Autor de ${q}` }],
+        }))
+        return json(mode.searchStatus, { tracks: { items: q === 'nadie' ? [] : tracks } })
+      }
       // `nadie` finds nothing; the last result is an artist the catalog has no tracks of.
       const found = [1, 2].map((n) => ({
         id: createHash('sha1').update(`${q}:${n}`).digest('hex').slice(0, 22),

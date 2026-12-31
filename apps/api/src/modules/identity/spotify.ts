@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MusicServiceError, type MusicPlaylists, type MusicService } from './music-service'
+import { MusicServiceError, type MusicPlaylists, type MusicService, type MusicTracks } from './music-service'
 
 export const SPOTIFY_ACCOUNTS_URL = 'https://accounts.spotify.com'
 export const SPOTIFY_API_URL = 'https://api.spotify.com'
@@ -22,6 +22,15 @@ const refreshSchema = z.object({
 })
 const searchSchema = z.object({ artists: z.object({ items: z.array(z.unknown()) }) })
 const artistSchema = z.object({ id: z.string().regex(/^[0-9A-Za-z]{22}$/), name: z.string().trim().min(1) })
+const trackSearchSchema = z.object({ tracks: z.object({ items: z.array(z.unknown()) }) })
+const trackSchema = z.object({
+  id: z.string().regex(/^[0-9A-Za-z]{22}$/),
+  name: z.string().trim().min(1),
+  artists: z.array(z.object({ name: z.string().trim().min(1) })).min(1),
+})
+const isrcSchema = z.object({
+  external_ids: z.object({ isrc: z.string().optional().catch(undefined) }).optional().catch(undefined),
+})
 /** Spotify admits no more per request. */
 const SEARCH_LIMIT = '10'
 const playlistSchema = z.object({ id: z.string().regex(/^[0-9A-Za-z]+$/) })
@@ -52,7 +61,7 @@ async function call<T>(step: string, schema: z.ZodType<T>, url: string, init: Re
     const reason =
       step === 'profile' && response.status === 403
         ? 'not_registered'
-        : step === 'search' && response.status === 401
+        : (step === 'search' || step === 'track') && response.status === 401
           ? 'unauthorized'
           : (body as { error?: unknown } | null | undefined)?.error === 'invalid_grant'
             ? 'revoked'
@@ -108,7 +117,7 @@ export function spotifyMusicService(options: {
   clientId: string
   accountsUrl: string
   apiUrl: string
-}): MusicService & MusicPlaylists {
+}): MusicService & MusicPlaylists & MusicTracks {
   const { clientId, accountsUrl, apiUrl } = options
   const playlist = (id: string) => `${apiUrl}/v1/playlists/${encodeURIComponent(id)}`
   return {
@@ -223,6 +232,26 @@ export function spotifyMusicService(options: {
         const artist = artistSchema.safeParse(item)
         return artist.success ? [artist.data] : []
       })
+    },
+
+    async searchTracks(accessToken, query) {
+      const search = new URLSearchParams({ q: query, type: 'track', limit: SEARCH_LIMIT })
+      const found = await call('search', trackSearchSchema, `${apiUrl}/v1/search?${search}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      return found.tracks.items.flatMap((item) => {
+        const track = trackSchema.safeParse(item)
+        if (!track.success) return []
+        const { id, name, artists } = track.data
+        return [{ id, title: name, artists: artists.map((artist) => artist.name) }]
+      })
+    },
+
+    async trackIsrc(accessToken, trackId) {
+      const found = await call('track', isrcSchema, `${apiUrl}/v1/tracks/${encodeURIComponent(trackId)}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      return found.external_ids?.isrc ?? null
     },
   }
 }

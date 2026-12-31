@@ -48,6 +48,7 @@ function source(tracks: (artist: string) => SourceTrack[], features = (ids: stri
   return {
     artists: async (ids: string[]) => ids.map((id) => ({ spotifyId: id, sourceId: id, name: id })),
     tracks: async (id: string) => tracks(id),
+    track: async () => null,
     features: async (ids: string[]) => new Map(features(ids).map((id) => [id, data])),
   }
 }

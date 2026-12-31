@@ -11,16 +11,21 @@ import {
   generationLimit,
   identityRouter,
   requireUser,
+  trackSearch,
   userLimit,
   userPlaylists,
   type IdentityOptions,
+  type MusicService,
+  type MusicTracks,
 } from './modules/identity'
-import { artistsRouter, bansRouter, correctionsRouter, setsRouter } from './modules/sets'
+import { artistsRouter, bansRouter, correctionsRouter, setsRouter, tracksRouter } from './modules/sets'
 
 const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
 export interface AppOptions extends IdentityOptions {
   reccoBeatsUrl?: string
+  /** Replaces Spotify in the search of single tracks, in tests. */
+  musicTracks?: MusicTracks & Pick<MusicService, 'refreshTokens'>
 }
 
 export function createApp(pool: Pool, options: AppOptions = {}) {
@@ -65,6 +70,18 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
     app.use('/api/bans', bansRouter({ db, requireUser: signedIn }))
     app.use('/api/corrections', correctionsRouter({ db, requireUser: signedIn }))
+    const { search, isrc } = trackSearch(db, auth, options.musicTracks)
+    app.use(
+      '/api/tracks',
+      tracksRouter({
+        catalog,
+        requireUser: signedIn,
+        search,
+        isrc,
+        searchLimit: userLimit(db, 'trackSearch'),
+        addLimit: userLimit(db, 'track'),
+      }),
+    )
     app.use(
       '/api/artists',
       artistsRouter({
@@ -77,7 +94,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
       }),
     )
   } else {
-    app.use(['/api/sets', '/api/artists', '/api/bans', '/api/corrections'], (_request, response) => {
+    app.use(['/api/sets', '/api/tracks', '/api/artists', '/api/bans', '/api/corrections'], (_request, response) => {
       response.status(503).json({ error: 'login_unavailable' })
     })
   }

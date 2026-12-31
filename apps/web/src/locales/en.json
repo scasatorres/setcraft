@@ -305,6 +305,7 @@
     "close": "Closing"
   },
   "create": {
+    "checkingTrack": "Checking a track. You can create the set when it is done.",
     "checkingArtist": "Checking an artist. You can create the set when it finishes.",
     "title": "Create set",
     "profile": "Profile",
@@ -368,7 +369,7 @@
     "allowRepeated": "Allow repeated songs",
     "allowRepeatedHint": "Songs that are already in your other sets.",
     "midKnown": "Medium",
-    "popularitySentence": "And {popularity} popularity",
+    "extrasSentence": "And {mustHaves}, {popularity} popularity",
     "chooseArtists": "Choose at least {min} artists",
     "sentence": "A set of {duration} of {profile} at {bpm} with {artists}",
     "token": {
@@ -377,6 +378,8 @@
       "bpm": "{n} BPM",
       "artists": "{n} artists | {n} artist | {n} artists",
       "ownArtists": "your artists",
+      "mustHaves": "{n} must-haves | {n} must-have | {n} must-haves",
+      "noMustHaves": "no must-haves",
       "popularity": "Popularity: {word}"
     },
     "startsAt": "Starts at {bpm} BPM",
@@ -393,6 +396,7 @@
     "splitTap": "Tap a phase to adjust it."
   },
   "set": {
+    "mustHave": "Must-have",
     "pages": {
       "label": "Session pages",
       "phases": "Phases and songs",
@@ -817,6 +821,49 @@
         "pinned": "pinned tracks | pinned track | pinned tracks"
       }
     }
+  },
+  "mustHaves": {
+    "add": "Add",
+    "addOf": "Add {title}",
+    "checking": "Checking…",
+    "checkingOf": "Checking {title}",
+    "already": "Added",
+    "alreadyOf": "Added: {title}",
+    "added": "You added {title}.",
+    "removed": "You removed {title}.",
+    "title": "Must-haves",
+    "hint": "Tracks that are in for sure. The app fills the rest.",
+    "search": "Find a track on Spotify",
+    "placeholder": "Title or artist",
+    "none": "No tracks match that. Try the title or the artist.",
+    "chosen": "{n} must-haves chosen | {n} must-have chosen | {n} must-haves chosen",
+    "removeOf": "Remove the must-have {title}",
+    "full": "You have {max} must-haves, the most there can be.",
+    "searchFailed": {
+      "title": "The search is not responding",
+      "text": "You can create the set without must-haves, or search again in a few seconds."
+    },
+    "permission": "Sign in again to search and add tracks.",
+    "addFailures": {
+      "data": {
+        "title": "“{title}” cannot be added",
+        "text": "We have no data for this track. Try another one."
+      },
+      "limit": {
+        "title": "Too many tracks in a row",
+        "text": "Wait a few minutes and add it again."
+      },
+      "failed": {
+        "title": "“{title}” could not be added",
+        "text": "Try again in a few seconds."
+      }
+    },
+    "over": {
+      "title": "The must-haves run past the duration",
+      "text": "{n} must-haves add up to about {minutes} min and you asked for {duration} min. All are in and the set will be longer. | {n} must-have adds up to about {minutes} min and you asked for {duration} min. It is in and the set will be longer. | {n} must-haves add up to about {minutes} min and you asked for {duration} min. All are in and the set will be longer.",
+      "short": "The must-haves run past the duration: all are in and the set will be longer."
+    },
+    "attribution": "Tracks from Spotify."
   },
   "artists": {
     "title": "Reference artists",

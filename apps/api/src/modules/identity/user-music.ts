@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { spotifyTokens } from '../../db/schema'
 import { createVault } from './crypto'
-import { MusicServiceError, type FoundArtist, type MusicPlaylists, type MusicService } from './music-service'
+import {
+  MusicServiceError,
+  type FoundArtist,
+  type MusicPlaylists,
+  type MusicService,
+  type MusicTracks,
+} from './music-service'
 import type { AuthConfig } from './router'
 import { SCOPE, spotifyMusicService } from './spotify'
 
@@ -15,7 +21,7 @@ const PATIENCE = 12_000
  * Calls the provider as a user. The tokens never leave this module: an expired one
  * is renewed here.
  */
-function asUser(db: NodePgDatabase, auth: AuthConfig, music: MusicService) {
+function asUser(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 'refreshTokens'>) {
   const vault = createVault(auth.appSecret)
   const ended = () => new MusicServiceError('revoked', 'No usable permission is stored')
 
@@ -85,6 +91,18 @@ export function artistSearch(db: NodePgDatabase, auth: AuthConfig, music: MusicS
   const run = asUser(db, auth, music)
   return (userId: string, query: string): Promise<FoundArtist[]> =>
     run(userId, (token) => music.searchArtists(token, query))
+}
+
+export function trackSearch(
+  db: NodePgDatabase,
+  auth: AuthConfig,
+  music: MusicTracks & Pick<MusicService, 'refreshTokens'> = spotifyMusicService(auth),
+) {
+  const run = asUser(db, auth, music)
+  return {
+    search: (userId: string, query: string) => run(userId, (token) => music.searchTracks(token, query)),
+    isrc: (userId: string, trackId: string) => run(userId, (token) => music.trackIsrc(token, trackId)),
+  }
 }
 
 /**

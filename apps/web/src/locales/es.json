@@ -305,6 +305,7 @@
     "close": "Cierre"
   },
   "create": {
+    "checkingTrack": "Comprobando una canción. Podrás crear la sesión cuando termine.",
     "checkingArtist": "Comprobando un artista. Podrás crear la sesión cuando termine.",
     "title": "Crear sesión",
     "profile": "Perfil",
@@ -368,7 +369,7 @@
     "allowRepeated": "Permitir canciones repetidas",
     "allowRepeatedHint": "Canciones que ya están en otras sesiones tuyas.",
     "midKnown": "Media",
-    "popularitySentence": "Y popularidad {popularity}",
+    "extrasSentence": "Y {mustHaves}, popularidad {popularity}",
     "chooseArtists": "Elige al menos {min} artistas",
     "sentence": "Una sesión de {duration} de {profile} a {bpm} con {artists}",
     "token": {
@@ -377,6 +378,8 @@
       "bpm": "{n} BPM",
       "artists": "{n} artistas | {n} artista | {n} artistas",
       "ownArtists": "tus artistas",
+      "mustHaves": "{n} imprescindibles | {n} imprescindible | {n} imprescindibles",
+      "noMustHaves": "sin imprescindibles",
       "popularity": "Popularidad: {word}"
     },
     "startsAt": "Empieza en {bpm} BPM",
@@ -393,6 +396,7 @@
     "splitTap": "Toca una fase para ajustarla."
   },
   "set": {
+    "mustHave": "Imprescindible",
     "pages": {
       "label": "Páginas de la sesión",
       "phases": "Fases y canciones",
@@ -817,6 +821,49 @@
         "pinned": "canciones fijadas | canción fijada | canciones fijadas"
       }
     }
+  },
+  "mustHaves": {
+    "add": "Añadir",
+    "addOf": "Añadir {title}",
+    "checking": "Comprobando…",
+    "checkingOf": "Comprobando {title}",
+    "already": "Añadida",
+    "alreadyOf": "Añadida: {title}",
+    "added": "Has añadido {title}.",
+    "removed": "Has quitado {title}.",
+    "title": "Imprescindibles",
+    "hint": "Canciones que entran sí o sí. La app rellena el resto.",
+    "search": "Buscar una canción en Spotify",
+    "placeholder": "Título o artista",
+    "none": "No hay canciones con ese texto. Prueba con el título o el artista.",
+    "chosen": "{n} imprescindibles elegidas | {n} imprescindible elegida | {n} imprescindibles elegidas",
+    "removeOf": "Quitar la imprescindible {title}",
+    "full": "Ya tienes {max} imprescindibles, el máximo.",
+    "searchFailed": {
+      "title": "La búsqueda no responde",
+      "text": "Puedes crear la sesión sin imprescindibles o volver a buscar en unos segundos."
+    },
+    "permission": "Entra de nuevo para buscar y añadir canciones.",
+    "addFailures": {
+      "data": {
+        "title": "No se puede añadir «{title}»",
+        "text": "No tenemos datos de esta canción. Prueba con otra."
+      },
+      "limit": {
+        "title": "Demasiadas canciones seguidas",
+        "text": "Espera unos minutos y vuelve a añadirla."
+      },
+      "failed": {
+        "title": "No se ha podido añadir «{title}»",
+        "text": "Vuelve a intentarlo en unos segundos."
+      }
+    },
+    "over": {
+      "title": "Las imprescindibles pasan de la duración",
+      "text": "{n} imprescindibles suman unos {minutes} min y pediste {duration} min. Entran todas y la sesión quedará más larga. | {n} imprescindible suma unos {minutes} min y pediste {duration} min. Entra y la sesión quedará más larga. | {n} imprescindibles suman unos {minutes} min y pediste {duration} min. Entran todas y la sesión quedará más larga.",
+      "short": "Las imprescindibles pasan de la duración: entran todas y la sesión quedará más larga."
+    },
+    "attribution": "Canciones de Spotify."
   },
   "artists": {
     "title": "Artistas de referencia",

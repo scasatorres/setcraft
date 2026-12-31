@@ -5,6 +5,7 @@ import {
   camelot,
   generateSet,
   moveEntry,
+  placeMustHaves,
   rankAlternatives,
   remainingMinutes,
   transition,
@@ -544,5 +545,63 @@ describe('corrected data', () => {
   it('gives back the data of the catalog, at the speed it was proposed', () => {
     expect(uncorrected({ bpm: 63, key: 9, mode: 0 }, 124)).toEqual({ bpm: 126, camelot: '8A' })
     expect(uncorrected({ bpm: null, key: null, mode: null }, 124)).toEqual({ bpm: null, camelot: null })
+  })
+})
+
+describe('tracks asked for', () => {
+  const house = { profile: 'house' as const, duration: 60, bpm: 126, candidates: plenty }
+  const place = (mustHaves: Candidate[], over: object = {}) => placeMustHaves({ ...house, mustHaves, ...over })
+  /** Which phase holds each one. */
+  const phaseOf = (placed: ReturnType<typeof place>, id: string) =>
+    placed.slots.findIndex((slots) => slots.some((slot) => slot?.id === id))
+  const held = (placed: ReturnType<typeof place>) => placed.slots.flat().flatMap((slot) => (slot ? [slot.id] : []))
+
+  it('puts each one where its BPM and energy fit, also written at half speed', () => {
+    // Warm-up starts at 121 and calm; the peak reaches 129 with the most energy.
+    const placed = place([
+      song('high', { bpm: 129, energy: 1 }),
+      song('low', { bpm: 121, energy: 0.2 }),
+      song('half', { bpm: 60.5, energy: 0.2 }),
+    ])
+
+    expect(phaseOf(placed, 'low')).toBe(0)
+    expect(phaseOf(placed, 'half')).toBe(0)
+    expect(placed.slots.flat().find((slot) => slot?.id === 'half')!.bpm).toBe(121)
+    expect(phaseOf(placed, 'high')).toBe(3)
+    expect(placed.duration).toBe(60)
+    expect(placed.slots.map((slots) => slots.length)).toEqual([3, 3, 3, 5, 1])
+  })
+
+  it('takes one without any data', () => {
+    expect(held(place([song('blank', { bpm: null, key: null, mode: null, energy: null })]))).toEqual(['blank'])
+  })
+
+  it('does not put two of an artist in a row while there is another place', () => {
+    const twins = ['a', 'b'].map((id) => song(id, { bpm: 121, energy: 0.2, artistIds: ['same'] }))
+
+    const flat = place(twins).slots.flat()
+    const [first, second] = flat.flatMap((slot, i) => (slot ? [i] : []))
+
+    expect(second! - first!).toBeGreaterThan(1)
+  })
+
+  it('grows the positions and the minutes when there are more than the duration takes', () => {
+    const many = Array.from({ length: 20 }, (_, i) => song(`m${i}`, { bpm: 121 + (i % 9) }))
+
+    const placed = place(many, { duration: 20 })
+
+    expect(held(placed).sort()).toEqual(many.map((m) => m.id).sort())
+    expect(placed.slots.flat()).toHaveLength(20)
+    expect(placed.duration).toBe(80)
+  })
+
+  it('gives the same set for the same input, whatever the order they were asked in', () => {
+    const chosen = [song('x', { bpm: 123 }), song('y', { bpm: 123 }), song('z', { bpm: 127 })]
+    const whole = (mustHaves: Candidate[]) =>
+      generateSet({ ...house, ...place(mustHaves), seed: 7, used: [] })
+
+    expect(whole(chosen)).toEqual(whole([...chosen].reverse()))
+    expect(trackIds(whole(chosen))).toEqual(expect.arrayContaining(['x', 'y', 'z']))
+    expect(new Set(trackIds(whole(chosen))).size).toBe(15)
   })
 })

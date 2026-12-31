@@ -10,12 +10,12 @@ export interface Token {
 const slots = ['duration', 'profile', 'bpm', 'artists'] as const
 
 defineProps<{
-  tokens: Record<(typeof slots)[number], Token> & { popularity: Token & { word: string } }
+  tokens: Record<(typeof slots)[number] | 'mustHaves', Token> & { popularity: Token & { word: string } }
   open: string
   /** Each word opens a sheet, and popularity goes in a sentence of its own. */
   phone: boolean
 }>()
-const emit = defineEmits<{ open: [id: (typeof slots)[number] | 'popularity'] }>()
+const emit = defineEmits<{ open: [id: (typeof slots)[number] | 'mustHaves' | 'popularity'] }>()
 
 const { t } = useI18n()
 </script>
@@ -44,11 +44,29 @@ const { t } = useI18n()
         </template>
       </i18n-t>
     </div>
-    <i18n-t v-if="phone" keypath="create.popularitySentence" tag="p" scope="global" class="text-17 leading-(--lh-sentence) font-strong tracking-title">
+    <!-- The tracks asked for and the popularity go apart, so that the sentence does not grow. -->
+    <i18n-t v-if="phone" keypath="create.extrasSentence" tag="p" scope="global" class="text-17 leading-(--lh-sentence) font-strong tracking-title max-[23.4rem]:text-15">
+      <template #mustHaves>
+        <button
+          type="button"
+          class="token mx-0 px-2 text-15 max-[23.4rem]:text-13"
+          data-token="mustHaves"
+          :aria-expanded="open === 'mustHaves'"
+          aria-controls="editor-mustHaves"
+          aria-haspopup="dialog"
+          @click="emit('open', 'mustHaves')"
+        >
+          {{ tokens.mustHaves.text }}
+          <template v-if="tokens.mustHaves.invalid">
+            <span aria-hidden="true" class="grid size-6 place-items-center rounded-full bg-alert text-15 text-on-alert">!</span>
+            <span class="sr-only">{{ t('create.check') }}</span>
+          </template>
+        </button>
+      </template>
       <template #popularity>
         <button
           type="button"
-          class="token mx-0 px-2 text-15"
+          class="token mx-0 px-2 text-15 max-[23.4rem]:text-13"
           data-token="popularity"
           :aria-expanded="open === 'popularity'"
           aria-controls="editor-popularity"
@@ -59,16 +77,31 @@ const { t } = useI18n()
         </button>
       </template>
     </i18n-t>
-    <button
-      v-else
-      type="button"
-      class="token mx-0 min-h-11 self-start px-3 text-13"
-      data-token="popularity"
-      :aria-expanded="open === 'popularity'"
-      aria-controls="editor-popularity"
-      @click="emit('open', 'popularity')"
-    >
-      {{ tokens.popularity.text }}
-    </button>
+    <div v-else class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="token mx-0 min-h-11 px-3 text-13"
+        data-token="mustHaves"
+        :aria-expanded="open === 'mustHaves'"
+        aria-controls="editor-mustHaves"
+        @click="emit('open', 'mustHaves')"
+      >
+        {{ tokens.mustHaves.text }}
+        <template v-if="tokens.mustHaves.invalid">
+          <span aria-hidden="true" class="grid size-6 place-items-center rounded-full bg-alert text-15 text-on-alert">!</span>
+          <span class="sr-only">{{ t('create.check') }}</span>
+        </template>
+      </button>
+      <button
+        type="button"
+        class="token mx-0 min-h-11 px-3 text-13"
+        data-token="popularity"
+        :aria-expanded="open === 'popularity'"
+        aria-controls="editor-popularity"
+        @click="emit('open', 'popularity')"
+      >
+        {{ tokens.popularity.text }}
+      </button>
+    </div>
   </div>
 </template>

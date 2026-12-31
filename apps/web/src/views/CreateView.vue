@@ -11,13 +11,15 @@ import {
   type PhaseKey,
   type ProfileId,
   type ReferenceArtists,
+  type TrackRef,
 } from '@setcraft/shared'
 import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { noAddition } from '../additions'
+import { noAddition, noTrackAddition } from '../additions'
 import ArtistPanel from '../components/ArtistPanel.vue'
 import ControlSheet from '../components/ControlSheet.vue'
+import MustHavePanel from '../components/MustHavePanel.vue'
 import ProgressButton from '../components/ProgressButton.vue'
 import PhaseSettings from '../components/PhaseSettings.vue'
 import { fieldError } from '../components/fields'
@@ -32,6 +34,7 @@ import ValueDial from '../components/ValueDial.vue'
 import { useArtistsStore } from '../stores/artists'
 import { useSetsStore, type CreateFailure } from '../stores/sets'
 import { useToastsStore } from '../stores/toasts'
+import { useTracksStore } from '../stores/tracks'
 import {
   phaseForms,
   phaseSettings,
@@ -49,6 +52,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
 const artistsStore = useArtistsStore()
+const tracksStore = useTracksStore()
 const toasts = useToastsStore()
 
 // A set may hand over its settings in the address: only the valid ones are taken.
@@ -94,7 +98,7 @@ wide.addEventListener('change', resized)
 const sheet = useTemplateRef('sheet')
 const sheetOpen = ref(false)
 /** The control on show: beside the sentence on a desktop, in the sheet on a phone. */
-const open = ref<'duration' | 'profile' | 'bpm' | 'artists' | 'popularity' | PhaseKey>('duration')
+const open = ref<'duration' | 'profile' | 'bpm' | 'artists' | 'mustHaves' | 'popularity' | PhaseKey>('duration')
 useCenteredCard(form, open)
 /** Opens a control, so that the focus can go into it. */
 async function reveal(id: typeof open.value) {
@@ -112,6 +116,7 @@ const sheetTitle = computed(() => {
     profile: 'create.profile',
     bpm: 'create.bpm',
     artists: 'artists.title',
+    mustHaves: 'mustHaves.title',
     popularity: 'create.popularity',
   }
   return t(open.value in titles ? titles[open.value as keyof typeof titles] : `phases.${open.value}`)
@@ -158,6 +163,23 @@ function change(to: (list: Artist[]) => Artist[]) {
   if (list) list.artists = to(list.artists)
 }
 
+/** Those asked for, whatever the profile. */
+const mustHaves = ref<TrackRef[]>([])
+const trackAddition = ref(noTrackAddition())
+
+async function addMustHave(track: TrackRef) {
+  trackAddition.value = { ...noTrackAddition(), adding: track.id }
+  const result = await tracksStore.add(track.id)
+  trackAddition.value = noTrackAddition()
+  if (result === 'expired') return left || router.push('/entrar')
+  if (typeof result === 'string') {
+    trackAddition.value.failure = { reason: result, title: track.title }
+    return
+  }
+  if (!mustHaves.value.some((chosen) => chosen.id === result.id)) mustHaves.value = [...mustHaves.value, result]
+  trackAddition.value.added = result.title
+}
+
 const minutes = computed(() => readWhole(duration.value, 'min', SET_LIMITS.duration))
 const bpm = computed(() => readWhole(bpms[profile.value], 'bpm', SET_LIMITS.bpm))
 const trackMinutes = computed(() => readTrackMinutes(perTrack.value))
@@ -168,6 +190,12 @@ const phases = computed(() => {
   return forms.map((phase, i) => ({ ...phase, minutes: sizes[i]! }))
 })
 const count = computed(() => trackCount(minutes.value ?? 60, trackMinutes.value ?? undefined))
+/** When those asked for are more than the duration takes, what they add up to. */
+const over = computed(() => {
+  const chosen = mustHaves.value.length
+  if (minutes.value === null || trackMinutes.value === null || chosen <= count.value) return null
+  return { minutes: Math.round(chosen * trackMinutes.value), duration: minutes.value }
+})
 /** Each phase takes at least one track. */
 const tooLong = computed(
   () => trackMinutes.value !== null && minutes.value !== null && count.value < phases.value.length,
@@ -182,7 +210,7 @@ const total = computed(() => {
 const badPhases = computed(
   () => total.value !== null || phases.value.some((phase) => phase.shareValue === null || !phase.bpm),
 )
-/** An artist still being checked would be left out of the set. */
+/** An artist or a track still being checked would be left out of the set. */
 const blocked = computed(
   () =>
     busy.value ||
@@ -192,7 +220,8 @@ const blocked = computed(
     badPerTrack.value ||
     badPhases.value ||
     badArtists.value ||
-    !!additions[profile.value].adding,
+    !!additions[profile.value].adding ||
+    !!trackAddition.value.adding,
 )
 
 /** Only what differs from the profile: the server knows the rest. */
@@ -258,6 +287,10 @@ const tokens = computed(() => {
     artists: {
       text: count === undefined ? t('create.token.ownArtists') : t('create.token.artists', count),
       invalid: badArtists.value || !!additions[profile.value].failure,
+    },
+    mustHaves: {
+      text: mustHaves.value.length ? t('create.token.mustHaves', mustHaves.value.length) : t('create.token.noMustHaves'),
+      invalid: !!trackAddition.value.failure,
     },
     popularity: {
       text: t('create.token.popularity', { word: popularityName.value }),
@@ -346,6 +379,7 @@ async function create() {
     ...settings(),
     name: `${t(`profiles.short.${profile.value}`)}, ${day}`,
     ...(artists.value && { artistIds: artists.value.map((artist) => artist.id) }),
+    ...(mustHaves.value.length && { mustHaveIds: mustHaves.value.map((track) => track.id) }),
   })
   if (typeof result !== 'string') return openSet(result.id)
   busy.value = false
@@ -400,7 +434,7 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidde
       />
 
       <!-- On a desktop the cards share one place. -->
-      <ControlSheet ref="sheet" :phone="phone" :title="sheetTitle" :tall="open === 'artists'" @close="sheetOpen = false">
+      <ControlSheet ref="sheet" :phone="phone" :title="sheetTitle" :tall="open === 'artists' || open === 'mustHaves'" @close="sheetOpen = false">
         <div data-editors class="flex min-w-0 flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:*:col-start-1 lg:*:row-start-1">
           <ProfileChoice id="editor-profile" v-model="profile" data-editor="profile" :class="[card, shown('profile')]" />
 
@@ -492,6 +526,18 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidde
             />
           </div>
 
+          <div id="editor-mustHaves" data-editor="mustHaves" :class="[card, shown('mustHaves'), 'lg:justify-start']">
+            <MustHavePanel
+              class="lg:grow"
+              :chosen="mustHaves"
+              :addition="trackAddition"
+              :over="over"
+              @add="addMustHave"
+              @dismiss="trackAddition.failure = null"
+              @remove="(id) => (mustHaves = mustHaves.filter((track) => track.id !== id))"
+            />
+          </div>
+
           <div id="editor-popularity" data-editor="popularity" :class="[card, shown('popularity'), 'max-lg:[&>div>label]:sr-only']">
             <PopularitySlider id="popularity" v-model="popularity" :label="t('create.popularity')" />
             <p class="text-13 text-muted max-lg:hidden">{{ t('create.split') }}</p>
@@ -551,8 +597,11 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidde
             <strong class="font-strong">{{ t('create.creating') }}</strong> {{ t('create.wait') }}
           </p>
           <p v-if="additions[profile].adding" id="artists-checking" class="text-13" aria-live="polite">{{ t('create.checkingArtist') }}</p>
+          <p v-if="trackAddition.adding" id="track-checking" class="text-13" aria-live="polite">{{ t('create.checkingTrack') }}</p>
+          <!-- Said by its own panel while that is on show. -->
+          <p v-if="over && (phone || open !== 'mustHaves')" class="text-13">{{ t('mustHaves.over.short') }}</p>
         </div>
-        <ProgressButton :label="t('create.submit')" :busy="busy" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : undefined" />
+        <ProgressButton :label="t('create.submit')" :busy="busy" :aria-disabled="blocked" :aria-describedby="badArtists ? 'artists-error' : additions[profile].adding ? 'artists-checking' : trackAddition.adding ? 'track-checking' : undefined" />
       </div>
     </form>
   </main>

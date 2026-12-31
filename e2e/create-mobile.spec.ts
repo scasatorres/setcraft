@@ -5,7 +5,7 @@ import { closeControl, count, expect, openControl, signIn, spotifyMode, sql, tes
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 const PHASES = ['warm', 'rise', 'known', 'peak', 'close']
-const CONTROLS = ['duration', 'profile', 'bpm', 'artists', 'popularity']
+const CONTROLS = ['duration', 'profile', 'bpm', 'artists', 'mustHaves', 'popularity']
 const SIZES = [[375, 667], [390, 844], [1280, 800], [1440, 900]] as const
 
 async function catalog(down: boolean) {

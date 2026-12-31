@@ -233,6 +233,8 @@ export const setTracks = pgTable(
     /** The phase it was made in, once it has been moved to another. */
     homePhase: integer('home_phase'),
     pinned: boolean('pinned').notNull().default(false),
+    /** Asked for by the user. */
+    mustHave: boolean('must_have').notNull().default(false),
     /** Kept in its place, to be able to bring it back. */
     removed: boolean('removed').notNull().default(false),
     /** Removed by a ban: it cannot be brought back, and once the ban is lifted it can be proposed again. */

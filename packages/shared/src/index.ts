@@ -261,6 +261,24 @@ export const referenceArtistsSchema = z.object({ artists: z.array(artistSchema),
 
 export type ReferenceArtists = z.infer<typeof referenceArtistsSchema>
 
+/** How many tracks can be asked to be in a set whatever happens. */
+export const MAX_MUST_HAVES = 20
+
+/** Query of GET /api/tracks. */
+export const searchTracksSchema = z.object({ q: z.string().trim().min(1).max(100) })
+
+export const trackRefSchema = z.object({ id: spotifyIdSchema, title: z.string(), artists: z.array(z.string()) })
+
+export type TrackRef = z.infer<typeof trackRefSchema>
+
+/** Answer to it: what Spotify found. */
+export const trackSearchSchema = z.object({ tracks: z.array(trackRefSchema) })
+
+export type TrackSearch = z.infer<typeof trackSearchSchema>
+
+/** Body of POST /api/tracks, which answers with the track as the catalog names it. */
+export const addTrackSchema = z.object({ id: spotifyIdSchema })
+
 /** Body of POST /api/sets. The name is suggested by the web, in its language and time zone. */
 export const createSetSchema = z
   .object({
@@ -274,6 +292,12 @@ export const createSetSchema = z
       .array(spotifyIdSchema)
       .min(ARTIST_LIMITS.min)
       .max(ARTIST_LIMITS.max)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
+    /** Tracks of the catalog that are in the set whatever happens. */
+    mustHaveIds: z
+      .array(spotifyIdSchema)
+      .max(MAX_MUST_HAVES)
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
   })
@@ -330,6 +354,8 @@ export const setEntrySchema = z.discriminatedUnion('type', [
     id: z.uuid(),
     position: z.number(),
     pinned: z.boolean(),
+    /** Asked for by the user: making the set again keeps it where it is. */
+    mustHave: z.boolean().default(false),
     title: z.string(),
     artists: z.array(z.string()),
     /** Spotify IDs of those artists, in the same order. */

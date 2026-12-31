@@ -1,0 +1,1 @@
+ALTER TABLE "set_tracks" ADD COLUMN "must_have" boolean DEFAULT false NOT NULL;

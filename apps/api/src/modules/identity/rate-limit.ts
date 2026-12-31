@@ -10,6 +10,9 @@ const limits = {
   search: { attempts: 60, window: sql`interval '1 minute'` },
   // Adding an artist may load it from the catalog.
   artist: { attempts: 40, window: sql`interval '10 minutes'` },
+  trackSearch: { attempts: 60, window: sql`interval '1 minute'` },
+  // Adding a track may ask the catalog and the provider.
+  track: { attempts: 40, window: sql`interval '10 minutes'` },
 }
 type Scope = keyof typeof limits
 
@@ -54,7 +57,7 @@ export async function deleteExpiredAttempts(db: NodePgDatabase) {
 }
 
 /** Counts an attempt of a user: returns 0 if admitted, or the seconds to wait. */
-export function userLimit(db: NodePgDatabase, scope: 'search' | 'artist') {
+export function userLimit(db: NodePgDatabase, scope: 'search' | 'artist' | 'trackSearch' | 'track') {
   return async (userId: string) => {
     const wait = await countAttempt(db, scope, userId)
     if (!wait) await deleteExpiredAttempts(db)

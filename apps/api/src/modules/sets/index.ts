@@ -1,6 +1,7 @@
 // Public interface of the sets module. Other modules import only from here.
 export { referenceArtists } from './artists'
 export { artistsRouter, type ArtistsDependencies } from './artists-router'
+export { tracksRouter, type TracksDependencies } from './tracks-router'
 export { bansRouter, type BansDependencies } from './bans'
 export { correctionsRouter, type CorrectionsDependencies } from './corrections'
 export {
@@ -10,6 +11,7 @@ export {
   correctTracks,
   generateSet,
   moveEntry,
+  placeMustHaves,
   rankAlternatives,
   remainingMinutes,
   transition,
@@ -20,6 +22,7 @@ export {
   type Correction,
   type EngineInput,
   type FixedTrack,
+  type MustHaveInput,
   type ProposedEntry,
 } from './engine'
 export { setsRouter, type SetsDependencies } from './router'
