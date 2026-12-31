@@ -5,12 +5,14 @@ import {
   camelot,
   generateSet,
   moveEntry,
+  placeInSet,
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
   transition,
   type Candidate,
   type EngineInput,
+  type SetPlace,
   corrected, correctTracks, uncorrected } from '../src/modules/sets'
 
 /** A candidate at 126 BPM in 8A by its own artist, unless told otherwise. */
@@ -603,5 +605,60 @@ describe('tracks asked for', () => {
     expect(whole(chosen)).toEqual(whole([...chosen].reverse()))
     expect(trackIds(whole(chosen))).toEqual(expect.arrayContaining(['x', 'y', 'z']))
     expect(new Set(trackIds(whole(chosen))).size).toBe(15)
+  })
+})
+
+describe('a track asked for in a saved set', () => {
+  const phases = [
+    { key: 'warm' as const, bpmFrom: 120, bpmTo: 122 },
+    { key: 'rise' as const, bpmFrom: 126, bpmTo: 128 },
+  ]
+  const held = (id: string, phase: number, over: Partial<Candidate> = {}): SetPlace => ({
+    id,
+    phase,
+    track: song(id, { bpm: phase ? 127 : 121, ...over }),
+    gap: null,
+  })
+  const gap = (id: string, phase: number, bpmFrom: number, bpmTo: number): SetPlace => ({
+    id,
+    phase,
+    track: null,
+    gap: { bpmFrom, bpmTo },
+  })
+  const place = (entries: SetPlace[], track: Candidate, gapId?: string) =>
+    placeInSet({ profile: 'house', phases, entries, track, others: [], gapId })
+
+  it('fills the gap whose BPM it fits, the closest of them', () => {
+    const entries = [gap('low', 0, 118, 130), held('a', 0), gap('near', 1, 126, 128)]
+
+    expect(place(entries, song('new', { bpm: 127 }))).toEqual({ entryId: 'near', bpm: 127 })
+  })
+
+  it('reads the BPM in half or double time, and takes one without BPM', () => {
+    const entries = [held('a', 0), gap('g', 1, 126, 128)]
+
+    expect(place(entries, song('half', { bpm: 63.5 }))).toEqual({ entryId: 'g', bpm: 127 })
+    expect(place(entries, song('blank', { bpm: null }))).toEqual({ entryId: 'g', bpm: null })
+  })
+
+  it('takes a new position of the phase it sounds like when no gap fits', () => {
+    const entries = [held('a', 0), held('b', 0), gap('g', 0, 120, 122), held('c', 1), held('d', 1)]
+
+    expect(place(entries, song('new', { bpm: 127 }))).toMatchObject({ phase: 1, bpm: 127 })
+  })
+
+  it('goes to the gap asked for, however it sounds', () => {
+    const entries = [gap('g', 0, 120, 122), gap('h', 1, 126, 128)]
+
+    expect(place(entries, song('new', { bpm: 127 }), 'g')).toEqual({ entryId: 'g', bpm: 127 })
+  })
+
+  it('does not put it next to its artist while there is another place', () => {
+    const twin = { artistIds: ['same'] }
+    const entries = [held('a', 1, twin), held('b', 1), held('c', 1), held('d', 1)]
+
+    const { index } = place(entries, song('new', { bpm: 127, ...twin }))
+
+    expect(index).toBeGreaterThan(1)
   })
 })

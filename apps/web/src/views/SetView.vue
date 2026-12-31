@@ -11,6 +11,7 @@ import DeleteDialog from '../components/DeleteDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
 import GapCard from '../components/GapCard.vue'
 import MoveDialog from '../components/MoveDialog.vue'
+import MustHaveDialog from '../components/MustHaveDialog.vue'
 import PhaseCard from '../components/PhaseCard.vue'
 import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
@@ -121,6 +122,22 @@ const correctionDialog = useTemplateRef('correctionDialog')
 const moveDialog = useTemplateRef('moveDialog')
 const alternativesDialog = useTemplateRef('alternativesDialog')
 const regenerateDialog = useTemplateRef('regenerateDialog')
+const mustHaveDialog = useTemplateRef('mustHaveDialog')
+
+/** Those the set already has, as the search names them. */
+const chosenTracks = computed(() =>
+  tracks.value.flatMap(({ mustHave, url, title, artists }) =>
+    mustHave ? [{ id: url.slice(url.lastIndexOf('/') + 1), title, artists }] : [],
+  ),
+)
+
+/** From the menu, or from a gap. */
+function askMustHave(gapId?: string) {
+  if (busy()) return
+  // Focused by hand: not every browser does it on click, and the dialog gives the focus back to it.
+  if (gapId) region.value?.querySelector<HTMLElement>(`[data-entry="${gapId}"] [data-action="must-have"]`)?.focus()
+  mustHaveDialog.value?.open(gapId)
+}
 
 // The detail of one track at a time. Wide, it goes beside the list; else, as a deck in its phase.
 const openId = ref<string | null>(null)
@@ -446,6 +463,7 @@ const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
 const menuItems = computed<SetMenuItem[]>(() => [
   // In the row on wide screens; here, first and filled.
   ...(wide.value ? spotify.value.slice(1) : spotify.value.map((item, index) => ({ ...item, main: index === 0 }))),
+  { id: 'must-have', label: t('set.mustHave.open'), disabled: editing.value },
   { id: 'rename', label: t('set.rename.open'), disabled: editing.value },
   {
     id: 'regenerate',
@@ -465,6 +483,7 @@ function openSetMenu() {
 function choose(id: string) {
   fromRow = false
   more.value?.focus()
+  if (id === 'must-have') return askMustHave()
   if (id === 'rename') return renameDialog.value?.open()
   if (id === 'regenerate') return askRegenerate()
   if (id === 'delete') return deleteDialog.value?.open()
@@ -765,6 +784,7 @@ onMounted(async () => {
                 :settings="sameSettings"
                 :editing="editing"
                 @alternatives="askAlternatives(entry, phase.key)"
+                @must-have="askMustHave(entry.id)"
                 @remove="removeEntry(entry)"
               />
             </template>
@@ -815,6 +835,8 @@ onMounted(async () => {
         @stale="staleSet"
         @expired="router.push('/entrar')"
       />
+
+      <MustHaveDialog ref="mustHaveDialog" :chosen="chosenTracks" @add="editor.addMustHave" />
 
       <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="kept - mustHaves" :must-haves="mustHaves" :gaps="gaps" @confirm="regenerate" />
 

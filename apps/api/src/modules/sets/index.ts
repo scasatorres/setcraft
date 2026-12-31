@@ -11,6 +11,7 @@ export {
   correctTracks,
   generateSet,
   moveEntry,
+  placeInSet,
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
@@ -23,6 +24,8 @@ export {
   type EngineInput,
   type FixedTrack,
   type MustHaveInput,
+  type PlaceInSetInput,
+  type SetPlace,
   type ProposedEntry,
 } from './engine'
 export { setsRouter, type SetsDependencies } from './router'

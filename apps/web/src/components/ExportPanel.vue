@@ -75,6 +75,8 @@ const notice = computed(
     (props.exported && { done: 'exported', partial: 'partial', exporting: 'running' }[props.exported.state]),
 )
 const url = computed(() => props.exported?.url)
+/** The playlist no longer has what the set does. */
+const changed = computed(() => !!props.exported?.changed)
 const gapsText = computed(() => (props.gaps ? t('set.export.gaps', props.gaps) : ''))
 
 /** The dialogs ask first; `retry` sends again what was asked. */
@@ -234,7 +236,8 @@ const actions = computed<SetMenuItem[]>(() => {
   if (sending.value) return [action(sendingAs.value)]
   if (notice.value === 'gone') return [action('export')]
   if (retryable.value) return [action('retry'), ...(url.value ? [action('open')] : [])]
-  return url.value ? [action('open'), action('update')] : [action('export')]
+  if (!url.value) return [action('export')]
+  return changed.value ? [action('update'), action('open')] : [action('open'), action('update')]
 })
 
 // What is on its way, or went wrong, is said all the same.
@@ -255,7 +258,11 @@ defineExpose({ actions, sending, checked, perform })
       </div>
       <template v-else>
         <Teleport v-if="notice === 'exported'" :to="exportedTo" :disabled="!exportedTo">
-          <AppNotice kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
+          <AppNotice
+            :kind="changed ? 'warning' : 'success'"
+            :title="t(`set.export.${changed ? 'changed' : 'exported'}.title`)"
+            :text="t(`set.export.${changed ? 'changed' : 'exported'}.text`)"
+          />
         </Teleport>
         <AppNotice v-else-if="notice === 'running'" kind="warning" :title="t('set.export.running.title')" :text="t('set.export.running.text')">
           <div><button type="button" class="btn" @click="check">{{ t('set.export.running.check') }}</button></div>

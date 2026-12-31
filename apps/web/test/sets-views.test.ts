@@ -1945,3 +1945,145 @@ describe('the panel in a set', () => {
     expect(document.activeElement).toBe(item.element)
   })
 })
+
+describe('adding a must-have to a saved set', () => {
+  const trackId = 'n'.repeat(22)
+  const found = { id: trackId, title: 'New one', artists: ['Someone'] }
+  /** The set with the new track in the gap. */
+  const filled = () => ({
+    ...detail,
+    revision: 1,
+    phases: [
+      detail.phases[0]!,
+      {
+        ...detail.phases[1]!,
+        entries: [
+          detail.phases[1]!.entries[0]!,
+          track(3, { title: 'New one', mustHave: true, url: `https://open.spotify.com/track/${trackId}` }),
+        ],
+      },
+    ],
+  })
+
+  async function setPage({
+    must = () => Response.json({ done: 'filled', entryId: entryId(3), set: filled() }),
+    add = () => Response.json(found),
+    read = () => Response.json(detail) as Response,
+  } = {}) {
+    const sent: [string, unknown][] = []
+    const opened = await open(`/sesiones/${id}`, (path, method, body) => {
+      if (path.startsWith('/api/tracks?')) return Response.json({ tracks: [found] })
+      if (method === 'GET') return read()
+      sent.push([path, JSON.parse(body!)])
+      if (path === '/api/tracks') return add()
+      if (path.endsWith('/undo')) return Response.json({ ...detail, revision: 2 })
+      return must()
+    })
+    return { ...opened, sent }
+  }
+  type View = Awaited<ReturnType<typeof open>>['view']
+  const press = async (element: { trigger(event: string): Promise<unknown> }) => {
+    await element.trigger('click')
+    await flushPromises()
+  }
+  const dialog = (view: View) => view.get('#track-search').element.closest('dialog')!
+  const choose = async (view: View) => {
+    await view.get('#track-search').setValue('new')
+    await view.get('#track-search').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await press(view.get('[data-add]'))
+  }
+  const fromGap = async (view: View) => {
+    await press(view.get('[data-action="must-have"]'))
+    await choose(view)
+  }
+  const fromMenu = async (view: View) => {
+    await press(view.get('[data-set-menu]'))
+    await press(view.get('[data-set-action="must-have"]'))
+    await choose(view)
+  }
+  const undoButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[data-toast] button')].find((b) => b.textContent?.trim() === 'Deshacer')!
+
+  it('from a gap goes to it, says the phase and undoes it', async () => {
+    const { view, sent } = await setPage()
+
+    await fromGap(view)
+
+    expect(sent).toEqual([
+      ['/api/tracks', { id: trackId }],
+      [`/api/sets/${id}/must-haves`, { revision: 0, trackId, entryId: entryId(3) }],
+    ])
+    expect(dialog(view).open).toBe(false)
+    expect(toast()).toContain('«New one», imprescindible, ha rellenado un hueco de Subida.')
+    expect(document.activeElement).toBe(undoButton())
+
+    undoButton().click()
+    await flushPromises()
+
+    expect(sent[2]).toEqual([`/api/sets/${id}/must-haves/${entryId(3)}/undo`, { revision: 1, done: 'filled' }])
+    expect(view.find('[data-action="must-have"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(view.get('[data-action="must-have"]').element)
+  })
+
+  it('from the menu leaves the place to the app, and says where one already there is', async () => {
+    const { view, sent } = await setPage({
+      must: () => Response.json({ done: 'marked', entryId: entryId(3), set: filled() }),
+    })
+
+    await fromMenu(view)
+
+    expect(sent[1]).toEqual([`/api/sets/${id}/must-haves`, { revision: 0, trackId }])
+    expect(toast()).toContain('«New one» ya estaba en Subida, posición 2. Ahora es imprescindible.')
+  })
+
+  it('says it in the dialog when the track cannot be added, and leaves the set as it was', async () => {
+    const { view, sent } = await setPage({ add: () => Response.json({ error: 'track_data' }, { status: 404 }) })
+
+    await fromGap(view)
+
+    expect(sent).toHaveLength(1)
+    expect(dialog(view).open).toBe(true)
+    expect(dialog(view).textContent).toContain('New one')
+    expect(view.find('[data-action="must-have"]').exists()).toBe(true)
+  })
+
+  it('explains that there are twenty, and takes no more', async () => {
+    const full = {
+      ...detail,
+      phases: [
+        {
+          ...detail.phases[0]!,
+          entries: Array.from({ length: 20 }, (_, i) =>
+            track(i + 10, { mustHave: true, url: `https://open.spotify.com/track/${String(i).padStart(22, '0')}` }),
+          ),
+        },
+        detail.phases[1]!,
+      ],
+    }
+    const { view, sent } = await setPage({ read: () => Response.json(full) })
+
+    await fromMenu(view)
+
+    expect(dialog(view).textContent).toContain('20')
+    expect(view.get('[data-add]').attributes('aria-disabled')).toBe('true')
+    expect(sent).toEqual([])
+  })
+
+  it.each([
+    ['stale_revision', 'La sesión había cambiado'],
+    ['too_many_must_haves', 'Ya tienes 20 imprescindibles'],
+    ['already_must_have', 'Ya era imprescindible'],
+  ])('says %s and reads the set again', async (error, title) => {
+    let reads = 0
+    const { view } = await setPage({
+      must: () => Response.json({ error }, { status: 409 }),
+      read: () => (reads++, Response.json(detail)),
+    })
+
+    await fromGap(view)
+
+    expect(reads).toBe(2)
+    expect(toast()).toContain(title)
+  })
+})

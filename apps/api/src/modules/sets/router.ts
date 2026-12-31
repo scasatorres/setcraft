@@ -1,16 +1,20 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import {
+  addMustHaveSchema,
   ALTERNATIVES_PER_PAGE,
   askAlternativesSchema,
   banEntrySchema,
   correctEntrySchema,
   createSetSchema,
   editEntrySchema,
+  MAX_MUST_HAVES,
   regenerateSchema,
   renameSetSchema,
   resolvePhases,
   SET_LIMITS,
+  undoMustHaveSchema,
   type Alternatives,
+  type MustHaveAdded,
   type SetDetail,
   type SetEntry,
   type setListSchema,
@@ -38,6 +42,7 @@ import {
   correctTracks,
   generateSet,
   moveEntry,
+  placeInSet,
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
@@ -180,6 +185,24 @@ class Refused extends Error {
   ) {
     super(code)
   }
+}
+
+/** The must-haves in sight. */
+const askedFor = (rows: (typeof setTracks.$inferSelect)[]) =>
+  rows.filter((row) => row.mustHave && row.trackId && !row.removed).length
+
+/** Writes the entries again as a whole, in this order: positions are the key. */
+async function rewrite(tx: Transaction, setId: string, entries: Omit<typeof setTracks.$inferInsert, 'position'>[]) {
+  await tx.delete(setTracks).where(eq(setTracks.setId, setId))
+  await tx.insert(setTracks).values(entries.map((entry, position) => ({ ...entry, position })))
+}
+
+/** The minutes a phase was made with grow, or shrink, by those of one track. */
+async function stretch(tx: Transaction, setId: string, phase: number, minutes: number) {
+  await tx
+    .update(setPhases)
+    .set({ minutes: sql`greatest(0, ${setPhases.minutes} + ${Math.round(minutes)}::int)` })
+    .where(and(eq(setPhases.setId, setId), eq(setPhases.position, phase)))
 }
 
 export function setsRouter({ db, catalog, requireUser, generations }: SetsDependencies) {
@@ -526,6 +549,132 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     response.json(await detail(set))
   }
 
+  // Takes nothing out and does not count as a generation.
+  router.post('/:id/must-haves', express.json({ limit: '1kb' }), async (request, response) => {
+    const input = addMustHaveSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const userId: string = response.locals.userId
+    const { revision, trackId, entryId: gapId } = input.data
+    try {
+      const found = await current(request.params.id, userId, revision)
+      const where = own(found.id, userId)!
+      // Read before the transaction: the revision tells whether the entries are still these.
+      const inSet = await db.select({ id: setTracks.trackId }).from(setTracks).where(eq(setTracks.setId, found.id))
+      // Only one checked when it was added, as when the set is made.
+      const loaded = await catalog.tracks([...new Set([trackId, ...inSet.flatMap((row) => row.id ?? [])])])
+      const track = loaded.find((t) => t.id === trackId)
+      if (!track) throw new Refused(400, 'unknown_track')
+      const made = await db.transaction(async (tx) => {
+        // Another set made meanwhile must see the song taken.
+        await lockUser(tx, userId)
+        const set = await claim(tx, where, revision)
+        const { rows, songs } = await contents(tx, set.id)
+        const inSight = rows.filter((row) => !row.removed)
+        if (gapId) {
+          const gap = inSight.find((row) => row.id === gapId)
+          if (!gap) throw new Refused(404, 'not_found')
+          if (gap.trackId) throw new Refused(400, 'bad_request')
+        }
+        // The same recording under another ID is already there too; another version is not.
+        const there =
+          inSight.find((row) => row.trackId === trackId) ??
+          inSight.find((row) => row.trackId && track.isrc && songs.get(row.trackId)!.isrc === track.isrc)
+        if (there?.mustHave) throw new Refused(409, 'already_must_have')
+        if (askedFor(rows) >= MAX_MUST_HAVES) throw new Refused(409, 'too_many_must_haves')
+        const one = (id: string) => and(eq(setTracks.setId, set.id), eq(setTracks.id, id))
+        if (there) {
+          await tx.update(setTracks).set({ mustHave: true }).where(one(there.id))
+          return { done: 'marked' as const, entryId: there.id }
+        }
+
+        const corrections = await correctionsOf(tx, userId)
+        const sounding = correctTracks(loaded, corrections)
+        const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
+        const place = placeInSet({
+          profile: set.profile,
+          phases,
+          entries: inSight.map((row) => ({
+            id: row.id,
+            phase: row.phasePosition,
+            track: row.trackId ? songs.get(row.trackId)! : null,
+            gap: row.trackId ? null : { bpmFrom: row.gapBpmFrom!, bpmTo: row.gapBpmTo! },
+          })),
+          track: sounding.find((t) => t.id === trackId)!,
+          others: sounding.filter((t) => t.id !== trackId),
+          gapId,
+        })
+        // Kept as the catalog has it, not as corrected.
+        const values = { trackId, ...uncorrected(track, place.bpm), mustHave: true, pinned: false }
+        if (place.entryId !== undefined) {
+          // What the gap said stays in the row, to bring it back.
+          await tx.update(setTracks).set(values).where(one(place.entryId))
+          return { done: 'filled' as const, entryId: place.entryId }
+        }
+        const id = randomUUID()
+        const inPhase = inSight.filter((row) => row.phasePosition === place.phase)
+        const after = rows.findIndex((row) => row.phasePosition > place.phase)
+        const at = place.index < inPhase.length ? rows.indexOf(inPhase[place.index]!) : after < 0 ? rows.length : after
+        const added = { ...values, id, setId: set.id, phasePosition: place.phase }
+        await rewrite(tx, set.id, [...rows.slice(0, at), added, ...rows.slice(at)])
+        await stretch(tx, set.id, place.phase, trackMinutes(set))
+        return { done: 'inserted' as const, entryId: id }
+      })
+      const [set] = await db.select().from(sets).where(where)
+      if (!set) {
+        notFound(response)
+        return
+      }
+      const body: MustHaveAdded = { ...made, set: await detail(set) }
+      response.json(body)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
+  // Leaves what there was before adding it: the gap, the set without it or the track without the mark.
+  router.post('/:id/must-haves/:entryId/undo', express.json({ limit: '1kb' }), async (request, response) => {
+    const input = undoMustHaveSchema.safeParse(request.body)
+    if (!input.success) {
+      response.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const userId: string = response.locals.userId
+    const where = own(request.params.id, userId)
+    if (!where) {
+      notFound(response)
+      return
+    }
+    const { revision, done } = input.data
+    try {
+      await db.transaction(async (tx) => {
+        await lockUser(tx, userId)
+        const set = await claim(tx, where, revision)
+        const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, set.id)).orderBy(setTracks.position)
+        const entry = rows.find((row) => row.id === request.params.entryId && !row.removed)
+        if (!entry) throw new Refused(404, 'not_found')
+        // Only a row that was filled keeps what its gap said.
+        if (!entry.trackId || !entry.mustHave || (done !== 'marked' && (done === 'filled') !== !!entry.gapReason)) {
+          throw new Refused(400, 'bad_request')
+        }
+        const one = and(eq(setTracks.setId, set.id), eq(setTracks.id, entry.id))
+        if (done === 'marked') await tx.update(setTracks).set({ mustHave: false }).where(one)
+        else if (done === 'filled') {
+          const empty = { trackId: null, bpm: null, camelot: null, mustHave: false, pinned: false }
+          await tx.update(setTracks).set(empty).where(one)
+        } else {
+          await rewrite(tx, set.id, rows.filter((row) => row !== entry))
+          await stretch(tx, set.id, entry.homePhase ?? entry.phasePosition, -trackMinutes(set))
+        }
+      })
+      await answer(response, where)
+    } catch (error) {
+      refusal(response, error)
+    }
+  })
+
   // Changes nothing and does not count as a generation.
   router.post('/:id/entries/:entryId/alternatives', express.json({ limit: '2kb' }), async (request, response) => {
     const input = askAlternativesSchema.safeParse(request.body)
@@ -785,6 +934,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
             const song = (await contents(tx, set.id)).songs.get(entry.trackId)!
             // Chosen by hand wins over a ban, unless it was this ban that took it out of the set.
             if (entry.banned || (!entry.mustHave && isBanned(song))) throw new Refused(409, 'banned')
+            // Another may have taken its place among those a set can hold.
+            if (entry.removed && entry.mustHave && askedFor(rows) >= MAX_MUST_HAVES) {
+              throw new Refused(409, 'too_many_must_haves')
+            }
           }
           await tx.update(setTracks).set({ removed: change.removed }).where(one)
         } else if ('pinned' in change) {
@@ -803,8 +956,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           const mark = pinned ?? (stays || entry.mustHave ? entry.pinned : true)
           const marked = moved.map((row) => (row.id === entry.id ? { ...row, pinned: mark } : row))
           // Written again as a whole: positions cannot be swapped one by one, as they are the key.
-          await tx.delete(setTracks).where(eq(setTracks.setId, set.id))
-          await tx.insert(setTracks).values(marked.map((row, position) => ({ ...row, position })))
+          await rewrite(tx, set.id, marked)
         }
       })
       await answer(response, where)

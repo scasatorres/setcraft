@@ -262,4 +262,6 @@ export const setExports = pgTable('exports', {
   /** Set while an export is in course, so that there is only one at a time. */
   claimedAt: timestamp('claimed_at', { withTimezone: true }),
   exportedAt: timestamp('exported_at', { withTimezone: true }),
+  /** What was last written whole to it, to tell whether the set changed. Null in older exports. */
+  trackIds: text('track_ids').array(),
 })

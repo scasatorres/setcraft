@@ -289,11 +289,12 @@ describe('one place for each action of a set', () => {
       removeEventListener: () => {},
     }))
   }
-  const rest = ['rename', 'regenerate', 'delete']
+  const rest = ['must-have', 'rename', 'regenerate', 'delete']
   const states: [string, object | null, string[]][] = [
     ['not exported', null, ['export']],
     ['being exported', { state: 'exporting', url: null }, ['export']],
     ['exported', { state: 'done', url: playlist }, ['open', 'update']],
+    ['exported and then changed', { state: 'done', url: playlist, changed: true }, ['update', 'open']],
     ['half exported', { state: 'partial', url: playlist }, ['retry', 'open']],
   ]
   const row = (view: Awaited<ReturnType<typeof open>>['view']) =>
