@@ -53,10 +53,13 @@ async function noOverflow(page: Page) {
     return {
       page: document.documentElement.scrollWidth - width,
       outside: all
-        .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > width + 1)
+        // The neighbours of the deck of a phone peek from outside, clipped by it.
+        .filter((el) => !el.closest('.sr-only, [data-deck-side]') && el.getBoundingClientRect().right > width + 1)
         .map((el) => el.tagName)
         .slice(0, 5),
       clipped: all
+        // The name and the summary of the set keep one line on narrow screens, as in the mockup.
+        .filter((el) => !el.matches('[data-name-row] h1, [data-name-row] p'))
         .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
         .map((el) => el.textContent?.slice(0, 30)),
     }

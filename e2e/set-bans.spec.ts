@@ -46,7 +46,8 @@ async function noOverflow(page: Page) {
     return {
       page: document.documentElement.scrollWidth - width,
       outside: all
-        .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > width + 1)
+        // The neighbours of the deck of a phone peek from outside, clipped by it.
+        .filter((el) => !el.closest('.sr-only, [data-deck-side]') && el.getBoundingClientRect().right > width + 1)
         .map((el) => `${el.tagName} ${el.textContent?.slice(0, 30)}`)
         .slice(0, 5),
       scrolls: [...document.querySelectorAll('dialog[open], dialog[open] *')]

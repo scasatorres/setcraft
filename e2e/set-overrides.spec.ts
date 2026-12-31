@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 4d (corrected BPM and key), in the browser on mobile and desktop.
 import type { Page } from '@playwright/test'
 import { expect, sql, live, test } from './helpers'
-import { change, entries, fromMenu, inRows, openButton, openDetail, openMore, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
+import { detailOf, change, entries, fromMenu, inRows, openButton, openDetail, openMore, marks, moreActions, openSet, read, type SetDetail } from './set-edit'
 
 let problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -59,13 +59,16 @@ async function noOverflow(page: Page) {
     return {
       page: document.documentElement.scrollWidth - width,
       outside: all
-        .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > width + 1)
+        // The neighbours of the deck of a phone peek from outside, clipped by it.
+        .filter((el) => !el.closest('.sr-only, [data-deck-side]') && el.getBoundingClientRect().right > width + 1)
         .map((el) => `${el.tagName} ${el.textContent?.slice(0, 30)}`)
         .slice(0, 5),
       scrolls: [...document.querySelectorAll('dialog[open], dialog[open] div, dialog[open] form, dialog[open] p')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.tagName),
       clipped: all
+        // The name and the summary of the set keep one line on narrow screens, as in the mockup.
+        .filter((el) => !el.matches('[data-name-row] h1, [data-name-row] p'))
         .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
         .map((el) => el.textContent?.slice(0, 30)),
     }
@@ -95,7 +98,11 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(dialog(page)).toHaveCount(0)
   await expect(moreActions(page, t[2]!)).toBeFocused()
   await expect(mark(page)).toHaveCount(1)
-  await expect(row(page, t[2]!).locator(inRows(page, 'Corregido por ti'))).toBeVisible()
+  // The row is marked. On a phone the open song takes its place, and the mark is seen on its detail.
+  await expect(row(page, t[2]!).locator(inRows(page, 'Corregido por ti'))).toHaveCount(1)
+  await expect(page.viewportSize()!.width < 1024
+    ? detailOf(page, t[2]!).getByText('Corregido por ti', { exact: true })
+    : row(page, t[2]!).locator(inRows(page, 'Corregido por ti'))).toBeVisible()
   await expect(row(page, t[2]!)).toContainText('3B')
   await expect.poll(() => marks(page)).toEqual(marksFor([2, 3]))
   await expect(review(page)).toHaveAttribute('aria-label', 'Revisar: 2 cosas por revisar')

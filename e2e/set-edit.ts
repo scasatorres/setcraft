@@ -113,6 +113,10 @@ export async function focusHandle(page: Page, title: string) {
 /** Opens a phase card, unless it is the open one. */
 export async function openCard(card: Locator) {
   const head = card.locator('[data-phase-head]')
+  // On a phone, a phase with its song open has the head of the deck: it is open already.
+  const deck = card.locator('[data-deck-head]')
+  await expect(head.or(deck)).toBeVisible()
+  if (await deck.count()) return
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
 }
 
@@ -132,6 +136,9 @@ export async function countByPhase(page: Page, matches: Locator) {
 export async function openDetail(page: Page, title: string, locale: Locale = 'es') {
   await openPhaseOf(page, title, locale)
   const opener = openButton(page, title, locale)
+  // On a phone the open song takes the place of the rows of its phase: close it to reach another.
+  const deck = page.locator('[data-phase-card]').filter({ has: opener }).locator('[data-deck-head]')
+  if ((await deck.count()) && (await opener.getAttribute('aria-expanded')) !== 'true') await deck.locator('[data-action="close"]').click()
   if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
   const detail = detailOf(page, title, locale)
   await expect(detail).toBeVisible()
@@ -167,4 +174,23 @@ export async function removeSongByKeyboard(page: Page, title: string) {
 
 /** The marks of the rows, leaving out what the open detail repeats. */
 export const inRows = (page: Page, text: string) =>
-  page.getByText(text, { exact: true }).and(page.locator(':not([data-detail] *)'))
+  page.getByText(text, { exact: true }).and(page.locator(':not([data-detail] *, [data-deck-side] *)'))
+
+/**
+ * Below 64rem a set has two pages, chosen in the bottom bar: these go to the one asked for. On wide
+ * screens everything is on the same one, so there is nothing to press.
+ */
+export async function toPage(page: Page, which: 'fases' | 'analisis') {
+  if ((page.viewportSize()?.width ?? 0) >= 1024) return
+  const link = page.locator(`[data-bar] [data-go="${which}"]`)
+  if ((await link.getAttribute('aria-current')) !== 'page') await link.click()
+  await expect(link).toHaveAttribute('aria-current', 'page')
+}
+
+/** The song is open and so is its phase. On a phone its row gives way to the detail. */
+export async function shownInItsPhase(page: Page, title: string) {
+  const card = page.locator('[data-phase-card]').filter({ has: openButton(page, title).or(detailOf(page, title)) })
+  // On a phone the deck has its own head, with the cross, where the button of the phase was.
+  await expect(card.locator('[data-deck-head], [data-phase-head][aria-expanded="true"]')).toBeVisible()
+  await expect(detailOf(page, title)).toBeVisible()
+}
