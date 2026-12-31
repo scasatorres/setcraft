@@ -802,6 +802,7 @@
         "title": "Who plays",
         "figure": "{n} artists | {n} artist | {n} artists",
         "reference": "reference",
+        "more": "See {n} more",
         "songs": "tracks | track | tracks",
         "none": "There are no tracks in the set."
       },

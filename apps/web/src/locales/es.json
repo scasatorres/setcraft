@@ -802,6 +802,7 @@
         "title": "Quién suena",
         "figure": "{n} artistas | {n} artista | {n} artistas",
         "reference": "de referencia",
+        "more": "Ver {n} más",
         "songs": "canciones | canción | canciones",
         "none": "No hay canciones en la sesión."
       },

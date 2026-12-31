@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { CAMELOT_KEYS, type Artist, type SetDetail } from '@setcraft/shared'
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { analyse } from '../analysis'
 import { phaseColor } from '../phases'
 import { slideIn, useSwipe } from '../useSwipe'
 import { useTransitionText } from '../useTransitionText'
 import AppDialog from './AppDialog.vue'
+import ArtistList from './ArtistList.vue'
 import ReviewList, { type Reviewed } from './ReviewList.vue'
 import { summaryItem, summaryMark } from './summaryItem'
 import { useFitCount } from './useFitCount'
@@ -110,33 +111,68 @@ const reviewed = computed(() =>
 )
 
 const root = useTemplateRef<HTMLElement>('root')
-const fitting = useFitCount(
-  root,
-  () => root.value?.querySelector<HTMLElement>('[data-page="review"]'),
-  () => [reviewed.value, locale.value, props.swipeable],
-)
-// On a phone the page scrolls and all of it is listed: nothing counted on a desktop stays.
-const shown = computed(() => (props.swipeable ? undefined : fitting.value))
-const hidden = computed(() => (shown.value === undefined ? 0 : Math.max(0, reviewed.value.length - shown.value)))
+/** The two lists that can outgrow the panel: what does not fit of them goes to a dialog. */
+type Listed = 'review' | 'artists'
+
+function useCapped(id: Listed, total: () => number) {
+  const fitting = useFitCount(
+    root,
+    () => root.value?.querySelector<HTMLElement>(`[data-page="${id}"]`),
+    () => [reviewed.value, data.value.artists, locale.value, props.swipeable],
+    focusTab,
+  )
+  // On a phone the page scrolls and all of it is listed: nothing counted on a desktop stays.
+  const shown = computed(() => (props.swipeable ? undefined : fitting.value))
+  return { shown, hidden: computed(() => (shown.value === undefined ? 0 : Math.max(0, total() - shown.value))) }
+}
+const capped = {
+  review: useCapped('review', () => reviewed.value.length),
+  artists: useCapped('artists', () => data.value.artists.length),
+}
+const hiddenIn = (id: Tab) => (id === 'review' || id === 'artists' ? capped[id].hidden.value : 0)
 
 const allDialog = useTemplateRef('allDialog')
 /** The dialog and its list are only there while open. */
-const listing = ref(false)
+const listing = ref<Listed>()
 let more: HTMLElement | undefined
 
-async function showAll(event: MouseEvent) {
+async function showAll(id: Listed, event: MouseEvent) {
   more = event.currentTarget as HTMLElement
   // Focused by hand: not every browser does it on click, and the dialog gives the focus back to it.
   more.focus()
-  listing.value = true
+  listing.value = id
   await nextTick()
   allDialog.value?.open()
 }
 
+async function closeListed() {
+  // Left for a song, the focus goes with it.
+  if (!listing.value) return
+  listing.value = undefined
+  await nextTick()
+  // With the window resized meanwhile all may fit: what opened the dialog is gone.
+  if (!more?.isConnected) focusTab()
+}
+
+function focusTab() {
+  list.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+}
+
+// Narrowed to a phone, all is listed: the control that had the focus goes.
+watch(
+  () => props.swipeable,
+  async () => {
+    const held = document.activeElement
+    if (!held?.matches('[data-more]') || !root.value?.contains(held)) return
+    await nextTick()
+    focusTab()
+  },
+)
+
 /** The dialog is left for the song: coming back, the focus returns to what opened it. */
 function openListed(id: string) {
   allDialog.value?.close()
-  listing.value = false
+  listing.value = undefined
   emit('open', id, more!)
 }
 
@@ -231,7 +267,7 @@ const facts = computed(() => {
         :class="[
           tab !== id && !beside(index) && 'invisible max-lg:hidden',
           !dx && 'transition-transform duration-(--dur-320) ease-spring',
-          id === 'review' && hidden && 'fit:overflow-y-hidden!',
+          hiddenIn(id) && 'fit:overflow-y-hidden!',
         ]"
         :style="follows(index)"
       >
@@ -239,10 +275,10 @@ const facts = computed(() => {
 
         <template v-if="id === 'review'">
           <template v-if="reviewed.length">
-            <ReviewList :entries="reviewed" :shown="shown" @open="(entry, from) => emit('open', entry, from)" />
+            <ReviewList :entries="reviewed" :shown="capped.review.shown.value" @open="(entry, from) => emit('open', entry, from)" />
             <!-- What does not fit is not scrolled to: it is all in a dialog. -->
-            <button v-if="hidden" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll">
-              {{ t('set.tabs.review.more', { n: hidden }) }}
+            <button v-if="capped.review.hidden.value" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll('review', $event)">
+              {{ t('set.tabs.review.more', { n: capped.review.hidden.value }) }}
             </button>
           </template>
           <p v-else>{{ t('set.tabs.review.none') }}</p>
@@ -338,23 +374,12 @@ const facts = computed(() => {
 
         <template v-else-if="id === 'artists'">
           <p v-if="!data.artists.length">{{ t('set.tabs.artists.none') }}</p>
-          <ul v-else class="grid grid-cols-[minmax(0,1fr)] content-start gap-0.5 [@media(height<880px)]:grid-cols-2 [@media(height<880px)]:gap-x-4">
-            <li
-              v-for="artist in data.artists"
-              :key="artist.id"
-              data-artist
-              class="grid min-h-6 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] items-center gap-2 text-13"
-            >
-              <span class="min-w-0 wrap-anywhere">
-                {{ artist.name }}
-                <small v-if="artist.reference" class="block text-11 text-muted">{{ t('set.tabs.artists.reference') }}</small>
-              </span>
-              <span aria-hidden="true" class="h-2 overflow-hidden rounded-full bg-soft">
-                <span class="block h-full rounded-full bg-ink" :style="{ width: `${(artist.songs / top) * 100}%` }" />
-              </span>
-              <b class="min-w-5 text-right tabular-nums">{{ artist.songs }}<span class="sr-only">{{ ` ${t('set.tabs.artists.songs', artist.songs)}` }}</span></b>
-            </li>
-          </ul>
+          <template v-else>
+            <ArtistList :artists="data.artists" :top="top" :shown="capped.artists.shown.value" />
+            <button v-if="capped.artists.hidden.value" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll('artists', $event)">
+              {{ t('set.tabs.artists.more', { n: capped.artists.hidden.value }) }}
+            </button>
+          </template>
         </template>
 
         <template v-else>
@@ -369,8 +394,13 @@ const facts = computed(() => {
       </div>
     </div>
 
-    <AppDialog v-if="listing" ref="allDialog" :title="t('set.tabs.review.title')" @close="listing = false">
-      <ReviewList :entries="reviewed" @open="openListed" />
-    </AppDialog>
+    <!-- The panel changes place with the width of the window, and a modal dialog that is moved
+         stops being modal: it stays out of it. -->
+    <Teleport to="body">
+      <AppDialog v-if="listing" ref="allDialog" :title="t(`set.tabs.${listing}.title`)" @close="closeListed">
+        <ReviewList v-if="listing === 'review'" :entries="reviewed" @open="openListed" />
+        <ArtistList v-else :artists="data.artists" :top="top" />
+      </AppDialog>
+    </Teleport>
   </div>
 </template>
