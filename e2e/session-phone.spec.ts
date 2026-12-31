@@ -382,14 +382,18 @@ test('the graph shrinks to a strip as the page scrolls and stays with the name o
     const before = (await page.locator('figure').boundingBox())!.height
     // The longest phase, so that there is page enough to scroll.
     await openCard(page.locator('[data-phase-card]').nth(2))
+    // The cards are still resizing: the page is scrolled once they are at their final size.
+    await expect
+      .poll(() => page.locator('[data-phase-card]').evaluateAll((cards) => cards.flatMap((card) => card.getAnimations()).length))
+      .toBe(0)
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await expect.poll(async () => (await page.locator('figure').boundingBox())!.height, `strip, was ${before} of ${full}`).toBeLessThanOrEqual(64)
     await expect(graph(page)).toBeInViewport()
     await expect(backArrow(page)).toBeInViewport()
     // The last thing of the page is above the bar.
     const last = page.locator('[data-phase-card]').last()
-    const gap = (await bar(page).boundingBox())!.y - ((await last.boundingBox())!.y + (await last.boundingBox())!.height)
-    expect(gap).toBeGreaterThanOrEqual(0)
+    const gap = async () => (await bar(page).boundingBox())!.y - ((await last.boundingBox())!.y + (await last.boundingBox())!.height)
+    await expect.poll(gap).toBeGreaterThanOrEqual(0)
   }
 })
 

@@ -346,6 +346,10 @@ async function drag(page: Page, from: Locator, onto: Locator) {
     page.locator('[data-phase-card]').filter({ has: handle }).getAttribute('data-phase-card').then(Number)
   // Only one phase is open: a row in another one has no place until its card is held over.
   const closed = (await head.getAttribute('aria-expanded')) !== 'true'
+  // Opening a phase resizes the cards: nothing is measured until they are still.
+  await expect
+    .poll(() => page.locator('[data-phase-card]').evaluateAll((cards) => cards.flatMap((card) => card.getAnimations()).length))
+    .toBe(0)
   const a = (await from.boundingBox())!
   const b = (await (closed ? head : row).boundingBox())!
   const x = a.x + a.width / 2

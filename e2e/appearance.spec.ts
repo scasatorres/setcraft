@@ -289,6 +289,8 @@ for (const kind of ['signed out', 'signed in'] as const) {
   })
 
   test(`${kind}: 44 px targets at 375 and 1280`, async ({ page }) => {
+    // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     test.setTimeout(90_000)
     const list = await build(page)
     for (const size of [SIZES[0]!, SIZES[2]!]) {
