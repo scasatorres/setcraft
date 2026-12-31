@@ -1776,6 +1776,16 @@ describe('opening a song from the graph', () => {
     expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(2))
   })
 
+  it.each([
+    [true, 'none'],
+    [false, ''],
+  ])('wide %s: the open song takes the place of the warnings', async (wide, display) => {
+    const { view } = await onScreen(wide)
+    const warnings = view.findAll('p').find((p) => p.text().includes(' sin datos.'))!
+
+    expect((warnings.element as HTMLElement).style.display).toBe(display)
+  })
+
   it('on a narrow screen: the focus goes to the detail under its row', async () => {
     await onScreen(false)
 
