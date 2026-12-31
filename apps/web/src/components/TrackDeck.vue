@@ -54,8 +54,9 @@ const step =
 </script>
 
 <template>
+  <!-- Clipped, not hidden: focusing what is still sliding in must not scroll the deck sideways. -->
   <div
-    :class="on ? 'relative min-w-0 touch-pan-y touch-pinch-zoom overflow-hidden px-5 py-1' : 'contents'"
+    :class="on ? 'relative min-w-0 touch-pan-y touch-pinch-zoom overflow-clip px-5 py-1' : 'contents'"
     :data-deck="on || undefined"
     :role="on ? 'group' : undefined"
     :aria-roledescription="on ? t('set.deck.role') : undefined"

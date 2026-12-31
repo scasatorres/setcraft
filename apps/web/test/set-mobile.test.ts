@@ -7,6 +7,7 @@ import { createWebHistory } from 'vue-router'
 import App from '../src/App.vue'
 import { createAppI18n } from '../src/i18n'
 import { createAppRouter } from '../src/router'
+import { useToastsStore } from '../src/stores/toasts'
 
 const id = '00000000-0000-4000-8000-000000000001'
 const set = `/sesiones/${id}`
@@ -73,13 +74,22 @@ async function settle() {
 }
 
 async function open({ wide = false, warned = true, from = '/' as string | null, path = set } = {}) {
+  let isWide = wide
+  const onWidth = new Set<() => void>()
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('64rem') && wide,
-    addEventListener() {},
-    removeEventListener() {},
+    get matches() {
+      return query.includes('64rem') && isWide
+    },
+    addEventListener(_: string, listener: () => void) {
+      if (query === '(min-width: 64rem)') onWidth.add(listener)
+    },
+    removeEventListener(_: string, listener: () => void) {
+      onWidth.delete(listener)
+    },
   }))
+  let answer: object = made(warned)
   vi.stubGlobal('fetch', async (url: string) =>
-    Response.json(url === '/api/me' ? { role: 'member' } : url === '/api/sets' ? { sets: [] } : made(warned)),
+    Response.json(url === '/api/me' ? { role: 'member' } : url === '/api/sets' ? { sets: [] } : answer),
   )
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -107,7 +117,14 @@ async function open({ wide = false, warned = true, from = '/' as string | null, 
   }
   const openSong = (n: number) => click(`[data-entry="${entryId(n)}"] [data-action="open"]`)
   const shows = (page: 'fases' | 'analisis') => $(`[data-only="${page}"]`)!.style.display !== 'none'
-  return { view, router, $, url, click, back, key, openSong, shows }
+  const resize = async (to: 'wide' | 'phone') => {
+    isWide = to === 'wide'
+    onWidth.forEach((listener) => listener())
+    await settle()
+  }
+  /** What the server says from now on. */
+  const answers = (next: object) => (answer = next)
+  return { view, router, pinia, $, url, click, back, key, openSong, shows, resize, answers }
 }
 
 const song = (n: number) => `${set}?cancion=${entryId(n)}`
@@ -343,6 +360,164 @@ describe('from a warning of the analysis', () => {
     expect($('[data-to-analysis]')).not.toBeNull()
     await back()
     expect(url()).toBe(`${set}/analisis`)
+  })
+})
+
+describe('a song of a warning closed by something else', () => {
+  async function fromWarning() {
+    const page = await open()
+    await page.click(go('analisis'))
+    await page.click(warning)
+    return page
+  }
+
+  it('stays on the songs when another phase is opened, with the analysis still behind', async () => {
+    const { url, click, back } = await fromWarning()
+
+    await click('[data-phase-card="1"] [data-phase-head]')
+
+    expect(url()).toBe(set)
+    expect(opened()).toEqual([])
+    await back()
+    expect(url()).toBe(`${set}/analisis`)
+    await back()
+    expect(url()).toBe(set)
+    await back()
+    expect(url()).toBe('/')
+  })
+
+  it('stays on the songs when the song is removed', async () => {
+    const { url, click, back, answers } = await fromWarning()
+    const next = made(true)
+    next.phases[0]!.entries.splice(1, 1)
+    answers({ ...next, revision: 1 })
+
+    await click('[data-detail] [data-action="more"]')
+    const remove = [...document.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Quitar de esta sesión')!
+    remove.click()
+    await settle()
+
+    expect(opened()).toEqual([])
+    expect(url()).toBe(set)
+    await back()
+    expect(url()).toBe(`${set}/analisis`)
+  })
+})
+
+describe('widening and narrowing', () => {
+  it('does not pile up steps with a song open', async () => {
+    const { url, openSong, back, resize } = await open()
+    await openSong(0)
+
+    for (let i = 0; i < 3; i++) {
+      await resize('wide')
+      expect(url()).toBe(set)
+      expect(opened()).toEqual([entryId(0)])
+      await resize('phone')
+      expect(url()).toBe(song(0))
+    }
+
+    await back()
+    expect(url()).toBe(set)
+    expect(opened()).toEqual([])
+    await back()
+    expect(url()).toBe('/')
+  })
+
+  it.each([
+    ['the analysis', [go('analisis')]],
+    ['a song of a warning', [go('analisis'), warning]],
+    ['a gap of the analysis', [go('analisis'), `[data-summary] [data-review="${entryId(3)}"]`]],
+  ])('undoes the steps of %s', async (_, presses) => {
+    const { url, click, back, resize } = await open()
+    for (const press of presses) await click(press)
+
+    await resize('wide')
+
+    expect(url()).toBe(set)
+    await back()
+    expect(url()).toBe('/')
+  })
+
+  it('takes the place of an analysis reached by a link', async () => {
+    const { url, back, resize } = await open({ path: `${set}/analisis` })
+
+    await resize('wide')
+
+    expect(url()).toBe(set)
+    await back()
+    expect(url()).toBe('/')
+  })
+})
+
+describe('Escape on the cross of the deck', () => {
+  const cross = '[data-deck-head] [data-action="close"]'
+
+  it('closes the song', async () => {
+    const { url, openSong, key } = await open()
+    await openSong(0)
+
+    await key(cross, 'Escape')
+
+    expect(url()).toBe(set)
+  })
+
+  it('takes a notification away first, and leaves the song', async () => {
+    const { url, openSong, key, pinia } = await open()
+    await openSong(0)
+    useToastsStore(pinia).notify({ kind: 'done', text: 'Hecho' })
+
+    await key(cross, 'Escape')
+
+    expect(useToastsStore(pinia).current).toBeNull()
+    expect(url()).toBe(song(0))
+  })
+
+  it.each(['altKey', 'ctrlKey', 'metaKey', 'shiftKey'])('does nothing with %s', async (modifier) => {
+    const { $, url, openSong } = await open()
+    await openSong(0)
+
+    $(cross)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', [modifier]: true, bubbles: true, cancelable: true }))
+    await settle()
+
+    expect(url()).toBe(song(0))
+  })
+})
+
+describe('after a swipe', () => {
+  it('still answers to the keyboard, and swallows the press of the pointer', async () => {
+    const { $, url, openSong } = await open()
+    await openSong(0)
+    // Towards where there is no song: the card stays, with what it knows of the swipe.
+    const swipe = async () => {
+      for (const [type, x] of [['pointerdown', 100], ['pointermove', 300], ['pointerup', 300]] as const) {
+        $('[data-deck]')!.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: 100, pointerId: 1, bubbles: true }))
+      }
+      await settle()
+    }
+    const press = async (detail: number) => {
+      $('[data-deck-step="1"]')!.dispatchEvent(new MouseEvent('click', { detail, bubbles: true, cancelable: true }))
+      await settle()
+    }
+
+    await swipe()
+    await press(1)
+    expect(url()).toBe(song(0))
+
+    await swipe()
+    await press(0)
+    expect(url()).toBe(song(1))
+  })
+})
+
+describe('a dialog as a bottom sheet', () => {
+  it('keeps its foot clear of the home indicator', async () => {
+    const { $, openSong, click } = await open()
+    await openSong(0)
+
+    await click('[data-detail] [data-action="more"]')
+
+    expect($('[data-correct]')!.closest('dialog > div')!.classList).toContain('pb-[max(var(--sp-20),env(safe-area-inset-bottom))]')
   })
 })
 

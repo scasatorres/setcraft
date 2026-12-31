@@ -288,7 +288,12 @@ async function tabThrough(page: Page, presses: number) {
         const top = document.elementFromPoint(box.left + box.width * x!, box.top + box.height * y!)
         return !top || !(el.contains(top) || top.contains(el))
       })
-      return covered.length ? `covered (${covered.length}/3): ${name}` : null
+      if (!covered.length) return null
+      // Says what is on top and where: enough to tell why on a machine that cannot be looked at.
+      const [x, y] = covered[0]!
+      const over = document.elementFromPoint(box.left + box.width * x!, box.top + box.height * y!)
+      const by = over ? `${over.tagName}[${[...over.attributes].filter((a) => a.name.startsWith('data-') || a.name === 'aria-label').map((a) => `${a.name}=${a.value}`).join(' ')}] ${over.textContent!.trim().slice(0, 20)}` : 'nothing'
+      return `covered (${covered.length}/3): ${name} at y=${Math.round(box.top)}-${Math.round(box.bottom)} of ${innerHeight}, by ${by}`
     })
     if (problem) bad.push(problem)
   }

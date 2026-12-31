@@ -137,6 +137,57 @@ test('a song opened from a warning offers «Volver a Análisis», and system bac
   await atList(page)
 })
 
+test('a song of a warning closed by another phase or its removal stays on the songs, with the analysis behind', async ({ page }) => {
+  phoneOnly()
+  const { id } = await fromList(page)
+  await analysisLink(page).click()
+  await tab(page, 'Revisar').click()
+  const item = page.getByRole('tabpanel').getByRole('button').first()
+  const name = (await item.locator('strong').innerText()).trim()
+  await item.click()
+  await shownInItsPhase(page, name)
+  await page.locator('[data-phase-head][aria-expanded="false"]').last().click()
+  await atSongs(page, id)
+  await page.goBack()
+  await atAnalysis(page, id)
+
+  await item.click()
+  await shownInItsPhase(page, name)
+  await removeSong(page, name)
+  await expect(openButton(page, name)).toHaveCount(0)
+  await atSongs(page, id)
+  await page.goBack()
+  await atAnalysis(page, id)
+})
+
+test('rotating piles up no steps: widening undoes those of the set', async ({ page }) => {
+  once()
+  await page.setViewportSize(PHONES[0]!)
+  const { id, t } = await fromList(page)
+  const rotate = async (size: { width: number; height: number }) => {
+    await page.setViewportSize(size)
+    await expect(bar(page)).toBeVisible({ visible: size.width < 1024 })
+  }
+  const wide = { width: 1280, height: 800 }
+  await openDetail(page, t[0]!)
+  for (let i = 0; i < 2; i++) {
+    await rotate(wide)
+    await expect(page).toHaveURL(new RegExp(`/sesiones/${id}$`))
+    await rotate(PHONES[0]!)
+    await expect(page).toHaveURL(new RegExp(`/sesiones/${id}\\?cancion=`))
+  }
+  await page.goBack()
+  await atSongs(page, id)
+  await analysisLink(page).click()
+  await expect(page).toHaveURL(/\/analisis$/)
+  await rotate(wide)
+  await expect(page).toHaveURL(new RegExp(`/sesiones/${id}$`))
+  await rotate(PHONES[0]!)
+  await atSongs(page, id)
+  await page.goBack()
+  await atList(page)
+})
+
 test('the arrow goes to the list from a song or from analysis, undoing the steps of the set', async ({ page }) => {
   phoneOnly()
   const { id, t } = await fromList(page)
@@ -273,6 +324,8 @@ test('the open song is a deck: swipe, buttons that show on focus, and arrow keys
   await previous.focus()
   await page.keyboard.press('Space')
   await expect(detailOf(page, t[1]!)).toBeVisible()
+  // The focus stays on the button once the song has changed: only then do the arrows count.
+  await expect(previous).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(detailOf(page, t[2]!)).toBeVisible()
   await page.keyboard.press('ArrowLeft')
