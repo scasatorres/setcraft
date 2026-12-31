@@ -172,6 +172,9 @@ onUnmounted(() => {
   window.history.scrollRestoration = restoration
 })
 
+/** The open song takes the place of the summary under the graph. */
+const covered = computed(() => wide.value && openId.value !== null)
+
 // What left the set does not open again if it comes back.
 watch(tracks, (now) => {
   if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
@@ -544,7 +547,8 @@ onMounted(async () => {
 
       <!-- On a desktop window the two columns share its height: the page does not scroll. -->
       <div class="max-lg:flex max-lg:flex-col max-lg:gap-4 lg:grid lg:items-start lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
-        <section class="flex min-w-0 flex-col gap-4 max-lg:contents fit:min-h-0" :aria-label="t('set.summaryLabel')">
+        <!-- The room for the focus rings of what scrolls in it is its own: nothing sticks out sideways. -->
+        <section class="flex min-w-0 flex-col gap-4 max-lg:contents fit:-mx-1.5 fit:min-h-0 fit:px-1.5 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2" :aria-label="t('set.summaryLabel')">
           <SetLine
             v-if="set.missingArtists.length"
             :title="t('set.incomplete.line')"
@@ -578,7 +582,7 @@ onMounted(async () => {
             </div>
           </div>
           <!-- It scrolls only if it cannot fit. The margin leaves room for the focus rings. -->
-          <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-m-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:p-1.5 fit:*:shrink-0">
+          <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:-my-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:px-1.5 fit:py-1.5 fit:*:shrink-0">
             <div ref="detailSlot" class="empty:hidden" />
             <ExportPanel
               ref="exportPanel"
@@ -589,6 +593,7 @@ onMounted(async () => {
               :gaps="gaps"
               :exported="set.export"
               :busy="editing || grabbed"
+              :covered="covered"
               @done="set.export = $event"
               @finished="focusTrigger"
               @reread="rereadExport"
@@ -598,7 +603,7 @@ onMounted(async () => {
             <!-- It speaks of the whole set, and an open track takes its place, not its state. -->
             <Teleport :to="summarySlot" :disabled="wide || !summarySlot">
               <SummaryTabs
-                v-show="!(wide && openId)"
+                v-show="!covered"
                 :key="set.id"
                 class="fit:min-h-40 fit:flex-[1_1_auto] fit:shrink!"
                 :phases="set.phases"
@@ -683,7 +688,7 @@ onMounted(async () => {
                   </template>
                   <TrackDetail
                     ref="detail"
-                    :class="wide ? 'glass-card my-2 fit:my-0' : 'flex min-w-0 flex-col rounded-card border border-rim bg-glass-in p-3'"
+                    :class="wide ? 'glass-card my-2 fit:my-0 [@media(34rem<=height<52rem)]:p-3!' : 'flex min-w-0 flex-col rounded-card border border-rim bg-glass-in p-3'"
                     :card="!wide"
                     :entry="entry"
                     v-bind="placed(entry.id)"

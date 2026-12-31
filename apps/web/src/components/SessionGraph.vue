@@ -198,7 +198,17 @@ function onUp(event: PointerEvent) {
   if (!near(event)) return look(null)
   const index = under(event)
   look(event.pointerType === 'mouse' ? index : null)
+  // Cancelling the touch leaves no one else to focus it.
+  if (event.pointerType !== 'mouse') (event.currentTarget as HTMLElement).focus({ preventScroll: true })
   open(index)
+}
+
+/**
+ * A tap is followed by a click where the finger was. Opening moves the page, so it would land on
+ * whatever is there by then, such as a phase header that closes the song.
+ */
+function onTouchEnd(event: TouchEvent) {
+  if (event.cancelable) event.preventDefault()
 }
 
 function onCancel() {
@@ -327,6 +337,7 @@ function onCancel() {
           @pointermove="onMove"
           @pointerup="onUp"
           @pointercancel="onCancel"
+          @touchend="onTouchEnd"
           @pointerleave="pressed || look(null)"
           @blur="look(null)"
         />
@@ -372,12 +383,13 @@ function onCancel() {
       </div>
       <span />
 
+      <!-- The last name may be wider than its phase: it spills to the left and reads whole. -->
       <div aria-hidden="true" data-graph-axis class="mt-0.5 flex gap-0.5 max-lg:[@container(height<8rem)]:hidden">
         <span
           v-for="phase in axis"
           :key="phase.key"
           :data-on="phase.index === lit || undefined"
-          class="min-w-0 basis-0 overflow-hidden pt-0.5 text-center text-11 leading-tight whitespace-nowrap"
+          class="min-w-0 basis-0 overflow-hidden pt-0.5 text-center text-11 leading-tight whitespace-nowrap last:flex last:justify-end last:overflow-visible"
           :class="
             phase.index === lit
               ? 'border-t-6 border-ink font-heavy text-ink'
