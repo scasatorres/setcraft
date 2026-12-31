@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { RECCOBEATS, WEB } from './env'
 import { closeControl, count, expect, openControl, signIn, spotifyMode, sql, test } from './helpers'
 import { enter, invite } from './invitations'
-import { countByPhase, createSet, openDetail } from './set-edit'
+import { countByPhase, createSet, openDetail, toPage, } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 
@@ -147,6 +147,7 @@ test('3, 4: warnings and gaps on screen are exactly those of the set', async ({ 
   const main = page.locator('main')
   expect(await countByPhase(page, main.getByText('Hueco de unos 4 minutos'))).toBe(set.gaps.length)
   expect(await countByPhase(page, main.getByText(/(Salto forzado|Chocan las tonalidades)/))).toBe(set.warned.length)
+  await toPage(page, 'analisis')
   // What does not fit in the panel is listed in a dialog: how much fits depends on the fonts.
   const more = page.getByRole('tabpanel').locator('[data-more]')
   const capped = await more.isVisible()
@@ -154,6 +155,7 @@ test('3, 4: warnings and gaps on screen are exactly those of the set', async ({ 
   const listed = capped ? page.getByRole('dialog') : page.getByRole('tabpanel')
   await expect(listed.getByRole('button', { name: /^Antes de/ })).toHaveCount(set.warned.length)
   if (capped) await page.keyboard.press('Escape')
+  await toPage(page, 'fases')
   expect(await countByPhase(page, main.getByText(/entre \d+ y \d+ BPM/))).toBeGreaterThan(0)
   await noOverflow(page)
   await shot(page, 'sesion-avisos-hueco')

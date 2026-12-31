@@ -238,17 +238,17 @@ function onCancel() {
 </script>
 
 <template>
-  <figure class="glass-card gap-1! p-2! lg:p-3!">
-    <p class="flex flex-wrap items-baseline justify-between gap-x-2 leading-tight">
+  <figure class="glass-card gap-1! p-2! lg:p-3! max-lg:[@container(height<8rem)]:p-1!">
+    <p class="flex flex-wrap items-baseline justify-between gap-x-2 leading-tight max-lg:[@container(height<8rem)]:hidden">
       <strong class="text-13 font-strong lg:text-17">{{ t('set.graph.title') }}</strong>
       <span data-graph-title class="text-12 text-muted tabular-nums lg:text-13">{{ title }}</span>
     </p>
 
     <div
       v-if="columns.length"
-      class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)_auto_auto]"
+      class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 max-lg:min-h-0 max-lg:flex-1 max-lg:grid-rows-[minmax(0,1fr)_auto_auto] fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)_auto_auto]"
     >
-      <div class="relative h-32 fit:h-auto fit:min-h-0">
+      <div class="relative h-32 max-lg:h-auto max-lg:min-h-0 fit:h-auto fit:min-h-0">
         <div
           v-if="band"
           data-graph-band
@@ -374,7 +374,7 @@ function onCancel() {
           <span class="text-12">{{ tip.text }}</span>
         </p>
       </div>
-      <div aria-hidden="true" class="flex min-h-0 flex-col justify-between text-right text-11 text-muted tabular-nums">
+      <div aria-hidden="true" class="flex min-h-0 flex-col justify-between overflow-hidden text-right text-11 text-muted tabular-nums max-lg:[@container(height<8rem)]:invisible">
         <span>{{ bpm + drawn.range }}</span>
         <span>{{ bpm }} BPM</span>
         <span>{{ bpm - drawn.range }}</span>
@@ -405,7 +405,7 @@ function onCancel() {
       <span />
 
       <!-- The last name may be wider than its phase: it spills to the left and reads whole. -->
-      <div aria-hidden="true" data-graph-axis class="mt-0.5 flex gap-0.5">
+      <div aria-hidden="true" data-graph-axis class="mt-0.5 flex gap-0.5 max-lg:[@container(height<8rem)]:hidden">
         <span
           v-for="phase in axis"
           :key="phase.key"
@@ -423,7 +423,7 @@ function onCancel() {
       </div>
     </div>
 
-    <figcaption class="flex flex-wrap gap-x-4 gap-y-0.5 text-11 leading-tight text-muted lg:text-12">
+    <figcaption class="max-lg:[@container(height<14rem)]:hidden flex flex-wrap gap-x-4 gap-y-0.5 text-11 leading-tight text-muted lg:text-12">
       <span>{{ t('set.curve.bars') }}</span>
       <span>{{ t('set.curve.line') }}</span>
       <span>{{ t('set.curve.warningMark') }}</span>

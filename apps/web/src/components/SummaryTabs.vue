@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { CAMELOT_KEYS, type Artist, type SetDetail } from '@setcraft/shared'
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { analyse } from '../analysis'
 import { phaseColor } from '../phases'
+import { slideIn, useSwipe } from '../useSwipe'
 import { useTransitionText } from '../useTransitionText'
 import AppDialog from './AppDialog.vue'
 import ArtistList from './ArtistList.vue'
@@ -22,6 +23,8 @@ const props = defineProps<{
   /** How long each song of the set lasts. */
   minutes: number
   allowRepeated: boolean | undefined
+  /** On a phone the tabs are also changed with a swipe. */
+  swipeable?: boolean
 }>()
 
 /** `from` is what was pressed, to give it the focus back. */
@@ -64,6 +67,22 @@ function onKey(event: KeyboardEvent) {
   list.value?.querySelector<HTMLElement>(`[data-tab="${tab.value}"]`)?.focus()
 }
 
+const pages = useTemplateRef<HTMLElement>('pages')
+const at = computed(() => IDS.indexOf(tab.value))
+const { dx, on: swipe } = useSwipe({
+  enabled: () => !!props.swipeable,
+  can: (by) => !!IDS[at.value + by],
+  go: async (by) => {
+    tab.value = IDS[at.value + by]!
+    await nextTick()
+    slideIn(pages.value?.querySelector<HTMLElement>(`[data-page="${tab.value}"]`), by)
+  },
+})
+/** While it is held, the tab and its neighbours go along with the finger. */
+const beside = (index: number) => !!dx.value && Math.abs(index - at.value) === 1
+const follows = (index: number) =>
+  dx.value && Math.abs(index - at.value) <= 1 ? { transform: `translateX(calc(${(index - at.value) * 100}% + ${dx.value}px))` } : undefined
+
 const phaseName = (key: SetDetail['phases'][number]['key']) => t(`phases.${key}`)
 
 const reviewed = computed(() =>
@@ -96,12 +115,14 @@ const root = useTemplateRef<HTMLElement>('root')
 type Listed = 'review' | 'artists'
 
 function useCapped(id: Listed, total: () => number) {
-  const shown = useFitCount(
+  const fitting = useFitCount(
     root,
     () => root.value?.querySelector<HTMLElement>(`[data-page="${id}"]`),
-    () => [reviewed.value, data.value.artists, locale.value],
+    () => [reviewed.value, data.value.artists, locale.value, props.swipeable],
     focusTab,
   )
+  // On a phone the page scrolls and all of it is listed: nothing counted on a desktop stays.
+  const shown = computed(() => (props.swipeable ? undefined : fitting.value))
   return { shown, hidden: computed(() => (shown.value === undefined ? 0 : Math.max(0, total() - shown.value))) }
 }
 const capped = {
@@ -136,6 +157,17 @@ async function closeListed() {
 function focusTab() {
   list.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
 }
+
+// Narrowed to a phone, all is listed: the control that had the focus goes.
+watch(
+  () => props.swipeable,
+  async () => {
+    const held = document.activeElement
+    if (!held?.matches('[data-more]') || !root.value?.contains(held)) return
+    await nextTick()
+    focusTab()
+  },
+)
 
 /** The dialog is left for the song: coming back, the focus returns to what opened it. */
 function openListed(id: string) {
@@ -215,9 +247,15 @@ const facts = computed(() => {
     </div>
 
     <!-- On a desktop all five share one cell: the panel is as tall as the longest, whichever shows. -->
-    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]">
+    <div
+      ref="pages"
+      data-pages
+      class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]"
+      :class="swipeable && 'touch-pan-y touch-pinch-zoom overflow-clip'"
+      v-on="swipeable ? swipe : {}"
+    >
       <div
-        v-for="id in IDS"
+        v-for="(id, index) in IDS"
         :id="`${uid}-page-${id}`"
         :key="id"
         role="tabpanel"
@@ -226,7 +264,12 @@ const facts = computed(() => {
         :tabindex="tab === id ? 0 : undefined"
         :inert="tab !== id"
         class="scrollbar-slim col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col gap-2 rounded-b-card p-3 focus-visible:-outline-offset-3 fit:overflow-y-auto [@media(height<880px)]:gap-1.5 [@media(height<880px)]:p-2"
-        :class="[tab !== id && 'invisible max-lg:hidden', hiddenIn(id) && 'fit:overflow-y-hidden!']"
+        :class="[
+          tab !== id && !beside(index) && 'invisible max-lg:hidden',
+          !dx && 'transition-transform duration-(--dur-320) ease-spring',
+          hiddenIn(id) && 'fit:overflow-y-hidden!',
+        ]"
+        :style="follows(index)"
       >
         <h2 class="sr-only">{{ t(`set.tabs.${id}.title`) }}</h2>
 

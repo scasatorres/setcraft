@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
   >
     <!-- The glass goes here: on the dialog it would hold a fixed notification within its
          box. -->
-    <div class="glass-strip flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet p-5 shadow-float md:rounded-sheet">
+    <div class="glass-strip flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet p-5 pb-[max(var(--sp-20),env(safe-area-inset-bottom))] shadow-float md:rounded-sheet">
       <div class="flex items-start justify-between gap-2">
         <h2 :id="titleId" class="min-w-0 self-center text-20 font-strong tracking-title wrap-anywhere">{{ title }}</h2>
         <button

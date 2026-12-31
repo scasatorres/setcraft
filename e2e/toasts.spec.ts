@@ -206,6 +206,8 @@ test('Escape takes it away, but a menu, a dialog and the sections go first', asy
   await expect(toast(page)).toBeVisible()
 
   await page.setViewportSize(PHONE)
+  // The open song gets its step of history: it closes a menu opened before it arrives.
+  await page.waitForURL(/cancion=/)
   await menuButton(page).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()

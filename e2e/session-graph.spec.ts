@@ -1,7 +1,7 @@
 // Acceptance criteria of slice 15: the graph of the whole session.
 import type { Page } from '@playwright/test'
 import { expect, setAction, sql, test } from './helpers'
-import { change, createSet, detailOf, entries, makeGap, marks, openButton, openSet, read, titlesOf } from './set-edit'
+import { change, createSet, detailOf, entries, makeGap, marks, openButton, openSet, read, shownInItsPhase, titlesOf } from './set-edit'
 import { tracker } from './set-export'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
@@ -65,8 +65,7 @@ test('arrows walk every song, stop at the ends, Enter opens it in any phase and 
 
   const last = t.length - 1
   await page.keyboard.press('Enter')
-  await expect(detailOf(page, t[last]!)).toBeVisible()
-  await expect(openButton(page, t[last]!)).toBeVisible()
+  await shownInItsPhase(page, t[last]!)
   await expect(slider).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(detailOf(page, t[last]!)).toHaveCount(0)
@@ -75,8 +74,7 @@ test('arrows walk every song, stop at the ends, Enter opens it in any phase and 
   await slider.focus()
   await page.keyboard.press('Home')
   await page.keyboard.press('Enter')
-  await expect(detailOf(page, t[0]!)).toBeVisible()
-  await expect(openButton(page, t[0]!)).toBeVisible()
+  await shownInItsPhase(page, t[0]!)
 })
 
 test('a click or a tap on a bar opens its song, in another phase and then another', async ({ page, hasTouch }) => {
@@ -87,10 +85,11 @@ test('a click or a tap on a bar opens its song, in another phase and then anothe
     if (hasTouch) await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
     await expect(graph(page), `position under the pointer, asked for ${index + 1}`).toHaveAttribute('aria-valuenow', String(index + 1))
-    await expect(detailOf(page, t[index]!)).toBeVisible()
-    await expect(openButton(page, t[index]!)).toBeVisible()
+    await shownInItsPhase(page, t[index]!)
   }
-  expect((await graph(page).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // At its full size: on a phone it shrinks to a strip once the page is scrolled.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect.poll(async () => (await graph(page).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })
 
 test('at 1280x720 and larger nothing scrolls but the list, with everything that can grow', async ({ page }) => {

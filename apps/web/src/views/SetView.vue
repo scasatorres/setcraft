@@ -14,18 +14,24 @@ import MoveDialog from '../components/MoveDialog.vue'
 import PhaseCard from '../components/PhaseCard.vue'
 import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
+import SessionBar from '../components/SessionBar.vue'
 import SessionGraph from '../components/SessionGraph.vue'
 import SetLine from '../components/SetLine.vue'
 import SetMenu from '../components/SetMenu.vue'
 import type { SetMenuItem } from '../components/setMenu'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import SummaryTabs from '../components/SummaryTabs.vue'
+import TrackDeck from '../components/TrackDeck.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
+import { analyse } from '../analysis'
 import { phaseOf, placeOf, step, type Place, type TrackEntry } from '../entries'
 import { useSetsStore } from '../stores/sets'
 import { useSetEditing } from '../useSetEditing'
+import { useSetHistory, type SetPage } from '../useSetHistory'
+import { useShrinkOnScroll } from '../useShrinkOnScroll'
+import type { Side } from '../useSwipe'
 import { useTrackMoves } from '../useTrackMoves'
 
 const { t } = useI18n()
@@ -51,8 +57,9 @@ const sameSettings = computed(() => ({
   ...(Object.keys(set.value!.settings).length && { settings: JSON.stringify(set.value!.settings) }),
 }))
 
+// Again on each page of the set: the app names the tab after every navigation.
 watchEffect(() => {
-  if (set.value) document.title = `${set.value.name} | setcraft`
+  if (route.fullPath && set.value) document.title = `${set.value.name} | setcraft`
 })
 
 async function load() {
@@ -111,16 +118,35 @@ const moveDialog = useTemplateRef('moveDialog')
 const alternativesDialog = useTemplateRef('alternativesDialog')
 const regenerateDialog = useTemplateRef('regenerateDialog')
 
-// The detail of one track at a time. Wide, it goes beside the list; else, under its row.
+// The detail of one track at a time. Wide, it goes beside the list; else, as a deck in its phase.
 const openId = ref<string | null>(null)
 const detail = useTemplateRef<InstanceType<typeof TrackDetail>[]>('detail')
 const detailSlot = useTemplateRef<HTMLElement>('detailSlot')
-/** Where the panel goes on a narrow screen: after the list. */
+/** Where the panel goes on a narrow screen: its own page. */
 const summarySlot = useTemplateRef<HTMLElement>('summarySlot')
 /** What of the panel opened the detail, to give it the focus back on closing. */
 let summaryOpener: { id: string; from: HTMLElement } | undefined
 const media = matchMedia('(min-width: 64rem)')
 const wide = ref(media.matches)
+
+// On a phone the set has two pages, and the open song is a step of the history: see `useSetHistory`.
+const history = useSetHistory(() => String(route.params.id))
+const page = computed<SetPage>(() => (!wide.value && route.params.page === 'analisis' ? 'analisis' : 'fases'))
+const toReview = computed(() => analyse(set.value!.phases, set.value!.referenceArtists).review.length)
+/** What on the analysis page was pressed to see a song or a gap. */
+let jumpedFrom: HTMLElement | undefined
+
+const graphBox = useTemplateRef<HTMLElement>('graphBox')
+const phone = computed(() => !wide.value)
+const list = useTemplateRef<HTMLElement>('list')
+const graph = useShrinkOnScroll(graphBox, list, phone)
+
+/** The open song, with its heading focused. On a phone, all of its phase if it was not in sight. */
+function revealSong() {
+  detail.value?.[0]?.reveal(wide.value)
+  graph.reveal(region.value?.querySelector('[data-deck]')?.closest('[data-phase-card]'))
+}
+
 /** A window where the page does not scroll: what the panel cannot give room to goes elsewhere. */
 const fitMedia = matchMedia('(min-width: 64rem) and (min-height: 34rem)')
 const fit = ref(fitMedia.matches)
@@ -134,13 +160,27 @@ const exportedSlot = useTemplateRef<HTMLElement>('exportedSlot')
 async function onWidth() {
   const held = document.activeElement as HTMLElement | null
   wide.value = media.matches
+  // The history of a desktop has neither pages nor songs.
+  if (wide.value) await history.flatten()
+  else if (!wide.value && openId.value) await history.showSong(openId.value)
   const primary = !media.matches && held?.matches('[data-primary]')
   if (!primary && !held?.closest('[data-detail], [data-summary]')) return
   await nextTick()
   ;(primary ? more.value : held)?.focus()
+  // On a phone it may be on the page not in sight, or gone: the bar takes the focus.
+  if (!wide.value && document.activeElement === document.body) {
+    region.value?.querySelector<HTMLElement>('[data-bar] [aria-current]')?.focus({ preventScroll: true })
+  }
 }
 media.addEventListener('change', onWidth)
-onUnmounted(() => media.removeEventListener('change', onWidth))
+
+// A page keeps where it was left, so the browser does not restore the scroll itself.
+const restoration = window.history.scrollRestoration
+window.history.scrollRestoration = 'manual'
+onUnmounted(() => {
+  media.removeEventListener('change', onWidth)
+  window.history.scrollRestoration = restoration
+})
 
 /** The open song takes the place of the summary under the graph. */
 const covered = computed(() => wide.value && openId.value !== null)
@@ -150,6 +190,51 @@ watch(tracks, (now) => {
   if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
 })
 
+/** The song is being closed with its cross, with Escape or from its row. */
+let closedByHand = false
+// Whatever closes the song on a phone gives back its step of the history.
+watch(openId, (id) => {
+  const byHand = closedByHand
+  closedByHand = false
+  if (!id && !wide.value && history.song()) history.leaveSong(byHand)
+})
+
+/** The address says which song is open: after the system "back" or "forward", or by a link. */
+async function followAddress() {
+  if (wide.value || !set.value || set.value.id !== route.params.id) return
+  const id = history.song()
+  if (id === (openId.value ?? undefined)) return
+  if (!id) {
+    const closed = openId.value!
+    openId.value = null
+    // On the analysis page the focus is its own to give.
+    if (page.value === 'fases') await focusOn(closed, 'open')
+  } else if (tracks.value.some((track) => track.id === id)) {
+    showEntry(id)
+    openId.value = id
+    await nextTick()
+    revealSong()
+  } else await router.replace(`/sesiones/${set.value.id}`)
+}
+watch(() => route.query.cancion, followAddress)
+
+const scrolls: Partial<Record<SetPage, number>> = {}
+watch(page, async (now, before) => {
+  scrolls[before] = window.scrollY
+  announcement.value = t(now === 'analisis' ? 'set.pages.analysisShown' : 'set.pages.phases')
+  await nextTick()
+  // A song opened from a warning brings itself into view.
+  if (now === 'analisis' || !openId.value) window.scrollTo(0, scrolls[now] ?? 0)
+  const back = now === 'analisis' && jumpedFrom?.isConnected ? jumpedFrom : undefined
+  if (now === 'analisis') jumpedFrom = undefined
+  if (back) return back.focus({ preventScroll: true })
+  // The focus does not stay in what was put away.
+  const held = document.activeElement
+  if (!held || held === document.body || held.closest(`[data-only="${before}"]`)) {
+    region.value?.querySelector<HTMLElement>('[data-bar] [aria-current]')?.focus({ preventScroll: true })
+  }
+})
+
 /** Where each entry is, as read: a move not saved yet changes nothing in the detail. */
 function placed(id: string) {
   const index = entries.value.findIndex((entry) => entry.id === id)
@@ -157,19 +242,39 @@ function placed(id: string) {
   return { phase, position: index + 1, total: entries.value.length, previous: entries.value[index - 1] }
 }
 
-async function openDetail(id: string) {
+/** The song before or after, for the deck. */
+function neighbour(id: string, by: Side) {
+  return tracks.value[tracks.value.findIndex((track) => track.id === id) + by]
+}
+
+/** The deck of a phase, if the open song is in it. */
+function deckOf(phaseIndex: number) {
+  const id = openId.value
+  if (wide.value || !id || phaseOf(shown.value, id) !== phaseIndex) return null
+  return { id, ...placed(id) }
+}
+
+/** The side the new card of the deck comes from. */
+const slideFrom = ref<Side | null>(null)
+
+async function openDetail(id: string, from: Side | null = null) {
   summaryOpener = undefined
+  slideFrom.value = from
   showEntry(id)
   openId.value = id
+  if (!wide.value) await history.showSong(id)
   await nextTick()
-  detail.value?.[0]?.reveal()
+  revealSong()
 }
 
 async function closeDetail() {
   const id = openId.value!
+  closedByHand = true
   openId.value = null
   const opener = summaryOpener
   summaryOpener = undefined
+  // Going back to the analysis: what was pressed there takes the focus once it shows.
+  if (!wide.value && history.fromAnalysis.value) return
   // Another tab may have been chosen meanwhile: what is put away takes no focus.
   if (opener?.id !== id || !opener.from.isConnected || opener.from.closest('[inert]')) return focusOn(id, 'open')
   await nextTick()
@@ -178,12 +283,17 @@ async function closeDetail() {
 
 /** From the panel. A gap has no detail: its card in the list is where it is dealt with. */
 async function openFromSummary(id: string, from: HTMLElement) {
-  if (entries.value.find((item) => item.id === id)?.type === 'gap') return focusOn(id, 'alternatives')
+  const gap = entries.value.find((item) => item.id === id)?.type === 'gap'
+  if (!wide.value) jumpedFrom = from
+  if (gap) {
+    if (page.value === 'analisis') await history.jump()
+    return focusOn(id, 'alternatives')
+  }
   await openDetail(id)
-  summaryOpener = { id, from }
+  if (wide.value) summaryOpener = { id, from }
 }
 
-/** From the graph. Beside it the focus stays there, to go on along it; under its row, it goes there. */
+/** From the graph. Beside it the focus stays there, to go on along it; in the deck, it goes there. */
 async function openFromGraph(id: string) {
   const entry = entries.value.find((item) => item.id === id)!
   if (entry.type === 'gap') return focusOn(id, 'alternatives')
@@ -204,6 +314,16 @@ function toggleDetail(id: string) {
   return closeDetail()
 }
 
+/** On a phone, what gets the focus does not stay under the bottom bar. */
+function uncover(event: FocusEvent) {
+  const bar = region.value?.querySelector('[data-bar]')
+  const target = event.target as HTMLElement
+  if (wide.value || !bar || target.closest('[data-bar], [data-name-row], dialog')) return
+  const at = target.getBoundingClientRect()
+  const over = at.bottom - bar.getBoundingClientRect().top + 8
+  if (at.height && over > 0 && at.height < window.innerHeight / 2) window.scrollBy(0, over)
+}
+
 // Opening another phase closes the track that was open in one.
 watch(openPhase, (index) => {
   if (openId.value && phaseOf(shown.value, openId.value) !== index) openId.value = null
@@ -213,12 +333,17 @@ const cards = useTemplateRef<InstanceType<typeof PhaseCard>[]>('cards')
 async function togglePhase(index: number) {
   showPhase(index)
   await nextTick()
-  cards.value?.find((card) => card.$el.dataset.phaseCard === String(index))?.reveal()
+  const card = cards.value?.find((card) => card.$el.dataset.phaseCard === String(index))
+  if (wide.value) card?.reveal()
+  else graph.reveal(card?.$el)
 }
 
-function stepDetail(by: -1 | 1) {
-  const next = tracks.value[tracks.value.findIndex((track) => track.id === openId.value) + by]
-  if (next) openDetail(next.id)
+/** `button` is a button of the deck: the focus stays on it, if it can still go on. */
+async function stepDetail(by: Side, button = false) {
+  const next = neighbour(openId.value!, by)
+  if (!next) return
+  await openDetail(next.id, by)
+  if (button) region.value?.querySelector<HTMLElement>(`[data-deck-step="${by}"]:not(:disabled)`)?.focus({ preventScroll: true })
 }
 
 const menuId = ref<string | null>(null)
@@ -346,13 +471,20 @@ function focusTrigger() {
 onMounted(async () => {
   await load()
   await nextTick()
+  await followAddress()
   // Whoever arrives from a control that is gone, as after creating, lands on the name.
   if (document.activeElement === document.body) title.value?.focus()
 })
 </script>
 
 <template>
-  <main ref="region" tabindex="-1" class="fit:flex fit:min-h-0 fit:flex-1 fit:flex-col">
+  <main
+    ref="region"
+    tabindex="-1"
+    class="fit:flex fit:min-h-0 fit:flex-1 fit:flex-col"
+    :data-stuck="graph.scrolled.value || undefined"
+    @focusin="uncover"
+  >
     <div v-if="status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('set.loading') }}</span>
       <SkeletonBlock class="h-8 w-3/5" />
@@ -370,9 +502,21 @@ onMounted(async () => {
 
     <!-- The name row, and under it the set. -->
     <div v-else-if="set" class="flex flex-col gap-4 fit:min-h-0 fit:flex-1 fit:gap-3">
-      <div class="flex items-center gap-2" data-name-row>
+      <div class="flex items-center gap-2 max-lg:h-14 max-lg:gap-1" data-name-row>
+        <a
+          v-if="!wide"
+          :href="router.resolve('/').href"
+          data-back
+          class="btn w-11 shrink-0 bg-transparent px-0"
+          :aria-label="t('set.backToList')"
+          @click.exact.prevent="history.toList()"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </a>
         <div class="min-w-0 flex-1 min-[75rem]:flex min-[75rem]:items-baseline min-[75rem]:gap-4">
-          <h1 ref="title" tabindex="-1" class="truncate text-20 leading-tight font-strong tracking-title lg:text-24 min-[75rem]:text-36 min-[75rem]:tracking-display">
+          <h1 ref="title" tabindex="-1" class="truncate text-20 max-[23.4rem]:text-17 leading-tight font-strong tracking-title lg:text-24 min-[75rem]:text-36 min-[75rem]:tracking-display">
             {{ set.name }}
           </h1>
           <p class="truncate text-13 font-strong tabular-nums min-[75rem]:shrink-0 min-[75rem]:text-17">
@@ -418,10 +562,10 @@ onMounted(async () => {
 
       <!-- On a desktop window the two columns share its height: the page does not scroll. On a low
            one it does, and the column of the graph stays in sight, scrolling on its own. -->
-      <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
+      <div class="max-lg:flex max-lg:flex-col max-lg:gap-4 lg:grid lg:items-start lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
         <!-- The room for the focus rings of what scrolls in it is its own: nothing sticks out sideways. -->
         <section
-          class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
+          class="flex min-w-0 flex-col gap-4 max-lg:contents fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
           :aria-label="t('set.summaryLabel')"
         >
           <!-- Without page scroll it is in the name row: the column has no height to give. -->
@@ -433,17 +577,31 @@ onMounted(async () => {
             />
           </Teleport>
           <!-- What is under it takes what it needs, and the graph gives it up, down to a limit. -->
-          <SessionGraph
-            :key="set.id"
-            class="fit:min-h-45 fit:flex-[0_10000_max(230px,min(46%,100%_-_346px))]"
-            :phases="set.phases"
-            :bpm="set.bpm"
-            :lit="openPhase"
-            :held="grabbed || dragging"
-            :open-id="openId"
-            @open="openFromGraph"
-            @close="closeDetail"
-          />
+          <!-- On a phone it sticks under the name and shrinks to a strip. -->
+          <div
+            v-show="page === 'fases'"
+            ref="graphBox"
+            data-only="fases"
+            :class="wide ? 'contents' : 'pointer-events-none sticky z-10 flex min-w-0 flex-col justify-end'"
+            :style="wide ? undefined : { height: `${graph.big.value}px`, top: `${graph.top.value}px` }"
+          >
+            <div
+              :class="wide ? 'contents' : 'pointer-events-auto shrink-0 [container-type:size]'"
+              :style="wide ? undefined : { height: `${graph.height.value}px` }"
+            >
+              <SessionGraph
+                :key="set.id"
+                class="max-lg:h-full fit:min-h-45 fit:flex-[0_10000_max(230px,min(46%,100%_-_346px))] short:shrink-0"
+                :phases="set.phases"
+                :bpm="set.bpm"
+                :lit="openPhase"
+                :held="grabbed || dragging"
+                :open-id="openId"
+                @open="openFromGraph"
+                @close="closeDetail"
+              />
+            </div>
+          </div>
           <!-- It scrolls only if it cannot fit. The margin leaves room for the focus rings. -->
           <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:-my-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:px-1.5 fit:py-1.5 fit:*:shrink-0">
             <div ref="detailSlot" class="empty:hidden" />
@@ -474,6 +632,7 @@ onMounted(async () => {
                 :references="set.referenceArtists"
                 :minutes="set.trackMinutes"
                 :allow-repeated="set.settings.allowRepeated"
+                :swipeable="!wide"
                 @open="openFromSummary"
               >
                 <template #exported>
@@ -484,7 +643,14 @@ onMounted(async () => {
           </div>
         </section>
 
-        <section class="relative flex min-w-0 flex-col gap-1 lg:gap-1.5 fit:min-h-0" :aria-label="t('set.list')">
+        <section
+          v-show="page === 'fases'"
+          ref="list"
+          data-only="fases"
+          :style="wide ? undefined : { minHeight: `${graph.room.value}px` }"
+          class="relative flex min-w-0 flex-col gap-1 lg:gap-1.5 fit:min-h-0"
+          :aria-label="t('set.list')"
+        >
           <h2 class="sr-only">{{ t('set.list') }}</h2>
           <div v-if="unread" ref="unreadBox" tabindex="-1">
             <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
@@ -500,6 +666,8 @@ onMounted(async () => {
             :open="openPhase === phaseIndex"
             :over="over === phaseIndex"
             :disabled="editing || grabbed"
+            :deck="deckOf(phaseIndex)"
+            @close="closeDetail"
             @toggle="togglePhase(phaseIndex)"
             @drag-start="onDragStart"
             @drop="onDrop"
@@ -507,6 +675,7 @@ onMounted(async () => {
             <template #default="{ entry }">
               <TrackRow
                 v-if="entry.type === 'track'"
+                v-show="wide || openId !== entry.id"
                 :entry="entry"
                 :position="positions.get(entry.id)!"
                 :transition="transitionOf(entry)"
@@ -521,20 +690,43 @@ onMounted(async () => {
               />
               <!-- Keyed by the row, never by what pinning changes: it is not mounted again. -->
               <Teleport v-if="entry.type === 'track' && openId === entry.id" :to="detailSlot" :disabled="!wide || !detailSlot">
-                <!-- Under its row it is inside the glass of the card: nothing blurs twice. -->
-                <TrackDetail
-                  ref="detail"
-                  :class="wide ? 'glass-card my-2 fit:my-0 [@media(34rem<=height<52rem)]:p-3!' : 'flex min-w-0 flex-col px-2 py-3'"
-                  :entry="entry"
-                  v-bind="placed(entry.id)"
-                  :editing="editing || grabbed"
-                  @pin="pin(entry.id, $event)"
-                  @alternatives="askAlternatives(entry, placed(entry.id).phase)"
-                  @menu="openMenu(entry.id)"
-                  @close="closeDetail"
-                  @write="askCorrection(entry)"
+                <!-- On a phone it is inside the glass of the card: nothing blurs twice. -->
+                <TrackDeck
+                  :on="!wide"
+                  :position="placed(entry.id).position"
+                  :total="placed(entry.id).total"
+                  :has-previous="!!neighbour(entry.id, -1)"
+                  :has-next="!!neighbour(entry.id, 1)"
+                  :from="slideFrom"
                   @step="stepDetail"
-                />
+                  @close="closeDetail"
+                >
+                  <template v-for="(by, side) in { previous: -1, next: 1 } as const" :key="side" #[side]>
+                    <TrackDetail
+                      v-if="neighbour(entry.id, by)"
+                      card
+                      preview
+                      class="flex min-w-0 flex-col rounded-card border border-rim bg-glass-in p-3"
+                      :entry="neighbour(entry.id, by)!"
+                      v-bind="placed(neighbour(entry.id, by)!.id)"
+                      :editing="editing || grabbed"
+                    />
+                  </template>
+                  <TrackDetail
+                    ref="detail"
+                    :class="wide ? 'glass-card my-2 fit:my-0 [@media(34rem<=height<52rem)]:p-3!' : 'flex min-w-0 flex-col rounded-card border border-rim bg-glass-in p-3'"
+                    :card="!wide"
+                    :entry="entry"
+                    v-bind="placed(entry.id)"
+                    :editing="editing || grabbed"
+                    @pin="pin(entry.id, $event)"
+                    @alternatives="askAlternatives(entry, placed(entry.id).phase)"
+                    @menu="openMenu(entry.id)"
+                    @close="closeDetail"
+                    @write="askCorrection(entry)"
+                    @step="stepDetail"
+                  />
+                </TrackDeck>
               </Teleport>
               <GapCard
                 v-if="entry.type === 'gap'"
@@ -549,9 +741,21 @@ onMounted(async () => {
             </template>
           </PhaseCard>
         </section>
-        <div ref="summarySlot" class="min-w-0 empty:hidden" />
+        <div v-show="wide || page === 'analisis'" ref="summarySlot" data-only="analisis" class="min-w-0 empty:hidden" />
       </div>
       <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
+      <template v-if="!wide">
+        <button
+          v-if="page === 'fases' && history.fromAnalysis.value"
+          type="button"
+          data-to-analysis
+          class="btn btn-primary fixed bottom-[calc(var(--bar)+0.75rem)] left-1/2 z-30 -translate-x-1/2 whitespace-nowrap shadow-float"
+          @click="router.back()"
+        >
+          {{ t('set.pages.backToAnalysis') }}
+        </button>
+        <SessionBar :set-id="set.id" :page="page" :to-review="toReview" @go="history.goTo($event)" />
+      </template>
     </div>
 
     <p class="sr-only" aria-live="assertive" data-announcement>{{ announcement }}</p>

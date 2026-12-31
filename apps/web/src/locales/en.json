@@ -393,6 +393,22 @@
     "splitTap": "Tap a phase to adjust it."
   },
   "set": {
+    "pages": {
+      "label": "Session pages",
+      "phases": "Phases and songs",
+      "analysis": "Analysis",
+      "analysisToReview": "Analysis, {n} to review",
+      "analysisShown": "Session analysis",
+      "backToAnalysis": "Back to Analysis"
+    },
+    "backToList": "Back to Sessions",
+    "deck": {
+      "role": "carousel",
+      "label": "Song {n} of {total}. Swipe or use the arrows",
+      "at": "{n} of {total}",
+      "previous": "Previous song",
+      "next": "Next song"
+    },
     "tab": "Set",
     "summaryLabel": "Summary",
     "summary": "{profile}, {duration} min, {bpm} BPM",

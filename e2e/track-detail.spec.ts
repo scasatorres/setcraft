@@ -83,6 +83,17 @@ for (const size of SIZES) {
     const { id, t } = await open(page)
     const pin = await pinButton(page, t[6]!)
     await pin.focus()
+    // On a phone the page scrolls smoothly to what was opened: wait for it to stop.
+    await page.evaluate(() => new Promise<void>((done) => {
+      let last = -1, frames = 0
+      const tick = () => {
+        frames = window.scrollY === last ? frames + 1 : 0
+        last = window.scrollY
+        if (frames > 20) done()
+        else requestAnimationFrame(tick)
+      }
+      tick()
+    }))
     const count = await markNodes(page)
     const before = await still(page)
     // Below 64rem the detail is in the list, which the page scrolls.
@@ -151,7 +162,8 @@ for (const fail of [false, true]) {
 test('the close button has no destructive action beside it: remove and ban are in "Más acciones"', async ({ page }) => {
   const { t } = await open(page)
   const detail = await openDetail(page, t[1]!)
-  await expect(detail.getByRole('button', { name: 'Cerrar la canción' })).toBeVisible()
+  // On a phone the cross is in the head of the phase.
+  await expect(page.getByRole('button', { name: 'Cerrar la canción' })).toBeVisible()
   await expect(detail.getByRole('button', { name: /Quitar|Vetar/ })).toHaveCount(0)
   const row = page.locator('li[data-entry] [data-action="open"]').first().locator('xpath=../..')
   await expect(row.getByRole('button', { name: /^(Fijar|Quitar|Alternativas|Más acciones)/ })).toHaveCount(0)
@@ -211,7 +223,7 @@ test('arrows step through the tracks, Escape closes and the focus returns to the
   await openButton(page, t.at(-1)!).press('Enter')
   await page.keyboard.press('ArrowRight')
   await expect(heading(t.at(-1)!)).toBeFocused()
-  await detailOf(page, t.at(-1)!).getByRole('button', { name: 'Cerrar la canción' }).press('Enter')
+  await page.getByRole('button', { name: 'Cerrar la canción' }).press('Enter')
   await expect(openButton(page, t.at(-1)!)).toBeFocused()
 })
 
@@ -276,7 +288,12 @@ async function tabThrough(page: Page, presses: number) {
         const top = document.elementFromPoint(box.left + box.width * x!, box.top + box.height * y!)
         return !top || !(el.contains(top) || top.contains(el))
       })
-      return covered.length ? `covered (${covered.length}/3): ${name}` : null
+      if (!covered.length) return null
+      // Says what is on top and where: enough to tell why on a machine that cannot be looked at.
+      const [x, y] = covered[0]!
+      const over = document.elementFromPoint(box.left + box.width * x!, box.top + box.height * y!)
+      const by = over ? `${over.tagName}[${[...over.attributes].filter((a) => a.name.startsWith('data-') || a.name === 'aria-label').map((a) => `${a.name}=${a.value}`).join(' ')}] ${over.textContent!.trim().slice(0, 20)}` : 'nothing'
+      return `covered (${covered.length}/3): ${name} at y=${Math.round(box.top)}-${Math.round(box.bottom)} of ${innerHeight}, by ${by}`
     })
     if (problem) bad.push(problem)
   }

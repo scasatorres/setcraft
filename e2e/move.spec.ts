@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test'
 import { expect, signIn, sql, test } from './helpers'
 import {
-  createSet, entries, flatten, focusHandle, fromMenu, ids, marks, moreActions, moveHandle, openMore, openPhaseOf,
+  createSet, detailOf, entries, flatten, focusHandle, fromMenu, ids, marks, moreActions, moveHandle, openMore, openPhaseOf,
   openSet, read, titles, titlesOf, change, type SetDetail,
 } from './set-edit'
 
@@ -56,6 +56,13 @@ const pinnedTitles = (set: SetDetail) => entries(set).filter((e) => e.pinned).ma
 const mark = (page: Page, title: string) =>
   page.locator('li[data-entry]').filter({ has: moveHandle(page, title) }).getByText('Fijada', { exact: true }).and(page.locator(':not([data-detail] *)'))
 
+/** The row is marked, and the mark is in sight: on a phone with the song open, on its detail. */
+async function expectMarked(page: Page, title: string) {
+  await expect(mark(page, title)).toHaveCount(1)
+  const onDetail = page.viewportSize()!.width < 1024 && (await detailOf(page, title).isVisible())
+  await expect(onDetail ? detailOf(page, title).getByText('Fijada', { exact: true }) : mark(page, title)).toBeVisible()
+}
+
 /** Every number drawn from the set: phase heads, curve, summary and panel. Not the rows themselves. */
 const figures = (page: Page) =>
   page.evaluate(() => {
@@ -91,14 +98,17 @@ test('14: "Bajar" pins, says so, and "Deshacer" puts back order and mark, by key
   const before = await read(page.request, id)
   await menuMove(page, t[0]!, 'Bajar una posición')
   await expect(toast(page)).toContainText('Movida a la posición 2. Queda fijada.')
-  await expect(mark(page, t[0]!)).toBeVisible()
+  await expectMarked(page, t[0]!)
   expect(pinnedTitles(await read(page.request, id))).toEqual([t[0]])
   await undo(page).focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => titles(page)).toEqual(t)
   await expect(announced(page, `Movimiento deshecho. ${t[0]} vuelve a Calentamiento, posición 1, sin fijar.`)).toHaveCount(1)
   await expect(mark(page, t[0]!)).toHaveCount(0)
-  await expect(moveHandle(page, t[0]!)).toBeFocused()
+  // On a phone the song stays open in the place of its row: the focus goes to its title.
+  await expect(page.viewportSize()!.width < 1024
+    ? detailOf(page, t[0]!).getByRole('heading', { name: t[0]! })
+    : moveHandle(page, t[0]!)).toBeFocused()
   expect(shape(await read(page.request, id))).toEqual(shape(before))
   await expect(undo(page)).toHaveCount(0)
 })
@@ -114,7 +124,7 @@ test('14: undoing the move of a track that was pinned leaves it pinned', async (
   await undo(page).click()
   await expect(announced(page, `vuelve a Calentamiento, posición 1, fijada como estaba.`)).toHaveCount(1)
   await openPhaseOf(page, t[0]!)
-  await expect(mark(page, t[0]!)).toBeVisible()
+  await expectMarked(page, t[0]!)
   expect(shape(await read(page.request, id))).toEqual(shape(before))
 })
 
@@ -137,7 +147,7 @@ test('14: by keyboard across phases, it pins and undoes; dropping it where it wa
   await focusHandle(page, last)
   for (const key of ['Enter', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
   await expect(toast(page)).toContainText('Movida a Subida. Queda fijada.')
-  await expect(mark(page, last)).toBeVisible()
+  await expectMarked(page, last)
   expect(pinnedTitles(await read(page.request, id))).toEqual([last])
   await keep(page)
   await page.keyboard.press('Enter')

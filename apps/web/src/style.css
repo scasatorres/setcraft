@@ -268,6 +268,49 @@ main :is(a, button, input, select, textarea, summary, [tabindex]) {
   }
 }
 
+/* The whole screen is used: what is read stays clear of its notch and rounded corners. */
+[data-app] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* A set on a phone: header and name stay at the top, over one sheet that shows once scrolled, and
+   the bottom bar covers nothing. */
+@media (width < 64rem) {
+  :root:has([data-bar]) {
+    --bar: calc(65px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--bar);
+  }
+  :root:has([data-bar]) [data-app] {
+    padding-bottom: var(--bar);
+  }
+  :root:has([data-bar]) [data-app] > header {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: var(--z-header);
+  }
+  :root:has([data-bar]) [data-name-row] {
+    position: sticky;
+    top: calc(3.25rem + env(safe-area-inset-top));
+    z-index: var(--z-name);
+  }
+  /* What takes the focus does not stay under them, nor under the strip of the graph. */
+  :root:has([data-bar]) [data-only] :is(a, button, input, select, h2, [tabindex]) {
+    scroll-margin-top: 10.5rem;
+  }
+  :root [data-stuck] [data-name-row]::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: calc(6.75rem + env(safe-area-inset-top));
+    z-index: -1;
+    background: var(--glass-strip);
+  }
+  :root[data-glass='on'] [data-stuck] [data-name-row]::before {
+    -webkit-backdrop-filter: blur(var(--blur-strip)) saturate(1.4);
+    backdrop-filter: blur(var(--blur-strip)) saturate(1.4);
+  }
+}
+
 /* A dragged row: solid in the hand, and a dashed hole with its place where it would land. */
 .drag-copy {
   list-style: none;

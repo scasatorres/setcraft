@@ -246,6 +246,29 @@ describe('a review that does not fit', () => {
     expect(inSight(view)).toBe(3)
   })
 
+  it('lists them all on a phone, also after being cut on a desktop', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+
+    await view.setProps({ swipeable: true })
+
+    expect(view.find('[data-more]').exists()).toBe(false)
+    expect(inSight(view)).toBe(12)
+  })
+
+  it('gives the focus to the tab if the control that had it goes on narrowing to a phone', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    ;(view.get('[data-more]').element as HTMLElement).focus()
+
+    await view.setProps({ swipeable: true })
+    await flushPromises()
+
+    expect(document.activeElement).toBe(tab(view, 'review').element)
+  })
+
   it('does not lose the focus when the control that had it goes', async () => {
     shortPage()
     const view = panel('es', long)
@@ -343,5 +366,16 @@ describe('more artists than fit', () => {
 
     await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
     expect(inSight(view)).toBe(3)
+  })
+
+  it('lists them all on a phone, also after being cut on a desktop', async () => {
+    shortPage('artists')
+    const view = panel('es', many)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+
+    await view.setProps({ swipeable: true })
+
+    expect(view.find('[data-more]').exists()).toBe(false)
+    expect(inSight(view)).toBe(12)
   })
 })
