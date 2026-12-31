@@ -19,6 +19,7 @@ import SetLine from '../components/SetLine.vue'
 import SetMenu from '../components/SetMenu.vue'
 import type { SetMenuItem } from '../components/setMenu'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
+import SummaryTabs from '../components/SummaryTabs.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
@@ -92,8 +93,6 @@ async function reload() {
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
 const { entries, tracks, gaps, pinned, free, editing, moving, grabbed, shown, unread, announcement } = editor
 const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
-const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
-const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
 // Only asked about once the set is read.
 const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging } = useTrackMoves(() => set.value!, editor)
 
@@ -116,6 +115,10 @@ const regenerateDialog = useTemplateRef('regenerateDialog')
 const openId = ref<string | null>(null)
 const detail = useTemplateRef<InstanceType<typeof TrackDetail>[]>('detail')
 const detailSlot = useTemplateRef<HTMLElement>('detailSlot')
+/** Where the panel goes on a narrow screen: after the list. */
+const summarySlot = useTemplateRef<HTMLElement>('summarySlot')
+/** What of the panel opened the detail, to give it the focus back on closing. */
+let summaryOpener: { id: string; from: HTMLElement } | undefined
 const media = matchMedia('(min-width: 64rem)')
 const wide = ref(media.matches)
 // Crossing the breakpoint moves the open detail: the focus inside it goes along. The main
@@ -124,7 +127,7 @@ async function onWidth() {
   const held = document.activeElement as HTMLElement | null
   wide.value = media.matches
   const primary = !media.matches && held?.matches('[data-primary]')
-  if (!primary && !held?.closest('[data-detail]')) return
+  if (!primary && !held?.closest('[data-detail], [data-summary]')) return
   await nextTick()
   ;(primary ? more.value : held)?.focus()
 }
@@ -144,6 +147,7 @@ function placed(id: string) {
 }
 
 async function openDetail(id: string) {
+  summaryOpener = undefined
   showEntry(id)
   openId.value = id
   await nextTick()
@@ -153,7 +157,19 @@ async function openDetail(id: string) {
 async function closeDetail() {
   const id = openId.value!
   openId.value = null
-  await focusOn(id, 'open')
+  const opener = summaryOpener
+  summaryOpener = undefined
+  // Another tab may have been chosen meanwhile: what is put away takes no focus.
+  if (opener?.id !== id || !opener.from.isConnected || opener.from.closest('[inert]')) return focusOn(id, 'open')
+  await nextTick()
+  opener.from.focus()
+}
+
+/** From the panel. A gap has no detail: its card in the list is where it is dealt with. */
+async function openFromSummary(id: string, from: HTMLElement) {
+  if (entries.value.find((item) => item.id === id)?.type === 'gap') return focusOn(id, 'alternatives')
+  await openDetail(id)
+  summaryOpener = { id, from }
 }
 
 /** From the graph. Beside it the focus stays there, to go on along it; under its row, it goes there. */
@@ -161,6 +177,7 @@ async function openFromGraph(id: string) {
   const entry = entries.value.find((item) => item.id === id)!
   if (entry.type === 'gap') return focusOn(id, 'alternatives')
   if (!wide.value) return openDetail(id)
+  summaryOpener = undefined
   showEntry(id)
   openId.value = id
   announcement.value = t('set.graph.opened', { title: entry.title })
@@ -169,7 +186,12 @@ async function openFromGraph(id: string) {
   region.value?.querySelector(`[data-entry="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
 }
 
-const toggleDetail = (id: string) => (openId.value === id ? closeDetail() : openDetail(id))
+function toggleDetail(id: string) {
+  if (openId.value !== id) return openDetail(id)
+  // Closed from its row: the focus stays with it.
+  summaryOpener = undefined
+  return closeDetail()
+}
 
 // Opening another phase closes the track that was open in one.
 watch(openPhase, (index) => {
@@ -405,10 +427,6 @@ onMounted(async () => {
           <!-- It scrolls only if it cannot fit. The margin leaves room for the focus rings. -->
           <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-m-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:p-1.5 fit:*:shrink-0">
             <div ref="detailSlot" class="empty:hidden" />
-            <p v-if="warnings || noData" class="text-sm">
-              <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
-              <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
-            </p>
             <ExportPanel
               ref="exportPanel"
               :key="set.id"
@@ -424,6 +442,19 @@ onMounted(async () => {
               @expired="router.push('/entrar')"
               @missing="gone"
             />
+            <!-- It speaks of the whole set, and an open track takes its place, not its state. -->
+            <Teleport :to="summarySlot" :disabled="wide || !summarySlot">
+              <SummaryTabs
+                v-show="!(wide && openId)"
+                :key="set.id"
+                class="fit:min-h-40 fit:flex-[1_1_auto] fit:shrink!"
+                :phases="set.phases"
+                :references="set.referenceArtists"
+                :minutes="set.trackMinutes"
+                :allow-repeated="set.settings.allowRepeated"
+                @open="openFromSummary"
+              />
+            </Teleport>
           </div>
         </section>
 
@@ -492,6 +523,7 @@ onMounted(async () => {
             </template>
           </PhaseCard>
         </section>
+        <div ref="summarySlot" class="min-w-0 empty:hidden" />
       </div>
       <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
     </div>

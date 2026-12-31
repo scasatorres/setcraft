@@ -404,6 +404,8 @@ export const setDetailSchema = z.object({
   settings: setSettingsSchema.default({}),
   /** Names of the artists the catalog did not answer for when the set was made. */
   missingArtists: z.array(z.string()),
+  /** The artists the set was asked for, to tell them apart among those that sound. */
+  referenceArtists: z.array(artistSchema).default([]),
   export: setExportSchema.default(null),
   phases: z.array(
     z.object({ ...phaseShape, bpmFrom: z.number(), bpmTo: z.number(), entries: z.array(setEntrySchema) }),

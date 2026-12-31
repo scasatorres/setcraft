@@ -313,7 +313,7 @@ describe('a set', () => {
 
     expect(document.title).toBe('House, 25 dic | setcraft')
     expect(text()).toContain('House, 60 min, 126 BPM. 3 canciones y 1 hueco.')
-    expect(text()).toContain('! 1 transición con aviso. 1 canción sin datos.')
+    expect(view.get('[role="tab"][data-tab="review"]').attributes('aria-label')).toBe('Revisar: 3 cosas por revisar')
     expect(text()).toContain('Salto forzado. Chocan las tonalidades: +4,0 % de BPM (ideal hasta 3 %), de 8A a 10A')
     expect(text()).toContain('Transición sin comprobar: faltan datos')
     expect(text()).toContain('Sin datos de BPM ni tonalidad')
@@ -1750,5 +1750,43 @@ describe('opening a song from the graph', () => {
     await flushPromises()
 
     expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(3))
+  })
+})
+
+describe('the panel in a set', () => {
+  const summary = () => document.querySelector<HTMLElement>('[data-summary]')!
+  const figures = () => [...summary().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.replace(/\s+/g, ' ').trim())
+  const chosen = () => summary().querySelector('[aria-selected="true"]')!.getAttribute('data-tab')
+
+  it('stays as it was when another phase is opened', async () => {
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    await view.get('[data-tab="artists"]').trigger('click')
+    const before = summary().innerHTML
+
+    await view.findAll('[data-phase-card] > h3 button, [data-phase-card] button[aria-expanded]')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(chosen()).toBe('artists')
+    expect(summary().innerHTML).toBe(before)
+    expect(figures()).toHaveLength(5)
+  })
+
+  it('opens the song of an entry, gives its place to the detail and takes the focus back', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const item = view.get<HTMLButtonElement>(`[data-review="${entryId(2)}"]`)
+
+    await item.trigger('click')
+    await flushPromises()
+
+    expect(document.querySelector(`[data-detail="${entryId(2)}"]`)).not.toBeNull()
+    expect(document.activeElement!.closest('[data-detail]')).not.toBeNull()
+    expect(summary().style.display).toBe('none')
+
+    await view.get('[data-detail] [data-action="close"]').trigger('click')
+    await flushPromises()
+
+    expect(summary().style.display).not.toBe('none')
+    expect(document.activeElement).toBe(item.element)
   })
 })

@@ -399,7 +399,6 @@
     "tracks": "{n} tracks | {n} track | {n} tracks",
     "andGaps": "and {n} gaps | and {n} gap | and {n} gaps",
     "withWarning": "{n} transitions with a warning | {n} transition with a warning | {n} transitions with a warning",
-    "withoutData": "{n} tracks without data | {n} track without data | {n} tracks without data",
     "list": "Tracks by phase",
     "phaseCard": {
       "minutes": "{n} min",
@@ -750,6 +749,54 @@
       "noKey": "No key",
       "noEnergy": "No energy",
       "opened": "“{title}” opened"
+    },
+    "tabs": {
+      "label": "Set summary",
+      "review": {
+        "tab": "Review",
+        "title": "To review",
+        "figure": "{n} things to review | {n} thing to review | {n} things to review",
+        "before": "Before “{title}”",
+        "none": "Nothing to review: no warnings, gaps or tracks without data."
+      },
+      "tempo": {
+        "tab": "Tempo",
+        "title": "Tempo jumps",
+        "figure": "{n} forced jumps | {n} forced jump | {n} forced jumps",
+        "chart": "BPM change between consecutive tracks. Ideal up to 3%, scale up to 6%",
+        "biggest": "Band: up to 3%, the ideal. Biggest changes:",
+        "jump": "{percent} before “{title}”",
+        "change": "From {from} to {to} BPM",
+        "none": "No jumps to compare."
+      },
+      "keys": {
+        "tab": "Keys",
+        "title": "Key wheel",
+        "figure": "{n} of {total} transitions between neighbouring keys",
+        "ratio": "{n} of {total}",
+        "neighbours": "transitions between neighbouring keys.",
+        "wheel": "Camelot wheel. In use: {keys}",
+        "noKeys": "Camelot wheel with no keys in use",
+        "none": "No transitions with keys to compare."
+      },
+      "artists": {
+        "tab": "Artists",
+        "title": "Who plays",
+        "figure": "{n} artists | {n} artist | {n} artists",
+        "reference": "reference",
+        "songs": "tracks | track | tracks",
+        "none": "There are no tracks in the set."
+      },
+      "export": {
+        "tab": "Export",
+        "title": "Before exporting",
+        "figure": "{n} tracks | {n} track | {n} tracks",
+        "songs": "tracks go to the private Spotify playlist, in this order | track goes to the private Spotify playlist | tracks go to the private Spotify playlist, in this order",
+        "gaps": "gaps that are not exported | gap that is not exported | gaps that are not exported",
+        "forced": "forced jumps the playlist keeps | forced jump the playlist keeps | forced jumps the playlist keeps",
+        "noData": "tracks without BPM or key | track without BPM or key | tracks without BPM or key",
+        "pinned": "pinned tracks | pinned track | pinned tracks"
+      }
     }
   },
   "artists": {

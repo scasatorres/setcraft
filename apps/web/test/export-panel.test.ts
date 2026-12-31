@@ -298,7 +298,8 @@ describe('one place for each action of a set', () => {
 
     const loose = view
       .findAll('button, a')
-      .filter((e) => !e.element.closest('dialog') && !e.attributes('data-set-action'))
+      // A tab of the panel only shows what there is: it does nothing with the set.
+      .filter((e) => !e.element.closest('dialog') && !e.attributes('data-set-action') && e.attributes('role') !== 'tab')
       .map((e) => e.text())
     expect(loose.filter((text) => /Exportar|Reintentar|Regenerar|Cambiar nombre|Borrar|Abrir lista/.test(text))).toEqual([])
   })
