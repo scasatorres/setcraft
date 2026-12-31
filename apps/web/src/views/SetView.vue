@@ -275,6 +275,10 @@ function doPrimary(event: MouseEvent) {
 
 /** Back to what was pressed. The main action may be a new element, or gone with a narrower window. */
 function focusTrigger() {
+  // Not if whoever waited has moved on: only from what says it is exporting, or from nowhere.
+  const now = document.activeElement
+  const status = region.value?.querySelector('[data-export-status]')
+  if (now && !now.contains(status ?? null) && !status?.contains(now)) return
   ;((fromRow && primaryControl.value) || more.value)?.focus()
 }
 
@@ -328,7 +332,7 @@ onMounted(async () => {
           :aria-haspopup="primary.id === 'export' || primary.id === 'update' ? 'dialog' : undefined"
           :aria-busy="exportPanel?.sending || undefined"
           :aria-disabled="primary.disabled || undefined"
-          :aria-describedby="tracks.length ? undefined : 'nothing-to-export'"
+          :aria-describedby="primary.disabled && !tracks.length ? 'nothing-to-export' : undefined"
           @click="primary.href || doPrimary($event)"
         >
           <span v-if="exportPanel?.sending" data-spinner aria-hidden="true" class="size-4 shrink-0 rounded-full border-3 border-current border-r-transparent motion-safe:animate-spin" />

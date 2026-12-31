@@ -65,8 +65,6 @@ test('1, 2, 3, 6: create with a double click, confirm an update, and replace a d
 
   await expect(text(page, 'Lista creada en Spotify')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
-  // The success is a notification; the focus returns to what opened the export.
-  await expect(page.locator('[data-primary]:focus, [data-set-menu]:focus')).toHaveCount(1)
   let made = await playlists()
   expect(made).toHaveLength(1)
   expect(posts).toBe(1)

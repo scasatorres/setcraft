@@ -346,6 +346,21 @@ describe('one place for each action of a set', () => {
     expect(document.activeElement).toBe(page.view.get('[data-set-menu]').element)
   })
 
+  it('leaves the focus where it was taken while the export was on its way', async () => {
+    let answer: (response: Response) => void = () => {}
+    const page = await open([() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    elsewhere.focus()
+
+    answer(Response.json({ url: playlist, total: 2, created: true }))
+    await flushPromises()
+
+    expect(document.activeElement).toBe(elsewhere)
+    elsewhere.remove()
+  })
+
   it('has nothing to export without tracks', async () => {
     const empty = { ...detail().phases[0]!, entries: [gap] }
     const { view, action, sent } = await open([], [detail({ phases: [empty] })])
