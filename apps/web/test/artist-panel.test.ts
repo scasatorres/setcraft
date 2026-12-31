@@ -92,6 +92,27 @@ describe('the artists of a new set', () => {
     expect(page.createdWith()).toEqual([id('a'), id('b'), id('c'), id('n')])
   })
 
+  it('brings in the results one after another, and only the chip just added', async () => {
+    const found = [
+      { id: id('n'), name: 'Nuevo' },
+      { id: id('m'), name: 'Nuevo' },
+    ]
+    const page = await open((path, method) => {
+      if (path.startsWith('/api/artists?q=')) return Response.json({ artists: found })
+      return method === 'POST' && path === '/api/artists' ? Response.json(found[0]) : undefined
+    })
+    const chips = () => page.view.findAll('[data-chips] > li').map((chip) => chip.attributes('data-enter'))
+    expect(chips()).toEqual([undefined, undefined, undefined])
+
+    await page.search('nue')
+    const rows = page.view.findAll('[data-results] li')
+    expect(rows.map((row) => (row.element as HTMLElement).style.getPropertyValue('--d'))).toEqual(['0ms', '40ms'])
+
+    await page.press('Añadir a Nuevo')
+
+    expect(chips()).toEqual([undefined, undefined, undefined, ''])
+  })
+
   it('waits for a pause in the typing before searching', async () => {
     const page = await open()
     vi.useFakeTimers()

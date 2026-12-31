@@ -4,6 +4,7 @@ import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } fr
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Addition } from '../additions'
+import { vEnter } from '../enter'
 import { useArtistsStore, type SearchFailure } from '../stores/artists'
 import { useSessionStore } from '../stores/session'
 import AppNotice from './AppNotice.vue'
@@ -118,8 +119,13 @@ async function signInAgain() {
   loginFailed.value = (await session.login()) !== null
 }
 
+/** The one last asked for: its chip is the new one. */
+let asking: string | undefined
+
 function add(artist: Artist) {
-  if (!props.addition.adding && !chosen.value.has(artist.id)) emit('add', artist)
+  if (props.addition.adding || chosen.value.has(artist.id)) return
+  asking = artist.id
+  emit('add', artist)
 }
 
 watch(
@@ -231,7 +237,7 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
           >
             <p aria-live="polite" class="px-1 text-13">{{ status }}</p>
             <ul v-if="state === 'done' && results.length" class="flex flex-col divide-y divide-hair max-lg:max-h-[min(13.75rem,34dvh)] max-lg:overflow-y-auto">
-              <li v-for="artist in results" :key="artist.id" :class="row" class="px-1">
+              <li v-for="(artist, index) in results" :key="artist.id" v-enter="index * 40" :class="row" class="px-1">
                 <div class="min-w-0">
                   <div class="font-strong wrap-anywhere">{{ artist.name }}</div>
                   <a
@@ -258,7 +264,7 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
           </div>
 
           <ul data-chips class="col-start-1 row-start-1 flex flex-wrap content-start gap-1.5">
-            <li v-for="(artist, index) in artists" :key="artist.id" class="flex max-w-full items-center gap-1 self-start rounded-full bg-soft pl-3">
+            <li v-for="(artist, index) in artists" :key="artist.id" v-enter="artist.id === asking && 0" class="flex max-w-full items-center gap-1 self-start rounded-full bg-soft pl-3">
               <span class="min-w-0 py-1 leading-tight font-strong wrap-anywhere">{{ artist.name }}</span>
               <button
                 type="button"

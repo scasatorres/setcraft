@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { enter } from '../enter'
 import { useToastsStore } from '../stores/toasts'
 import { useBackdropClose } from './useBackdropClose'
 
@@ -10,6 +11,7 @@ const props = defineProps<{ title: string; busy?: boolean }>()
 const { t } = useI18n()
 const titleId = useId()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const panel = useTemplateRef<HTMLDivElement>('panel')
 
 // Notifications go inside the open modal: behind it they are not seen, and are inert.
 const toasts = useToastsStore()
@@ -18,6 +20,8 @@ function open() {
   if (!dialog.value || dialog.value.open) return
   under = toasts.host
   dialog.value.showModal()
+  // What it holds follows the sheet in.
+  for (const child of panel.value!.children) enter(child, 90)
   toasts.host = dialog.value
 }
 function release() {
@@ -76,7 +80,7 @@ onBeforeUnmount(() => {
   >
     <!-- The glass goes here: on the dialog it would hold a fixed notification within its
          box. -->
-    <div class="glass-strip flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet p-5 pb-[max(var(--sp-20),env(safe-area-inset-bottom))] shadow-float md:rounded-sheet">
+    <div ref="panel" class="glass-strip flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet p-5 pb-[max(var(--sp-20),env(safe-area-inset-bottom))] shadow-float md:rounded-sheet">
       <div class="flex items-start justify-between gap-2">
         <h2 :id="titleId" class="min-w-0 self-center text-20 font-strong tracking-title wrap-anywhere">{{ title }}</h2>
         <button

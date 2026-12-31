@@ -245,6 +245,12 @@ body::before {
 @keyframes vt-out-flat { to { opacity: 0; } }
 @keyframes vt-in-flat { from { opacity: 0; } }
 
+/* What is new on screen (`enter.ts`, which leaves it alone with reduced motion). */
+[data-enter] { animation: enter var(--dur-320) var(--spring) var(--d, 0ms) backwards; }
+:root[data-glass='off'] [data-enter] { animation-name: enter-flat; }
+@keyframes enter { from { opacity: 0; filter: blur(var(--blur-motion)); transform: translateY(var(--sp-8)) scale(.97); } }
+@keyframes enter-flat { from { opacity: 0; transform: translateY(var(--sp-8)) scale(.97); } }
+
 /* Reduced motion: everything lands at once. */
 @media (prefers-reduced-motion: reduce) {
   *,

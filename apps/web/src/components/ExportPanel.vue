@@ -49,6 +49,9 @@ const box = useTemplateRef<HTMLElement>('box')
 const playlistName = ref('')
 const invalidName = ref(false)
 const sending = ref(false)
+/** It has just gone well: the main action says so for a moment. */
+const checked = ref(false)
+let unchecking: ReturnType<typeof setTimeout> | undefined
 /** The action being sent. */
 const sendingAs = ref<ActionId>('export')
 /** What was asked for last, to ask again. */
@@ -61,7 +64,10 @@ const loginFailure = ref<'intentos' | 'no-disponible' | null>(null)
 
 // An answer that arrives after leaving must not move whoever is elsewhere.
 let here = true
-onUnmounted(() => (here = false))
+onUnmounted(() => {
+  here = false
+  clearTimeout(unchecking)
+})
 
 const notice = computed(
   () =>
@@ -105,6 +111,8 @@ async function run(request: ExportRequest, id: ActionId) {
   asked = request
   sendingAs.value = id
   sending.value = true
+  clearTimeout(unchecking)
+  checked.value = false
   outcome.value = null
   loginFailure.value = null
   toasts.dismiss(halfway)
@@ -123,6 +131,8 @@ async function run(request: ExportRequest, id: ActionId) {
       text: t(`set.export.${kind}.text`, said, result.total),
       short: result.created ? t('set.export.created.short', said, result.total) : undefined,
     })
+    checked.value = true
+    unchecking = setTimeout(() => (checked.value = false), 1100)
     // The notification is what says it went well.
     emit('done', { state: 'done', url: result.url })
     // Once the row and the menu offer what comes next.
@@ -232,7 +242,7 @@ const resting = computed(() => props.covered && !sending.value && (!notice.value
 /** Nothing to say here: not even a gap is taken. */
 const silent = computed(() => !sending.value && !!props.tracks && (!notice.value || (notice.value === 'exported' && !!props.exportedTo)))
 
-defineExpose({ actions, sending, perform })
+defineExpose({ actions, sending, checked, perform })
 </script>
 
 <template>

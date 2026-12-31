@@ -26,8 +26,10 @@ import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
 import { analyse } from '../analysis'
+import { enter, vEnter } from '../enter'
 import { phaseOf, placeOf, step, type Place, type TrackEntry } from '../entries'
 import { useSetsStore } from '../stores/sets'
+import { usePhaseSizes } from '../usePhaseSizes'
 import { useSetEditing } from '../useSetEditing'
 import { useSetHistory, type SetPage } from '../useSetHistory'
 import { useShrinkOnScroll } from '../useShrinkOnScroll'
@@ -143,8 +145,14 @@ const phone = computed(() => !wide.value)
 const list = useTemplateRef<HTMLElement>('list')
 const graph = useShrinkOnScroll(graphBox, list, phone)
 
+/** A song is being moved: nothing is animated meanwhile. */
+const still = computed(() => grabbed.value || dragging.value || !!moving.value)
+const sizes = usePhaseSizes(list, openPhase, still)
+
 /** The open song, with its heading focused. On a phone, all of its phase if it was not in sight. */
 function revealSong() {
+  // What is brought into sight is measured at its final size.
+  if (!wide.value) sizes.finish()
   detail.value?.[0]?.reveal(wide.value)
   graph.reveal(region.value?.querySelector('[data-deck]')?.closest('[data-phase-card]'))
 }
@@ -191,6 +199,9 @@ const covered = computed(() => wide.value && openId.value !== null)
 watch(tracks, (now) => {
   if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
 })
+
+// Beside the list it comes in as another song is opened; not when its phase draws it again.
+watch(openId, (id) => id && wide.value && enter(detail.value?.[0]?.$el), { flush: 'post' })
 
 /** The song is being closed with its cross, with Escape or from its row. */
 let closedByHand = false
@@ -537,15 +548,20 @@ onMounted(async () => {
           data-primary
           data-morph="action"
           :data-set-action="primary.id"
-          class="btn btn-primary w-60 shrink-0"
+          class="btn btn-primary relative shrink-0 overflow-clip whitespace-nowrap transition-[width,scale] duration-(--dur-520) ease-spring"
+          :class="[exportPanel?.sending || exportPanel?.checked ? 'w-11 px-0' : 'w-60', exportPanel?.sending && 'opacity-100!']"
           :aria-haspopup="primary.id === 'export' || primary.id === 'update' ? 'dialog' : undefined"
           :aria-busy="exportPanel?.sending || undefined"
           :aria-disabled="primary.disabled || undefined"
           :aria-describedby="primary.disabled && !tracks.length ? 'nothing-to-export' : undefined"
           @click="primary.href || doPrimary($event)"
         >
-          <span v-if="exportPanel?.sending" data-spinner aria-hidden="true" class="size-4 shrink-0 rounded-full border-3 border-current border-r-transparent motion-safe:animate-spin" />
-          {{ primary.label }}
+          <!-- Still there while unseen: the button keeps its name. -->
+          <span :class="{ 'opacity-0': exportPanel?.sending || exportPanel?.checked }">{{ primary.label }}</span>
+          <span v-if="exportPanel?.sending" data-spinner aria-hidden="true" class="absolute size-5 rounded-full border-3 border-current border-r-transparent motion-safe:animate-spin" />
+          <svg v-else-if="exportPanel?.checked" data-check aria-hidden="true" viewBox="0 0 24 24" class="absolute size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5L19 7" />
+          </svg>
         </component>
         <button
           ref="more"
@@ -631,6 +647,7 @@ onMounted(async () => {
               <SummaryTabs
                 v-show="!covered"
                 :key="set.id"
+                v-enter
                 class="fit:min-h-40 fit:flex-[1_1_auto] fit:shrink!"
                 :phases="set.phases"
                 :references="set.referenceArtists"
@@ -670,6 +687,7 @@ onMounted(async () => {
             :open="openPhase === phaseIndex"
             :over="over === phaseIndex"
             :disabled="editing || grabbed"
+            :still="still"
             :deck="deckOf(phaseIndex)"
             @close="closeDetail"
             @toggle="togglePhase(phaseIndex)"

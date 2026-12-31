@@ -639,3 +639,51 @@ describe('the measures of the page on a phone', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 436, behavior: 'smooth' })
   })
 })
+
+describe('what comes in on the screen of a set', () => {
+  const entering = (selector: string) => document.querySelector(selector)!.hasAttribute('data-enter')
+  const over = async (selector: string) => {
+    document.querySelector(selector)!.dispatchEvent(new Event('animationend'))
+    await settle()
+  }
+  const list = (phase: number) => `[data-phase-card="${phase}"] ol`
+
+  it('the tabs, and the list of a phase as it is opened, not the one open from the start', async () => {
+    const { click } = await open({ wide: true })
+    expect(entering('[data-summary]')).toBe(true)
+    expect(entering(list(0))).toBe(false)
+
+    await click('[data-phase-card="1"] [data-phase-head]')
+    expect(entering(list(1))).toBe(true)
+  })
+
+  it('beside the list, each song opened; closing it brings nothing in again', async () => {
+    const { openSong, click } = await open({ wide: true })
+    await over('[data-summary]')
+
+    await openSong(0)
+    expect(entering('[data-detail]')).toBe(true)
+    await over('[data-detail]')
+    await openSong(1)
+    expect(entering('[data-detail]')).toBe(true)
+
+    await click('[data-detail] [data-action="close"]')
+    expect(entering('[data-summary]')).toBe(false)
+  })
+
+  it('not the song of the deck of a phone', async () => {
+    const { openSong } = await open()
+    await openSong(0)
+
+    expect(entering('[data-detail]')).toBe(false)
+  })
+
+  it('what a dialog holds, after its sheet', async () => {
+    const { click } = await open({ wide: true })
+    await click('[data-set-menu]')
+
+    const held = [...document.querySelectorAll<HTMLElement>('dialog[open] > .glass-strip > *')]
+    expect(held.map((child) => child.style.getPropertyValue('--d'))).toEqual(['90ms', '90ms'])
+    expect(held.every((child) => child.hasAttribute('data-enter'))).toBe(true)
+  })
+})
