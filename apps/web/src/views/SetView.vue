@@ -167,6 +167,10 @@ async function onWidth() {
   if (!primary && !held?.closest('[data-detail], [data-summary]')) return
   await nextTick()
   ;(primary ? more.value : held)?.focus()
+  // On a phone it may be on the page not in sight, or gone: the bar takes the focus.
+  if (!wide.value && document.activeElement === document.body) {
+    region.value?.querySelector<HTMLElement>('[data-bar] [aria-current]')?.focus({ preventScroll: true })
+  }
 }
 media.addEventListener('change', onWidth)
 
