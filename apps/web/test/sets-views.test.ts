@@ -1477,7 +1477,7 @@ describe('editing a set', () => {
     const phase = { ...made.phases[0]!, entries: [asked, titled(1, 'Second')] }
     const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [phase, made.phases[1]] }))
 
-    expect(view.text()).toContain('Imprescindible')
+    expect(view.get(`li[data-entry="${entryId(0)}"]`).text()).toContain('Imprescindible')
     expect(view.text()).not.toContain('Fijada')
 
     await click(view.get('[data-set-action="regenerate"]'))
@@ -1518,6 +1518,7 @@ describe('editing a set', () => {
     await openTrack(view, 'First')
 
     expect(detailOf(view, 'First').find('button[role="switch"]').exists()).toBe(false)
+    expect(detailOf(view, 'First').text()).toContain('Imprescindible')
     expect(detailOf(view, 'First').get('[data-kept]').text()).toBe('No cambia al regenerar')
     expect(detailOf(view, 'First').text()).toContain('Alternativas')
     await openTrack(view, 'Second')

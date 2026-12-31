@@ -131,7 +131,7 @@ function onKey(event: KeyboardEvent) {
         <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ entry.title }}</h2>
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{{ entry.artists.join(', ') }}</span>
-          <span v-if="entry.mustHave" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.mustHave') }}</span>
+          <span v-if="entry.mustHave" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.mustHave.badge') }}</span>
           <span v-if="entry.pinned && !entry.mustHave" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
           <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
         </p>

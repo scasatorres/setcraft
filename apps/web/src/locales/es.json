@@ -397,6 +397,7 @@
   },
   "set": {
     "mustHave": {
+      "badge": "Imprescindible",
       "open": "Añadir imprescindible",
       "filled": "«{title}», imprescindible, ha rellenado un hueco de {phase}.",
       "inserted": "«{title}», imprescindible, añadida a {phase}. La sesión dura más.",

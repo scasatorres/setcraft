@@ -397,6 +397,7 @@
   },
   "set": {
     "mustHave": {
+      "badge": "Must-have",
       "open": "Add must-have",
       "filled": "“{title}”, a must-have, filled a gap in {phase}.",
       "inserted": "“{title}”, a must-have, added to {phase}. The set is now longer.",
