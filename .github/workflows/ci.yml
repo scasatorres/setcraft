@@ -51,20 +51,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-  # The browser tests, split so that each job stays under its limit. Every job has its
-  # own database.
+  # The browser tests, split in shards so that they finish sooner and each job stays
+  # under its limit. Every job has its own database.
   e2e:
-    name: e2e (${{ matrix.name }})
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: api and mobile
-            projects: --project=api --project=mobile
-          - name: desktop
-            projects: --project=desktop
+        shard: [1, 2, 3, 4]
     services: *services
     env: *env
     steps:
@@ -79,4 +75,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       # Like `pnpm e2e`, which takes no arguments.
-      - run: pnpm db:migrate && pnpm build && pnpm exec playwright test ${{ matrix.projects }}
+      - run: pnpm db:migrate && pnpm build && pnpm exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
