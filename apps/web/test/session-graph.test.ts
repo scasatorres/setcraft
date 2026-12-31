@@ -135,6 +135,43 @@ describe('the graph of the set', () => {
     expect(view.find('[data-graph-tip]').exists()).toBe(false)
   })
 
+  it('goes on from where it was after leaving, and after opening a gap', async () => {
+    const { view, slider } = graph({ openId: 't0' })
+
+    await slider.trigger('keydown', { key: 'ArrowRight' })
+    await slider.trigger('blur')
+    expect(value(slider)[0]).toBe('2')
+
+    await slider.trigger('keydown', { key: 'End' })
+    await slider.trigger('keydown', { key: 'Enter' })
+    await slider.trigger('blur')
+    expect(view.emitted('open')).toEqual([['g3']])
+    expect(value(slider)[0]).toBe('4')
+    await slider.trigger('keydown', { key: 'ArrowLeft' })
+    expect(value(slider)[0]).toBe('3')
+  })
+
+  it('goes to the song opened elsewhere, and a passing pointer does not move it', async () => {
+    const { view, slider } = graph()
+    await slider.trigger('keydown', { key: 'ArrowRight' })
+    await slider.trigger('blur')
+
+    await view.setProps({ openId: 't2' })
+    expect(value(slider)[0]).toBe('3')
+    await slider.trigger('pointermove', { pointerType: 'mouse', clientX: 0, clientY: 0 })
+    expect(value(slider)[0]).toBe('1')
+    await slider.trigger('pointerleave')
+
+    expect(value(slider)[0]).toBe('3')
+  })
+
+  it('says in its legend what the stripes are', () => {
+    const { view } = graph()
+
+    expect(view.find('figcaption').text()).toContain('Rayada: sin energía')
+    expect(view.find('figcaption [data-legend="striped"]').exists()).toBe(true)
+  })
+
   it('tells by shape a warning, missing data, a gap and a track without energy', () => {
     const { view } = graph()
 

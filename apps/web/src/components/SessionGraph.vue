@@ -44,6 +44,9 @@ const band = computed(() => {
 
 const percent = (value: number) => `${value * 100}%`
 
+/** What marks a track without energy, in the drawing and in its legend. */
+const stripes = 'bg-[repeating-linear-gradient(135deg,var(--ink)_0_1px,transparent_1px_4px)]'
+
 // What the title says. While a track is held it stays as it was.
 const titled = ref(props.lit)
 watch(
@@ -93,7 +96,19 @@ const marked = computed(() => {
   const at = indexOf(probe.value)
   return at >= 0 ? at : indexOf(props.openId)
 })
-const now = computed(() => Math.max(0, marked.value))
+/** Where the arrows go on from, kept after the tooltip is gone: the last one gone to or opened. */
+const kept = ref<string | null>(null)
+watch(
+  () => props.openId,
+  (id) => {
+    if (id) kept.value = id
+  },
+  { immediate: true },
+)
+const now = computed(() => {
+  const at = indexOf(probe.value)
+  return at >= 0 ? at : Math.max(0, indexOf(kept.value))
+})
 const centre = (index: number) => (index + 0.5) / columns.value.length
 
 function say(index: number) {
@@ -130,7 +145,9 @@ const tip = computed(() => {
 })
 
 function open(index: number) {
-  emit('open', columns.value[index]!.entry.id)
+  const { id } = columns.value[index]!.entry
+  kept.value = id
+  emit('open', id)
 }
 
 function onKey(event: KeyboardEvent) {
@@ -147,7 +164,7 @@ function onKey(event: KeyboardEvent) {
   }[event.key]
   if (next !== undefined) {
     event.preventDefault()
-    probe.value = columns.value[Math.min(last, Math.max(0, next))]!.entry.id
+    probe.value = kept.value = columns.value[Math.min(last, Math.max(0, next))]!.entry.id
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     if (event.repeat) return
@@ -242,8 +259,8 @@ function onCancel() {
           :key="box.position"
           data-curve="striped"
           aria-hidden="true"
-          class="absolute bg-[repeating-linear-gradient(135deg,var(--ink)_0_1px,transparent_1px_4px)]"
-          :class="phases[lit]!.key !== box.phase && 'opacity-20'"
+          class="absolute"
+          :class="[stripes, phases[lit]!.key !== box.phase && 'opacity-20']"
           :style="{
             left: percent(box.x / CURVE.width),
             width: percent(box.width / CURVE.width),
@@ -407,6 +424,10 @@ function onCancel() {
       <span>{{ t('set.curve.line') }}</span>
       <span>{{ t('set.curve.warningMark') }}</span>
       <span>{{ t('set.curve.gapMark') }}</span>
+      <span class="flex items-center gap-1">
+        <span aria-hidden="true" data-legend="striped" class="size-3 border border-dashed border-muted" :class="stripes" />
+        {{ t('set.curve.stripeMark') }}
+      </span>
     </figcaption>
   </figure>
 </template>

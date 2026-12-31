@@ -468,7 +468,8 @@
       "bars": "Barras: energía",
       "line": "Línea: BPM",
       "warningMark": "! aviso",
-      "gapMark": "? sin datos o hueco"
+      "gapMark": "? sin datos o hueco",
+      "stripeMark": "Rayada: sin energía"
     },
     "edit": {
       "pinned": "Fijada",

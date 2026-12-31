@@ -468,7 +468,8 @@
       "bars": "Bars: energy",
       "line": "Line: BPM",
       "warningMark": "! warning",
-      "gapMark": "? no data or gap"
+      "gapMark": "? no data or gap",
+      "stripeMark": "Striped: no energy"
     },
     "edit": {
       "pinned": "Pinned",
