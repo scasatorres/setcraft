@@ -318,6 +318,8 @@ async function cornerClose(dialog: Locator) {
 }
 
 test('dialog: closes with the X, Escape and outside, returns focus, and not by clicks inside', async ({ page }) => {
+  // The content of a dialog comes in moved and smaller: without motion it is measured in place.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await signIn(page.request)
   await page.goto('/cuenta')
   const opener = page.getByRole('button', { name: 'Desconectar y borrar mis datos' })
@@ -401,6 +403,8 @@ test('dialog: insisting on Escape does not close it while busy', async ({ page }
 })
 
 test('long names written by people fit in the screens and their dialogs', async ({ page }) => {
+  // The content of a dialog comes in moved and smaller: without motion it is measured in place.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const name = 'Sesionlarguisima'.repeat(4).slice(0, 60)
   const label = 'W'.repeat(40)
   const owner = await ownerApi()

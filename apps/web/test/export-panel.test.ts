@@ -9,6 +9,7 @@ import { createAppRouter } from '../src/router'
 
 beforeEach(() => localStorage.setItem('setcraft.locale', 'es'))
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -413,5 +414,40 @@ describe('one place for each action of a set', () => {
     await flushPromises()
 
     expect(page.view.get('[data-primary]').text()).toBe('Abrir lista en Spotify')
+  })
+
+  it('closes into a spinner, then a check for 1.1 s, and rests; its name stays', async () => {
+    let answer: (response: Response) => void = () => {}
+    const page = await open([() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response])
+    const primary = () => page.view.get('[data-primary]')
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    expect(primary().find('[data-spinner]').exists()).toBe(true)
+    expect(primary().text()).toBe('Exportar a Spotify')
+
+    vi.useFakeTimers()
+    answer(Response.json({ url: playlist, total: 2, created: true }))
+    await flushPromises()
+    expect(primary().find('[data-check]').exists()).toBe(true)
+    expect(primary().find('[data-spinner]').exists()).toBe(false)
+    expect(primary().text()).toBe('Abrir lista en Spotify')
+    expect(document.activeElement).toBe(primary().element)
+
+    await vi.advanceTimersByTimeAsync(1099)
+    expect(primary().find('[data-check]').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(primary().find('[data-check]').exists()).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('goes back to rest, without a check, when the export fails', async () => {
+    const page = await open([refuse(502, { reason: 'failed' })])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    const primary = page.view.get('[data-primary]')
+    expect(primary.find('[data-check]').exists()).toBe(false)
+    expect(primary.find('[data-spinner]').exists()).toBe(false)
+    expect(primary.text()).toBe('Reintentar exportación')
   })
 })

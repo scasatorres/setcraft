@@ -575,6 +575,8 @@ const small = (page: Page) =>
 const SIZES = [[375, 667], [390, 844], [1280, 800], [1440, 900]] as const
 
 test('44px targets and no horizontal scroll with each control open, at four sizes', async ({ page }) => {
+  // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   test.skip(page.viewportSize()!.width < 1024, 'sets its own sizes')
   await openCreate(page)
   for (const [width, height] of SIZES) {

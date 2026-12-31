@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { enter } from '../enter'
 import { useToastsStore } from '../stores/toasts'
 import { useBackdropClose } from './useBackdropClose'
 
@@ -58,6 +59,8 @@ async function show(trigger: HTMLElement | null) {
   if (!shown) {
     shown = true
     sheet.value!.showModal()
+    // What it holds follows the sheet in. Another control in an open sheet does not come in again.
+    for (const child of panel.value!.children) enter(child, 90)
     toasts.host = sheet.value
   }
   await nextTick()

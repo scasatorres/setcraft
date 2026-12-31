@@ -12,7 +12,7 @@ El lavado de cara llegó por cortes; lo que aún falta está en «Pendiente».
 - **Sesión en móvil** (por debajo de 64rem): barra inferior (`SessionBar`) con sus dos páginas (`/sesiones/:id` y `/sesiones/:id/analisis`), flecha de volver, «atrás» del sistema por pasos (`useSetHistory`: la canción abierta va en `?cancion=`), «Volver a Análisis», gráfica que encoge, fases cerradas repartiendo la primera pantalla y desplazamiento a lo que se abre si no se ve entero (`useShrinkOnScroll`), y `viewport-fit=cover`.
 - **De la ficha, pendiente con su pantalla:** la ficha del hueco (hoy es su tarjeta en la lista y el mazo lo salta).
 - **Crear a Sesión** (`viewTransition.ts`): View Transitions entre fases, frase y fila del nombre, tarjeta abierta y gráfica, y botón y acción principal. Los nombres se dan solo mientras dura, para no cortar el cristal. Sin la API o con movimiento reducido, cambio directo.
-- **Pendiente:** botón con progreso al exportar y este movimiento: entrada del contenido nuevo (8px, escala y desenfoque), reparto de 520ms al abrir una fase y filas que se apartan al arrastrar.
+- **Exportar, con límites:** la acción principal de la fila (escritorio) pasa a círculo con giro y, si va bien, a visto durante 1,1s; si falla, vuelve al reposo. Sin recuento de canciones (la app no lo recibe mientras exporta) y, en el móvil, sin botón: la acción está en el menú.
 - **De Crear en escritorio, pendiente:** cifra rodante del dial, nombres y minutos de la tira con su animación, y la lista de elegidos como único scroll de la tarjeta de artistas (hoy hace scroll la tarjeta entera).
 - **De las notificaciones, pendiente con su pantalla:** «Vetado» con «Deshacer» (hoy lleva «Ver vetos») y la línea de estado de la sesión en su sitio definitivo (cabecera de la sesión).
 - **Se quedan en la página**, porque llevan una acción o un dato que no puede irse a los 5s: los fallos de exportación (también la exportación a medias, que además avisa), permiso y límite de Spotify, los fallos del buscador de artistas, lo que falla dentro de un diálogo y «la sesión había cambiado» cuando no se puede volver a cargar.
@@ -176,7 +176,7 @@ Todos: targets de 44px, foco visible, nombre accesible, textos en es/en.
 - **No** usar un botón para ir a otra pantalla si es un enlace.
 
 ### Botón con progreso (`.morph`)
-Reposo, carga (se cierra en círculo con giro), recuento («8 de 14»), hecho (check). Para crear y exportar. El estado se anuncia con `aria-live`. No usar en acciones instantáneas. Alto 52; 44 en la cabecera de sesión, en móvil y en escritorio.
+Reposo, carga (se cierra en círculo con giro), recuento («8 de 14»), hecho (check). Para crear y exportar (al exportar, sin recuento). El estado se anuncia con `aria-live`. No usar en acciones instantáneas. Alto 52; 44 en la cabecera de sesión, en móvil y en escritorio.
 
 ### Interruptor (`.switch`)
 `role="switch"` y `aria-checked`, pista 52x30. Para algo que se aplica al momento (Fijar, Transparencias). No para elegir entre dos opciones con nombre.
@@ -427,7 +427,7 @@ Bajo el header, una raya de 1px `--line` y la fila sobre el fondo, sin banda ni 
 
 El lápiz y «Regenerar» ya no están en la fila.
 
-**Hoy:** la app no sabe si la sesión ha cambiado desde que se exportó, así que toda lista exportada se trata como «sin cambios» («Abrir lista en Spotify» delante). Con la exportación a medias, «Abrir lista en Spotify» queda además en los tres puntos. Cualquier fallo que se pueda reintentar pone «Reintentar exportación» como acción principal. Pendiente: el recuento «6 de 14».
+**Hoy:** la app no sabe si la sesión ha cambiado desde que se exportó, así que toda lista exportada se trata como «sin cambios» («Abrir lista en Spotify» delante). Con la exportación a medias, «Abrir lista en Spotify» queda además en los tres puntos. Cualquier fallo que se pueda reintentar pone «Reintentar exportación» como acción principal. Sin recuento «6 de 14».
 
 - **Fija al hacer scroll (móvil):** header y fila comparten una lámina de `--glass-strip` (opaca sin transparencias) que solo aparece al desplazar; la raya se mantiene.
 - Mis sesiones, Cuenta, Invitaciones y Estado: la misma raya y el título (y su acción) debajo.
@@ -440,8 +440,8 @@ Crea o sustituye una lista en la cuenta de la persona: **no comparte nada**. Sin
 | --- | --- | --- |
 | Sin exportar | «Exportar a Spotify», «Crea una lista privada en tu cuenta» | «Exportar a Spotify» |
 | Ya exportada | «Actualizar en Spotify», «Sustituye tu lista privada» (confirma antes), y «Abrir lista en Spotify» | según haya cambios (ver la tabla de la fila) |
-| En curso | con el menú cerrado, «6 de 14» junto a los tres puntos | el mismo botón con «6 de 14» |
-| Hecho | visto 2s y notificación | visto y notificación |
+| En curso | sin botón propio: el aviso de estado en la página | el mismo botón, en círculo con giro |
+| Hecho | notificación | visto 1,1s en el botón y notificación |
 | Error a medias | aviso, y «Reintentar exportación» en los tres puntos (completa la misma lista) | aviso, y «Reintentar exportación» en la fila |
 
 «Abrir lista en Spotify» queda disponible después de exportar; no depende de la notificación.

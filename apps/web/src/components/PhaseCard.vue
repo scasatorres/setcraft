@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { SetDetail } from '@setcraft/shared'
 import Sortable, { type SortableEvent } from 'sortablejs'
-import { computed, useId, useTemplateRef, type ObjectDirective } from 'vue'
+import { computed, useId, useTemplateRef, watch, type ObjectDirective } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { enter, reducedMotion, spring } from '../enter'
 import { phaseSummary, type Place, type TrackEntry } from '../entries'
 import { phaseColor } from '../phases'
 import { useToastsStore } from '../stores/toasts'
@@ -22,6 +23,8 @@ const props = defineProps<{
   over: boolean
   /** Nothing is dragged meanwhile. */
   disabled: boolean
+  /** A song is being moved: the list shows at once. */
+  still: boolean
   /** On a phone, the song open as a deck: it takes the place of the list. */
   deck?: { id: string; position: number; total: number } | null
 }>()
@@ -64,6 +67,13 @@ const energy = computed(() => {
 /** Opening one closes another above: the pressed one does not leave the screen. */
 defineExpose({ reveal: () => head.value?.scrollIntoView?.({ block: 'nearest' }) })
 
+const list = useTemplateRef<HTMLElement>('list')
+watch(
+  [() => props.open, () => props.still],
+  ([open, still], [wasOpen, wasStill]) => open && !wasOpen && !still && !wasStill && enter(list.value),
+  { flush: 'post' },
+)
+
 /** Where the dragged row was, to put it back: the page is drawn from the data. */
 let origin: Node | null = null
 
@@ -92,6 +102,9 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
     Sortable.create(element, {
       group: 'entries',
       draggable: '[data-entry]',
+      // The other rows make way for the one in hand.
+      animation: reducedMotion() ? 0 : 240,
+      easing: spring(),
       handle: '[data-handle]',
       // In the list, where it would land; in the hand, the row itself.
       ghostClass: 'drag-hole',
@@ -193,7 +206,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         </span>
       </button>
     </h3>
-    <ol :id="listId" v-sortable="disabled" class="scrollbar-slim relative flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5 fit:min-h-0 fit:flex-1 fit:overflow-y-auto fit:*:shrink-0" :class="!open && 'hidden'" :data-phase="phaseIndex" :data-name="t(`phases.${phase.key}`)">
+    <ol :id="listId" ref="list" v-sortable="disabled" class="scrollbar-slim relative flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5 fit:min-h-0 fit:flex-1 fit:overflow-y-auto fit:*:shrink-0" :class="!open && 'hidden'" :data-phase="phaseIndex" :data-name="t(`phases.${phase.key}`)">
       <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
         {{ t('set.edit.emptyPhase') }}
       </li>
