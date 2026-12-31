@@ -10,9 +10,10 @@ const { t } = useI18n()
 const route = useRoute()
 
 // The screens of the sets use the whole width; the rest are narrow forms.
-const width = computed(() => (route.meta.fit ? 'max-w-7xl' : route.meta.wide ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
+const width = computed(() => (route.meta.fit || route.meta.still ? 'max-w-7xl' : route.meta.wide ? 'max-w-6xl lg:px-8' : 'max-w-[28rem]'))
 // From 64rem these screens do not scroll the page: what they hold shares the height.
 const fit = computed(() => !!route.meta.fit)
+const still = computed(() => !!route.meta.still)
 // One tab title per screen, in the chosen language.
 watchEffect(() => {
   const key = route.meta.title
@@ -22,13 +23,13 @@ watchEffect(() => {
 
 <template>
   <!-- Nothing until the first route is resolved, so the header does not change under the eyes. -->
-  <div v-if="route.matched.length" class="flex min-h-dvh flex-col" :class="{ 'fit:h-dvh': fit }">
+  <div v-if="route.matched.length" class="flex min-h-dvh flex-col" :class="{ 'fit:h-dvh': fit || still }">
     <!-- As wide as the window, the same on every screen; the screens keep their column. -->
     <AppHeader />
     <!-- Here, so that Tab goes on from it to the page. -->
     <AppToast />
-    <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="[width, { 'max-lg:flex-1 max-lg:pb-0 fit:min-h-0 fit:flex-1 fit:pb-3': fit }]">
-      <div class="flex flex-col" :class="[fit ? 'max-lg:flex-1 max-lg:pt-1 lg:pt-6 fit:min-h-0 fit:flex-1 fit:pt-3' : 'pt-6', { 'border-t border-line': !route.meta.bare }]">
+    <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="[width, { 'max-lg:flex-1 max-lg:pb-0': fit, 'fit:min-h-0 fit:flex-1 fit:pb-3': fit || still }]">
+      <div class="flex flex-col" :class="[fit ? 'max-lg:flex-1 max-lg:pt-1 lg:pt-6' : 'pt-6', { 'fit:min-h-0 fit:flex-1 fit:pt-3': fit || still, 'border-t border-line': !route.meta.bare }]">
         <RouterView />
       </div>
     </div>

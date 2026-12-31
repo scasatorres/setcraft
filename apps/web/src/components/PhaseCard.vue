@@ -112,21 +112,34 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
   <section
     :data-phase-card="phaseIndex"
     class="glass-card gap-0! border-l-3! p-0!"
-    :class="[phaseColor[phase.key].card, open && 'border-y-line border-r-line', over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed']"
+    :class="[
+      phaseColor[phase.key].card,
+      // In a window that does not scroll: closed, they share the height by their minutes; the open
+      // one takes what its songs need and, from there on, its list scrolls.
+      open
+        ? 'border-y-line border-r-line fit:min-h-32 fit:[flex:var(--minutes)_1_auto]'
+        : 'fit:min-h-13 fit:overflow-clip fit:[container-type:size] fit:[flex:var(--minutes)_1_0px]',
+      over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed',
+    ]"
+    :style="{ '--minutes': read.minutes }"
   >
-    <h3>
+    <h3 :class="!open && 'fit:h-full'">
       <button
         ref="head"
         type="button"
         data-phase-head
         class="flex min-h-11 w-full min-w-0 flex-col gap-1.5 rounded-card px-3 py-3 text-left -outline-offset-3 lg:px-4"
-        :class="open ? 'cursor-default' : 'cursor-pointer'"
+        :class="
+          open
+            ? 'cursor-default'
+            : 'cursor-pointer fit:h-full fit:justify-center fit:py-1 fit:[@container(height<76px)]:flex-row fit:[@container(height<76px)]:flex-wrap fit:[@container(height<76px)]:content-center fit:[@container(height<76px)]:items-center fit:[@container(height<76px)]:gap-x-3 fit:[@container(height<76px)]:gap-y-0'
+        "
         :aria-expanded="open"
         :aria-controls="listId"
         :aria-disabled="open || undefined"
         @click="open || emit('toggle')"
       >
-        <span class="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span class="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1" :class="!open && 'fit:[@container(height<76px)]:w-auto'">
           <span class="text-17 font-strong leading-tight tracking-title" :class="open ? 'lg:text-28 lg:tracking-display' : 'lg:text-24'">{{ t(`phases.${phase.key}`) }}</span>
           <span v-if="summary.warnings" class="flex items-center">
             <span aria-hidden="true" class="grid size-5 place-items-center rounded-full bg-alert text-13 font-heavy text-on-alert">!</span>
@@ -137,20 +150,20 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
           </span>
           <span class="ml-auto flex flex-wrap justify-end gap-x-3 text-13 leading-tight text-muted tabular-nums">
             <span>{{ t('set.phaseCard.minutes', { n: read.minutes }) }}</span>
-            <span>{{ t('set.tracks', summary.songs) }}</span>
+            <span :class="!open && 'fit:[@container(height<76px)_and_(width<48rem)]:hidden'">{{ t('set.tracks', summary.songs) }}</span>
             <span v-if="open && range" class="hidden lg:inline">{{ range }}</span>
           </span>
         </span>
-        <span v-if="!open" class="flex w-full min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-13 leading-tight text-muted tabular-nums lg:text-15">
+        <span v-if="!open" class="flex w-full min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-13 leading-tight text-muted tabular-nums lg:text-15 fit:[@container(height<76px)]:ml-auto fit:[@container(height<76px)]:w-auto fit:[@container(height<76px)]:text-13">
           <span v-if="!read.entries.length">{{ t('set.phaseCard.empty') }}</span>
           <template v-else>
             <span v-for="end in ends" :key="end.name">{{ end.name }} <strong class="font-strong text-ink">{{ end.value }}</strong></span>
-            <span>{{ t('set.detail.energy') }} <strong class="font-strong text-ink">{{ energy }}</strong></span>
+            <span class="fit:[@container(height<76px)_and_(width<48rem)]:hidden">{{ t('set.detail.energy') }} <strong class="font-strong text-ink">{{ energy }}</strong></span>
           </template>
         </span>
       </button>
     </h3>
-    <ol :id="listId" v-sortable="disabled" class="flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5" :class="!open && 'hidden'" :data-phase="phaseIndex" :data-name="t(`phases.${phase.key}`)">
+    <ol :id="listId" v-sortable="disabled" class="scrollbar-slim relative flex flex-col gap-1 px-1 pb-1 lg:px-1.5 lg:pb-1.5 fit:min-h-0 fit:flex-1 fit:overflow-y-auto fit:*:shrink-0" :class="!open && 'hidden'" :data-phase="phaseIndex" :data-name="t(`phases.${phase.key}`)">
       <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
         {{ t('set.edit.emptyPhase') }}
       </li>

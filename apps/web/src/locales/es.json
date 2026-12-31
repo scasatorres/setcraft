@@ -468,7 +468,7 @@
       "bars": "Barras: energía",
       "line": "Línea: BPM",
       "warningMark": "! aviso",
-      "gapMark": "? hueco"
+      "gapMark": "? sin datos o hueco"
     },
     "edit": {
       "pinned": "Fijada",
@@ -738,6 +738,18 @@
     "menu": {
       "open": "Más acciones de la sesión",
       "tip": "Más acciones"
+    },
+    "graph": {
+      "title": "Toda la sesión",
+      "label": "Gráfica de la sesión: flechas para recorrerla, Intro para abrir la canción",
+      "phaseRange": "{phase}: {range}",
+      "at": "Canción {n} de {total}, {phase}",
+      "gap": "Hueco",
+      "warned": "Salto forzado",
+      "noBpm": "Sin BPM",
+      "noKey": "Sin tonalidad",
+      "noEnergy": "Sin energía",
+      "opened": "«{title}» abierta"
     }
   },
   "artists": {
@@ -802,5 +814,12 @@
       "title": "Sobran artistas",
       "text": "Deja {max} como máximo para crear la sesión."
     }
+  },
+  "shortPhases": {
+    "warm": "Calent.",
+    "rise": "Subida",
+    "known": "Recon.",
+    "peak": "Pico",
+    "close": "Cierre"
   }
 }

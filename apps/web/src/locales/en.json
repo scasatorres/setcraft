@@ -468,7 +468,7 @@
       "bars": "Bars: energy",
       "line": "Line: BPM",
       "warningMark": "! warning",
-      "gapMark": "? gap"
+      "gapMark": "? no data or gap"
     },
     "edit": {
       "pinned": "Pinned",
@@ -738,6 +738,18 @@
     "menu": {
       "open": "More set actions",
       "tip": "More actions"
+    },
+    "graph": {
+      "title": "The whole set",
+      "label": "Graph of the set: arrows to go along it, Enter to open the track",
+      "phaseRange": "{phase}: {range}",
+      "at": "Track {n} of {total}, {phase}",
+      "gap": "Gap",
+      "warned": "Forced jump",
+      "noBpm": "No BPM",
+      "noKey": "No key",
+      "noEnergy": "No energy",
+      "opened": "“{title}” opened"
     }
   },
   "artists": {
@@ -802,5 +814,12 @@
       "title": "Too many artists",
       "text": "Keep {max} at most to create the set."
     }
+  },
+  "shortPhases": {
+    "warm": "Warm",
+    "rise": "Rise",
+    "known": "Known",
+    "peak": "Peak",
+    "close": "Close"
   }
 }

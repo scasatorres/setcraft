@@ -1705,3 +1705,50 @@ describe('the corrections of the account', () => {
     expect(view.get('[data-toast][role="alert"]').text()).toContain('No se ha confirmado el cambio')
   })
 })
+
+describe('opening a song from the graph', () => {
+  async function onScreen(wide: boolean) {
+    vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const slider = view.find('[role="slider"]')
+    ;(slider.element as HTMLElement).focus()
+    await slider.trigger('keydown', { key: 'End' })
+    await slider.trigger('keydown', { key: 'ArrowLeft' })
+    await slider.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    return { view, slider }
+  }
+
+  it('beside the list: opens its phase and detail, keeping the focus on the graph', async () => {
+    const { view, slider } = await onScreen(true)
+
+    expect(view.find(`[data-detail="${entryId(2)}"]`).exists()).toBe(true)
+    expect(view.find('[data-phase-card="1"] [data-phase-head]').attributes('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(slider.element)
+    expect(view.find('[data-announcement]').text()).toBe('«Same title» abierta')
+
+    await slider.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+
+    expect(view.find('[data-detail]').exists()).toBe(false)
+    expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(2))
+  })
+
+  it('on a narrow screen: the focus goes to the detail under its row', async () => {
+    await onScreen(false)
+
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(document.activeElement?.closest('[data-detail]')?.getAttribute('data-detail')).toBe(entryId(2))
+  })
+
+  it('goes to the card of a gap', async () => {
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const slider = view.find('[role="slider"]')
+
+    await slider.trigger('keydown', { key: 'End' })
+    await slider.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(3))
+  })
+})
