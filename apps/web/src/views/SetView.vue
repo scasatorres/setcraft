@@ -279,7 +279,7 @@ function focusTrigger() {
   const now = document.activeElement
   const status = region.value?.querySelector('[data-export-status]')
   if (now && !now.contains(status ?? null) && !status?.contains(now)) return
-  ;((fromRow && primaryControl.value) || more.value)?.focus()
+  ;((fromRow && primaryControl.value) || more.value)?.focus({ preventScroll: true })
 }
 
 onMounted(async () => {
