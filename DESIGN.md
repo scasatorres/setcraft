@@ -129,7 +129,7 @@ El texto que se apoya directamente en el fondo usa `--ink` (peor caso 7,4:1 en c
 - **Desenfoque:** 20px tarjetas y flotantes en escritorio, 16px tira y lámina de móvil, 12px tarjetas en móvil, 8px en entradas animadas.
 - **z-index:** 1 local, 2 desplegable y globo, 10 gráfica fija, 20 lámina, 21 nombre de sesión, 30 header y popover, 40 notificación; el diálogo usa la capa superior.
 - **Puntos de corte:** 26rem (márgenes de 8px), 48rem (diálogo centrado, nombres largos de fase), **64rem** (escritorio), alto menor de 34rem (la página vuelve a hacer scroll).
-- **Foco:** `outline: 3px solid var(--ink); outline-offset: 2px`; `-3px` dentro de contenedores que recortan.
+- **Foco:** `outline: 3px solid var(--ink); outline-offset: 2px`; `-3px` dentro de contenedores que recortan. Solo al moverse con teclado: tras un clic o un toque se oculta (salvo en campos de texto), porque Safari lo pinta en lo que la app enfoca sola (`focusRing.ts`).
 
 ## Movimiento
 
