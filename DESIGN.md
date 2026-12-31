@@ -272,7 +272,7 @@ Segmentos proporcionales, con nombre (abreviado en móvil) y minutos. Cada segme
 - Fase abierta: fondo `--soft`, resto de barras al 20% y línea al 30%, nombre de fase en el título con su rango.
 - `role="slider"`: ratón, dedo y flechas recorren; Intro abre la canción. Globo con BPM, tonalidad y título (debajo de la gráfica en móvil, nunca tapado por el dedo).
 - **Marcas bajo las barras**: «!» en círculo `--warn` si el salto anterior es forzado; «?» en cuadrado con borde si falta BPM o tonalidad. Se distinguen por signo y forma. Fila de 12px que se mantiene en la tira encogida; atenuadas fuera de la fase abierta. Leyenda en escritorio; la pestaña «Revisar» y las filas dicen lo mismo con texto.
-- Canción sin BPM corta la línea. **Sin energía:** barra rayada y discontinua al 30%, energía «?».
+- Canción sin BPM corta la línea. **Sin energía:** barra rayada y discontinua al 30%, energía «?», con «Rayada: sin energía» y su muestra en la leyenda.
 - La escala de la línea va de 119 a 133 alrededor del BPM elegido y se amplía si una canción corregida o cambiada se sale.
 - No usar como única vía: las filas dan lo mismo en tamaño completo (en móvil las barras miden menos de 44px).
 
