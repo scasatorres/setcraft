@@ -12,6 +12,7 @@ beforeEach(() => {
   ;(window as unknown as { happyDOM: { setViewport(size: { width: number }): void } }).happyDOM.setViewport({ width: 375 })
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -44,9 +45,13 @@ const press = (key: string, shiftKey = false) => {
   document.activeElement!.dispatchEvent(event)
   return event
 }
+// Vue ignores a click not later than its listener when another listener on the way up saw it first,
+// as the link does before the menu. A person is never that fast; a test can be, within one millisecond.
 async function openMenu() {
+  vi.useFakeTimers({ toFake: ['Date'] })
   menuButton().click()
   await flushPromises()
+  vi.advanceTimersByTime(1)
 }
 
 describe('the menu', () => {
