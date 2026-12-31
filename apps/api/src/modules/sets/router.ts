@@ -936,6 +936,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
             const song = (await contents(tx, set.id)).songs.get(entry.trackId)!
             // Chosen by hand wins over a ban, unless it was this ban that took it out of the set.
             if (entry.banned || (!entry.mustHave && isBanned(song))) throw new Refused(409, 'banned')
+            // Added again since it was taken out: bringing this one back would repeat it.
+            if (entry.removed && rows.some((row) => !row.removed && row.trackId === entry.trackId)) {
+              throw new Refused(409, 'already_must_have')
+            }
             // Another may have taken its place among those a set can hold.
             if (entry.removed && entry.mustHave && askedFor(rows) >= MAX_MUST_HAVES) {
               throw new Refused(409, 'too_many_must_haves')

@@ -584,3 +584,116 @@ describe('adding a must-have to a saved set', () => {
     expect(await read(cookie, set.id)).toEqual(changed)
   })
 })
+
+describe('limits and repeats of the tracks asked for', () => {
+  const chosen = async (cookie: string, key: string, tempo = 126, isrc?: string) => {
+    const id = sha(key)
+    known[id] = { tempo, isrc }
+    expect((await add(cookie, id)).status).toBe(200)
+    return id
+  }
+  const made = async (cookie: string, over: object = {}) => read(cookie, (await create(cookie, over)).body.id)
+  const addTo = async (cookie: string, set: SetDetail, trackId: string) => {
+    const response = await call(`/api/sets/${set.id}/must-haves`, { method: 'POST', cookie, json: { revision: set.revision, trackId } })
+    expect(response.status).toBe(200)
+    return mustHaveAddedSchema.parse(response.body)
+  }
+  const patch = (cookie: string, set: SetDetail, entry: string, change: object) =>
+    call(`/api/sets/${set.id}/entries/${entry}`, { method: 'PATCH', cookie, json: { revision: set.revision, ...change } })
+  const copies = (set: SetDetail, id: string) => tracksOf(set).filter((t) => t.url === link('track', id)).length
+
+  it('asks Spotify for ten tracks of what was typed, title or artist', async () => {
+    const asked: URLSearchParams[] = []
+    const spotify = createServer((request, response) => {
+      const { searchParams } = new URL(request.url!, 'http://x')
+      asked.push(searchParams)
+      const items = Array.from({ length: Math.min(Number(searchParams.get('limit') ?? 20), 15) }, (_, i) => ({
+        id: sha(`${i}`), name: `T${i}`, artists: [{ name: 'A' }],
+      }))
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ tracks: { items } }))
+    }).listen(0, '127.0.0.1')
+    const apiUrl = await listening(spotify)
+
+    const found = await spotifyMusicService({ clientId: 'c', accountsUrl: apiUrl, apiUrl }).searchTracks('t', 'Fisher')
+    spotify.close()
+
+    expect(found).toHaveLength(10)
+    expect(Object.fromEntries(asked[0]!)).toMatchObject({ q: 'Fisher', type: 'track', limit: '10' })
+  })
+
+  it('does not fill the set with another release of a must-have', async () => {
+    const cookie = await signIn()
+    const id = await chosen(cookie, 'mine', 126, 'GBAAA2400007')
+    await made(cookie)
+    // Every other track of the catalog is now the same recording.
+    await pool.query("update tracks set isrc = 'GBAAA2400007'")
+
+    const set = await made(cookie, { mustHaveIds: [id] })
+
+    expect(copies(set, id)).toBe(1)
+    expect(tracksOf(set)).toHaveLength(1)
+  })
+
+  it('gets one track longer as soon as they pass a duration with its own minutes per track', async () => {
+    const cookie = await signIn()
+    const ids = []
+    for (let i = 0; i < 7; i++) ids.push(await chosen(cookie, `short-${i}`))
+
+    const fits = await made(cookie, { duration: 20, trackMinutes: 3.5, mustHaveIds: ids.slice(0, 6) })
+    const over = await made(cookie, { duration: 20, trackMinutes: 3.5, mustHaveIds: ids })
+
+    expect(tracksOf(fits)).toHaveLength(6)
+    expect(fits.duration).toBe(20)
+    expect(asked(over)).toHaveLength(7)
+    expect(tracksOf(over)).toHaveLength(7)
+    expect(over.duration).toBeGreaterThan(20)
+  })
+
+  it('keeps one added to a saved set, and its longer duration, when made again', async () => {
+    const cookie = await signIn()
+    const id = await chosen(cookie, 'late', 126)
+    const { set, entryId } = await addTo(cookie, await made(cookie), id)
+    const before = asked(set)[0]!
+
+    const after = setDetailSchema.parse(
+      (await call(`/api/sets/${set.id}/regenerate`, { method: 'POST', cookie, json: { revision: set.revision } })).body,
+    )
+
+    expect(asked(after).map((t) => [t.id, t.position, t.url])).toEqual([[entryId, before.position, link('track', id)]])
+    expect(after.duration).toBe(set.duration)
+    expect(tracksOf(after)).toHaveLength(tracksOf(set).length)
+    expect(copies(after, id)).toBe(1)
+  })
+
+  it('does not repeat one taken out, added again and then brought back', async () => {
+    const cookie = await signIn()
+    const id = await chosen(cookie, 'again')
+    const set = await made(cookie, { mustHaveIds: [id] })
+    const gone = asked(set)[0]!.id
+    const without = setDetailSchema.parse((await patch(cookie, set, gone, { removed: true })).body)
+    const { set: again } = await addTo(cookie, without, id)
+    expect(copies(again, id)).toBe(1)
+
+    await patch(cookie, again, gone, { removed: false })
+
+    expect(copies(await read(cookie, set.id), id)).toBe(1)
+  })
+
+  it('gives a pinned track its pin back when marking it is undone', async () => {
+    const cookie = await signIn()
+    const id = await chosen(cookie, 'pinned-one')
+    const first = await made(cookie)
+    const there = tracksOf(first)[3]!
+    await pool.query('update set_tracks set track_id = $1, pinned = true where id = $2', [id, there.id])
+    const set = await read(cookie, first.id)
+
+    const result = await addTo(cookie, set, id)
+    expect(result.done).toBe('marked')
+    const back = await call(`/api/sets/${set.id}/must-haves/${there.id}/undo`, {
+      method: 'POST', cookie, json: { revision: result.set.revision, done: 'marked' },
+    })
+
+    const entry = tracksOf(setDetailSchema.parse(back.body)).find((t) => t.id === there.id)!
+    expect(entry).toMatchObject({ pinned: true, mustHave: false })
+  })
+})
