@@ -11,7 +11,7 @@ const SLACK = 24
 
 export function useTrackMoves(
   set: () => SetDetail,
-  { tracks, editing, moving, grabbed, shown, openPhase, showPhase, announcement, edit, focusOn }: ReturnType<typeof useSetEditing>,
+  { tracks, editing, moving, grabbed, shown, openPhase, showPhase, announcement, moveEntry, focusOn }: ReturnType<typeof useSetEditing>,
 ) {
   const { t } = useI18n()
 
@@ -22,22 +22,22 @@ export function useTrackMoves(
   }
   const readBefore = computed(() => before(set().phases))
   const shownBefore = computed(() => before(shown.value))
+  // While it is held nothing changes; once dropped, until the answer comes, what no longer holds goes.
   const transitionOf = (entry: SetEntry | undefined) =>
-    entry?.type === 'track' && readBefore.value.get(entry.id) === shownBefore.value.get(entry.id) ? entry.transition : null
+    entry?.type === 'track' && (grabbed.value || readBefore.value.get(entry.id) === shownBefore.value.get(entry.id))
+      ? entry.transition
+      : null
 
   /** Where a track is, to be said. */
-  function whereabouts(key: 'position' | 'moved', id: string) {
+  function whereabouts(id: string) {
     const { phase, index } = placeOf(shown.value, id)
     const { entries, key: name } = shown.value[phase]!
     const title = tracks.value.find((track) => track.id === id)!.title
-    return t(`set.edit.${key}`, { title, n: index + 1, total: entries.length, phase: t(`phases.${name}`) })
+    return t('set.edit.position', { title, n: index + 1, total: entries.length, phase: t(`phases.${name}`) })
   }
 
   async function move(id: string, place: Place, focus: 'move' | 'more') {
-    moving.value = { id, ...place }
-    if (!(await edit(id, { move: place }))) return
-    announcement.value = whereabouts('moved', id)
-    await focusOn(id, focus)
+    if (await moveEntry(id, place)) await focusOn(id, focus)
   }
 
   const staysPut = (id: string, place: Place) => {
@@ -72,7 +72,7 @@ export function useTrackMoves(
       moving.value = { id, ...place }
       await focusOn(id, 'move')
       shifting = false
-      announcement.value = whereabouts('position', id)
+      announcement.value = whereabouts(id)
     } else if (drop) {
       event.preventDefault()
       if (event.repeat) return

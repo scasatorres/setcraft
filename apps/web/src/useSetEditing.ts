@@ -4,9 +4,20 @@ import { computed, nextTick, onUnmounted, ref, type Ref, type ShallowRef } from 
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Written } from './components/CorrectionDialog.vue'
-import { movedTo, phaseOf, type Place, type TrackEntry } from './entries'
+import { movedTo, phaseOf, placeOf, type Place, type TrackEntry } from './entries'
 import { useSetsStore } from './stores/sets'
 import { useToastsStore, type Toast } from './stores/toasts'
+
+/** The last removal or move, to take it back. */
+interface Undoable {
+  id: string
+  /** `null` for a gap. */
+  title: string | null
+  /** Where the moved one was and is, and the mark it had. Without it, it was removed. */
+  move?: { from: Place; to: Place; pinned: boolean }
+  /** What its notification says. */
+  toast: () => Omit<Toast, 'action'>
+}
 
 interface Screen {
   set: Ref<SetDetail | null>
@@ -40,8 +51,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   const moving = ref<(Place & { id: string }) | null>(null)
   /** Taken with the keyboard and not dropped yet. */
   const grabbed = ref(false)
-  /** The last one removed, to bring it back. Without title, a gap. */
-  const lastRemoved = ref<{ id: string; title: string | null } | null>(null)
+  const last = ref<Undoable | null>(null)
   /** The set changed elsewhere and could not be read again: what is on screen is old, so it stays said. */
   const unread = ref(false)
   /** The last edit failed because a song or an artist of it is banned. */
@@ -85,30 +95,29 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
 
   const undoAction = () => ({ label: t('set.edit.undo'), undo: true, run: () => (busy() ? false : void undo()) })
 
-  /** Shows a notification with "Deshacer" for the last removed. */
+  /** Shows a notification with "Deshacer" for the last removal or move. */
   function offerUndo(toast: Omit<Toast, 'action'>) {
     offer = toasts.notify({ ...toast, action: undoAction() })
     return offer
   }
 
-  const removedToast = (): Omit<Toast, 'action'> => {
-    const { title } = lastRemoved.value!
-    return {
-      kind: 'done',
-      title: title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title }),
-      text: t('set.edit.recalculated'),
-    }
+  /** Still done, as the set was last read: there is something to take back. */
+  function pending({ id, move }: Undoable) {
+    if (!move) return !entries.value.some((entry) => entry.id === id)
+    if (!entries.value.some((entry) => entry.id === id)) return false
+    const { phase, index } = placeOf(set.value!.phases, id)
+    return phase === move.to.phase && index === move.to.index
   }
 
   /** There is nothing left to bring back. */
   function forget() {
-    lastRemoved.value = null
+    last.value = null
     toasts.withdraw(offer)
   }
 
   // What offers to undo belongs to this screen, and so does the wait.
   onUnmounted(() => {
-    if (lastRemoved.value) toasts.dismiss(offer)
+    if (last.value) toasts.dismiss(offer)
     toasts.dismiss(failure)
     if (regenerating.value) toasts.progress = null
   })
@@ -149,20 +158,20 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     if (moving.value) showEntry(moving.value.id)
     moving.value = null
     if (typeof result === 'object') {
-      // The removal is still there to be undone, unless this change brought it back.
-      if (carried && lastRemoved.value && !entries.value.some((entry) => entry.id === lastRemoved.value!.id)) offerUndo(removedToast())
+      // What there was to undo is still there, unless this change took it back.
+      if (carried && last.value && pending(last.value)) offerUndo(last.value.toast())
       return true
     }
     // Nothing is known to be saved: "Deshacer" stays, unless the set read already has it back.
-    if (entries.value.some((entry) => entry.id === lastRemoved.value?.id)) lastRemoved.value = null
-    const undoable = offering && !!lastRemoved.value
+    if (last.value && !pending(last.value)) last.value = null
+    const undoable = offering && !!last.value
     if (result === 'catalog' || result === 'limit' || result === 'failed' || result === 'taken' || result === 'banned') {
       banned = result === 'banned'
       sayProblem(result, undoable)
     } else if (typeof read === 'object') sayProblem('stale', undoable)
     else {
       unread.value = true
-      if (undoable) offerUndo(removedToast())
+      if (undoable) offerUndo(last.value!.toast())
     }
     await nextTick()
     if (unread.value) unreadBox.value?.focus()
@@ -183,7 +192,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
 
   async function edit(
     entryId: string,
-    asked: { pinned: boolean } | { removed: boolean } | { move: Place } | { trackId: string },
+    asked: { pinned: boolean } | { removed: boolean } | { move: Place & { pinned?: boolean } } | { trackId: string },
   ) {
     let discarded = false
     const done = await change(async (from) => {
@@ -192,7 +201,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
       return result
     })
     // Discarded elsewhere, or banned: there is nothing left to bring back.
-    if ((discarded || banned) && lastRemoved.value?.id === entryId) forget()
+    if ((discarded || banned) && last.value?.id === entryId) forget()
     return done
   }
 
@@ -207,17 +216,56 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   async function removeEntry(entry: SetEntry) {
     if (busy()) return
     if (!(await edit(entry.id, { removed: true }))) return
-    lastRemoved.value = { id: entry.id, title: entry.type === 'track' ? entry.title : null }
+    const title = entry.type === 'track' ? entry.title : null
+    last.value = {
+      id: entry.id,
+      title,
+      toast: () => ({
+        kind: 'done',
+        title: title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title }),
+        text: t('set.edit.recalculated'),
+      }),
+    }
     // The control that was pressed is gone.
-    offerUndo({ ...removedToast(), focus: 'action' })
+    offerUndo({ ...last.value.toast(), focus: 'action' })
+  }
+
+  const forced = () => tracks.value.filter((track) => track.transition?.warnings.length).length
+
+  /** Moves a track, which pins it, and offers to take both back. */
+  async function moveEntry(id: string, to: Place) {
+    const from = placeOf(set.value!.phases, id)
+    const { title, pinned } = tracks.value.find((track) => track.id === id)!
+    const hot = forced()
+    moving.value = { id, ...to }
+    if (!(await edit(id, { move: to }))) return false
+    const { key, entries: there } = set.value!.phases[to.phase]!
+    const said = { title, n: to.index + 1, total: there.length, phase: t(`phases.${key}`) }
+    const now = forced()
+    last.value = {
+      id,
+      title,
+      move: { from, to, pinned },
+      toast: () => ({
+        kind: 'done',
+        text: from.phase === to.phase ? t('set.edit.movedWithin', said) : t('set.edit.movedTo', said),
+        detail: [t('set.edit.moved', said), now === hot ? '' : t('set.edit.forced', now)].filter(Boolean).join(' '),
+      }),
+    }
+    offerUndo(last.value.toast())
+    return true
   }
 
   async function undo() {
     if (busy()) return
-    const { id, title } = lastRemoved.value!
-    if (!(await edit(id, { removed: false }))) return
-    lastRemoved.value = null
-    await focusOn(id, title === null ? 'remove' : 'open')
+    const { id, title, move } = last.value!
+    if (!(await edit(id, move ? { move: { ...move.from, pinned: move.pinned } } : { removed: false }))) return
+    last.value = null
+    if (!move) return focusOn(id, title === null ? 'remove' : 'open')
+    const phase = t(`phases.${set.value!.phases[move.from.phase]!.key}`)
+    const said = { title, phase, n: move.from.index + 1 }
+    announcement.value = t(move.pinned ? 'set.edit.undonePinned' : 'set.edit.undone', said)
+    await focusOn(id, 'move')
   }
 
   // Banning a track or one of its artists.
@@ -235,7 +283,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
       return store.ban(from.id, id, asked)
     })
     if (!done) return
-    lastRemoved.value = null
+    last.value = null
     // The control that was pressed is gone.
     toasts.notify({
       kind: 'done',
@@ -315,6 +363,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     focusOn,
     pin,
     removeEntry,
+    moveEntry,
     ban,
     correct,
     useAlternative,

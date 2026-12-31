@@ -774,12 +774,18 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           if (!entry.trackId || entry.removed) throw new Refused(400, 'bad_request')
           await tx.update(setTracks).set({ pinned: change.pinned }).where(one)
         } else {
-          const moved = entry.trackId ? moveEntry(rows, entry.id, change.move.phase, change.move.index) : null
+          const { phase, index, pinned } = change.move
+          const moved = entry.trackId ? moveEntry(rows, entry.id, phase, index) : null
           const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id))
-          if (!moved || change.move.phase >= phases.length) throw new Refused(400, 'bad_request')
+          if (!moved || phase >= phases.length) throw new Refused(400, 'bad_request')
+          // Left where it was, it was not moved: that pins nothing.
+          const there = rows.filter((row) => row.phasePosition === entry.phasePosition && !row.removed)
+          const stays = phase === entry.phasePosition && index === there.indexOf(entry)
+          const mark = pinned ?? (stays ? entry.pinned : true)
+          const marked = moved.map((row) => (row.id === entry.id ? { ...row, pinned: mark } : row))
           // Written again as a whole: positions cannot be swapped one by one, as they are the key.
           await tx.delete(setTracks).where(eq(setTracks.setId, set.id))
-          await tx.insert(setTracks).values(moved.map((row, position) => ({ ...row, position })))
+          await tx.insert(setTracks).values(marked.map((row, position) => ({ ...row, position })))
         }
       })
       await answer(response, where)

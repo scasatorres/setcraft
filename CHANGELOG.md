@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Mover una canción a mano (arrastrando, con el teclado o desde «Más acciones») la deja «Fijada»; soltarla donde estaba, no. La notificación «Movida a {fase}. Queda fijada.» lleva «Deshacer», que devuelve el orden y la marca anterior. «Más acciones» tiene además «Mover a otra fase» (al principio o al final) y, en los extremos de una fase, «Subir a…» y «Bajar a…». Mientras llevas una canción no cambia ningún número ni marca hasta soltarla.
 - Sesión: el nombre y el resumen van en una fila arriba, con una sola acción principal de Spotify y un menú de tres puntos («Más acciones de la sesión»; en escritorio se despliega bajo el botón, en el móvil es una hoja con todo dentro). Cada acción está en un solo sitio: «Cambiar nombre», «Regenerar lo no fijado» y «Borrar sesión» pasan al menú (desaparece el botón de borrar del pie); «Actualizar la lista» se llama «Actualizar en Spotify», «Abrir en Spotify» de la lista, «Abrir lista en Spotify», y «Reintentar», «Reintentar exportación». Con la lista borrada en Spotify, «Exportar a Spotify» crea otra y deja elegir el nombre.
 - Al usar ratón o dedo ya no aparece el recuadro de foco tras abrir un menú o hacer una acción (se veía en Safari). Al moverte con el teclado sigue igual, y ya no lo hacen aparecer las teclas modificadoras ni los atajos.
 - Al arrastrar una canción, la que llevas es una fila opaca con sombra y el destino, un hueco que dice la fase y la posición. Los nombres de fase y el borde de la abierta quedan como en el diseño.

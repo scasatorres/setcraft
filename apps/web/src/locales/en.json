@@ -488,6 +488,23 @@
       "grabbed": "{title} grabbed. Move it with the arrows, drop it with Enter or cancel with Escape.",
       "position": "{title}: place {n} of {total} in {phase}.",
       "moved": "{title} moved: place {n} of {total} in {phase}. Transitions recalculated.",
+      "movedTo": "Moved to {phase}. It stays pinned.",
+      "movedWithin": "Moved to position {n}. It stays pinned.",
+      "forced": "{n} forced jumps in the set. | {n} forced jump in the set. | {n} forced jumps in the set.",
+      "undone": "Move undone. {title} goes back to {phase}, place {n}, not pinned.",
+      "undonePinned": "Move undone. {title} goes back to {phase}, place {n}, pinned as it was.",
+      "upTo": "Move up to {phase}",
+      "downTo": "Move down to {phase}",
+      "toPhase": {
+        "open": "Move to another phase",
+        "title": "Move “{title}”",
+        "phase": "To phase",
+        "position": "Position",
+        "start": "At the start",
+        "end": "At the end",
+        "confirm": "Move",
+        "cancel": "Cancel"
+      },
       "cancelled": "Move cancelled.",
       "stale": {
         "title": "The set had changed",

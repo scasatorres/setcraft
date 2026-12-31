@@ -17,6 +17,8 @@ export interface Toast {
   text: string
   /** Said instead of `text` below 75rem. */
   short?: string
+  /** Only said, after `text`: not shown. */
+  detail?: string
   action?: ToastAction
   /** It appears with the focus, on itself or on its action: what was pressed is gone. */
   focus?: 'toast' | 'action'
