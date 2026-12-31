@@ -102,7 +102,7 @@ async function reload() {
 }
 
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
-const { entries, tracks, gaps, kept, free, editing, moving, grabbed, shown, unread, announcement } = editor
+const { entries, tracks, gaps, mustHaves, kept, free, editing, moving, grabbed, shown, unread, announcement } = editor
 const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
 // Only asked about once the set is read.
 const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging } = useTrackMoves(() => set.value!, editor)
@@ -423,6 +423,14 @@ function askRegenerate() {
   regenerateDialog.value?.open()
 }
 
+/** Why nothing is left to regenerate. */
+function nothingFree() {
+  if (!entries.value.length) return 'set.regenerate.empty'
+  // Releasing a pinned one frees something; a must-have cannot be released.
+  if (mustHaves.value === entries.value.length) return 'set.regenerate.allMustHaves'
+  return mustHaves.value ? 'set.regenerate.allKept' : 'set.regenerate.allPinned'
+}
+
 const regenerate = () => editor.regenerate(() => regenerateDialog.value?.close())
 
 // The actions of the set: each one in one place, its row or the menu.
@@ -443,7 +451,7 @@ const menuItems = computed<SetMenuItem[]>(() => [
   {
     id: 'regenerate',
     label: t('set.regenerate.open'),
-    hint: free.value ? undefined : t(entries.value.length ? 'set.regenerate.allPinned' : 'set.regenerate.empty'),
+    hint: free.value ? undefined : t(nothingFree()),
     disabled: editing.value || !free.value,
   },
   { id: 'delete', label: t('set.delete.open'), danger: true },
@@ -809,7 +817,7 @@ onMounted(async () => {
         @expired="router.push('/entrar')"
       />
 
-      <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="kept" :gaps="gaps" @confirm="regenerate" />
+      <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="kept - mustHaves" :must-haves="mustHaves" :gaps="gaps" @confirm="regenerate" />
 
       <RenameDialog ref="renameDialog" :set="set" @renamed="set.name = $event" @expired="router.push('/entrar')" @missing="gone" />
 

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Sesión: en la ficha de una imprescindible no hay interruptor «Fijar», sino «No cambia al regenerar». La confirmación de regenerar cuenta aparte las fijadas y las imprescindibles. Mover una imprescindible no la fija, y «Deshacer» la devuelve a su sitio. Al usar una alternativa pierde la marca. Quitarla y deshacer funciona aunque estuviera vetada antes de elegirla.
 - Crear: canciones imprescindibles. Las buscas en Spotify (hasta 20) y entran todas en la sesión, marcadas «Imprescindible», aunque estén vetadas o salgan en otra sesión; la app decide dónde por BPM y energía, y regenerar no las cambia ni las mueve. Si pasan de la duración se avisa y la sesión queda más larga. De Spotify solo se guarda el identificador: si el catálogo no conoce la canción, no se puede añadir.
 - Movimiento: lo nuevo (resultados y artista añadido, ficha en escritorio, panel de pestañas, canciones de la fase que abres y contenido de los diálogos y hojas) entra con un desplazamiento corto; al abrir una fase las tarjetas cambian de tamaño con muelle; al arrastrar, las filas se apartan; y en escritorio el botón de exportar pasa a un giro y, al terminar, a un visto. Con «reducir movimiento» no se mueve nada.
 - Sesión en el móvil: abrir o cambiar de canción ya no espera al servidor, así que Escape y las demás teclas pulsadas justo después no se pierden.

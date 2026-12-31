@@ -293,6 +293,80 @@ describe('a set with tracks asked for', () => {
     expect(asked(after)).toHaveLength(3)
   })
 
+  const patch = (cookie: string, set: SetDetail, entry: string, change: object) =>
+    call(`/api/sets/${set.id}/entries/${entry}`, { method: 'PATCH', cookie, json: { revision: set.revision, ...change } })
+  const edited = async (cookie: string, set: SetDetail, entry: string, change: object) =>
+    setDetailSchema.parse((await patch(cookie, set, entry, change)).body)
+  const ban = (spotifyId: string) =>
+    pool.query(
+      "insert into bans (user_id, kind, spotify_id, name, artists) select id, 'track', $1, 'x', '{}' from users",
+      [spotifyId],
+    )
+  const made = async (cookie: string, over: object = {}) => read(cookie, (await create(cookie, over)).body.id)
+
+  it('takes one out and back again, though it was banned before it was chosen', async () => {
+    const cookie = await signIn()
+    const ids = await chosen(cookie, 1)
+    await create(cookie)
+    await ban(ids[0]!)
+    const set = await made(cookie, { mustHaveIds: ids })
+    const [track] = asked(set)
+
+    const without = await edited(cookie, set, track!.id, { removed: true })
+    const back = await edited(cookie, without, track!.id, { removed: false })
+
+    expect(asked(back).map((t) => t.url)).toEqual([link('track', ids[0]!)])
+  })
+
+  it('does not bring back one that a ban took out of the set', async () => {
+    const cookie = await signIn()
+    const set = await made(cookie, { mustHaveIds: await chosen(cookie, 1) })
+    const [track] = asked(set)
+    const banned = await call(`/api/sets/${set.id}/entries/${track!.id}/ban`, {
+      method: 'POST',
+      cookie,
+      json: { revision: set.revision, kind: 'track' },
+    })
+
+    const response = await patch(cookie, setDetailSchema.parse(banned.body), track!.id, { removed: false })
+
+    expect(response).toMatchObject({ status: 409, body: { error: 'banned' } })
+  })
+
+  it('moves one without pinning it, and back', async () => {
+    const cookie = await signIn()
+    const set = await made(cookie, { mustHaveIds: await chosen(cookie, 1) })
+    const [track] = asked(set)
+    const phase = set.phases.findIndex((p) => p.entries.some((e) => e.id === track!.id))
+    const index = set.phases[phase]!.entries.findIndex((e) => e.id === track!.id)
+    const to = { phase: phase === 0 ? 1 : 0, index: 0 }
+
+    const moved = await edited(cookie, set, track!.id, { move: to })
+    expect(asked(moved)).toMatchObject([{ id: track!.id, pinned: false, mustHave: true }])
+    expect(moved.phases[to.phase]!.entries[0]!.id).toBe(track!.id)
+
+    const back = await edited(cookie, moved, track!.id, { move: { phase, index, pinned: false } })
+    expect(back.phases[phase]!.entries[index]!.id).toBe(track!.id)
+    expect(asked(back)).toMatchObject([{ pinned: false, mustHave: true }])
+  })
+
+  it('takes the mark off an entry given another track', async () => {
+    const cookie = await signIn()
+    const ids = await chosen(cookie, 1)
+    const set = await made(cookie, { mustHaveIds: ids })
+    const [track] = asked(set)
+    const offered = await call(`/api/sets/${set.id}/entries/${track!.id}/alternatives`, {
+      method: 'POST',
+      cookie,
+      json: { revision: set.revision, page: 0 },
+    })
+
+    const after = await edited(cookie, set, track!.id, { trackId: offered.body.alternatives[0].trackId })
+
+    expect(asked(after)).toHaveLength(0)
+    expect(tracksOf(after).find((t) => t.id === track!.id)).toMatchObject({ mustHave: false, pinned: false })
+  })
+
   it.each([
     ['one not in the catalog', [sha('unknown')], 'unknown_track'],
     ['a repeated one', [sha('a'), sha('a')], 'bad_request'],

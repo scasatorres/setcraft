@@ -89,7 +89,7 @@ function onKey(event: KeyboardEvent) {
     ref="root"
     :data-detail="preview ? undefined : entry.id"
     :aria-label="t('set.detail.of', { title: entry.title })"
-    class="gap-4! [@media(height<46rem)]:gap-2!"
+    :class="[card && entry.mustHave ? 'gap-3!' : 'gap-4!', '[@media(height<46rem)]:gap-2!']"
     @keydown="onKey"
   >
     <div v-if="!card" class="flex items-center justify-between gap-2">
@@ -185,8 +185,15 @@ function onKey(event: KeyboardEvent) {
 
     <!-- On a low desktop window the link joins the row above, if it fits: the panel does not scroll. -->
     <div class="flex flex-wrap items-start justify-between gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2">
+      <!-- Nothing to switch: what was asked for never changes when made again. -->
+      <p v-if="entry.mustHave" data-kept class="flex min-h-11 items-center gap-1 text-13 font-strong">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+        {{ t('set.detail.pinHelp') }}
+      </p>
       <!-- The gap leaves room for the focus ring of the switch. -->
-      <div class="flex flex-col gap-1.5">
+      <div v-else class="flex flex-col gap-1.5">
         <SwitchControl
           data-action="pin"
           :label="t('set.detail.pin')"
