@@ -2,21 +2,29 @@
 import type { SetDetail } from '@setcraft/shared'
 import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { step, type TrackEntry } from '../entries'
+import { placeOf, step, type TrackEntry } from '../entries'
 import AppDialog from './AppDialog.vue'
 
 /** What can be done with a track. Whoever uses it closes it. */
-defineProps<{ entry: TrackEntry | undefined; phases: SetDetail['phases'] }>()
+const props = defineProps<{ entry: TrackEntry | undefined; phases: SetDetail['phases'] }>()
 
 const emit = defineEmits<{
   correct: []
   move: [direction: -1 | 1]
+  toPhase: []
   remove: []
   ban: []
 }>()
 
 const { t } = useI18n()
 const dialog = useTemplateRef('dialog')
+
+/** At the end of a phase, the step says which one it goes into. */
+function stepLabel(direction: -1 | 1) {
+  const to = step(props.phases, props.entry!.id, direction)
+  if (!to || to.phase === placeOf(props.phases, props.entry!.id).phase) return t(direction < 0 ? 'set.edit.up' : 'set.edit.down')
+  return t(direction < 0 ? 'set.edit.upTo' : 'set.edit.downTo', { phase: t(`phases.${props.phases[to.phase]!.key}`) })
+}
 
 defineExpose({ open: () => dialog.value?.open(), close: () => dialog.value?.close() })
 </script>
@@ -30,12 +38,17 @@ defineExpose({ open: () => dialog.value?.open(), close: () => dialog.value?.clos
       <ul class="flex flex-col gap-1.5">
         <li>
           <button type="button" class="btn btn-line w-full" :aria-disabled="!step(phases, entry.id, -1)" @click="emit('move', -1)">
-            {{ t('set.edit.up') }}
+            {{ stepLabel(-1) }}
           </button>
         </li>
         <li>
           <button type="button" class="btn btn-line w-full" :aria-disabled="!step(phases, entry.id, 1)" @click="emit('move', 1)">
-            {{ t('set.edit.down') }}
+            {{ stepLabel(1) }}
+          </button>
+        </li>
+        <li v-if="phases.length > 1">
+          <button type="button" class="btn btn-line w-full" data-to-phase @click="emit('toPhase')">
+            {{ t('set.edit.toPhase.open') }}
           </button>
         </li>
         <li>

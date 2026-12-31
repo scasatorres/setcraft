@@ -596,6 +596,48 @@ describe('editing the entries of a set', () => {
     expect(positions.rows.map((row) => row.position)).toEqual([...Array(15).keys()])
   })
 
+  const pins = (set: SetDetail) => tracksOf(set).filter((track) => track.pinned).map((track) => track.id)
+
+  it('pins what is moved, and not what is left where it was', async () => {
+    const { cookie, id, set } = await made()
+    const [warm] = ids(set)
+
+    const stayed = await patch(cookie, id, warm![1]!, { revision: 0, move: { phase: 0, index: 1 } })
+    expect(stayed.status).toBe(200)
+    expect(pins(await read(cookie, id))).toEqual([])
+
+    await patch(cookie, id, warm![1]!, { revision: 1, move: { phase: 0, index: 0 } })
+    expect(pins(await read(cookie, id))).toEqual([warm![1]])
+  })
+
+  it.each([false, true])('undoes a move: the order, the minutes and the mark (%s) come back', async (before) => {
+    const { cookie, id, set } = await made()
+    const [warm] = ids(set)
+    await patch(cookie, id, warm![1]!, { revision: 0, pinned: before })
+    await patch(cookie, id, warm![1]!, { revision: 1, move: { phase: 2, index: 0 } })
+
+    const undone = await patch(cookie, id, warm![1]!, { revision: 2, move: { phase: 0, index: 1, pinned: before } })
+
+    expect(undone.status).toBe(200)
+    const after = await read(cookie, id)
+    expect(ids(after)).toEqual(ids(set))
+    expect(minutes(after)).toEqual(minutes(set))
+    expect(pins(after)).toEqual(before ? [warm![1]] : [])
+  })
+
+  it('takes nothing but a mark with a move, and only from whose set it is', async () => {
+    const { cookie, id, set } = await made()
+    const [first] = tracksOf(set)
+    const move = { phase: 1, index: 0, pinned: false }
+
+    for (const bad of [{ ...move, pinned: 'false' }, { ...move, removed: false }]) {
+      expect((await patch(cookie, id, first!.id, { revision: 0, move: bad })).status).toBe(400)
+    }
+    expect((await patch('', id, first!.id, { revision: 0, move })).status).toBe(401)
+    expect((await patch(await member(cookie, 'friend'), id, first!.id, { revision: 0, move })).status).toBe(404)
+    expect(await read(cookie, id)).toEqual(set)
+  })
+
   it('refuses an edit over an older revision, changing nothing', async () => {
     const { cookie, id, set } = await made()
     const [first, second] = tracksOf(set)

@@ -488,6 +488,23 @@
       "grabbed": "{title} cogida. Muévela con las flechas, suéltala con Intro o cancela con Escape.",
       "position": "{title}: posición {n} de {total} en {phase}.",
       "moved": "{title} movida: posición {n} de {total} en {phase}. Transiciones recalculadas.",
+      "movedTo": "Movida a {phase}. Queda fijada.",
+      "movedWithin": "Movida a la posición {n}. Queda fijada.",
+      "forced": "{n} saltos forzados en la sesión. | {n} salto forzado en la sesión. | {n} saltos forzados en la sesión.",
+      "undone": "Movimiento deshecho. {title} vuelve a {phase}, posición {n}, sin fijar.",
+      "undonePinned": "Movimiento deshecho. {title} vuelve a {phase}, posición {n}, fijada como estaba.",
+      "upTo": "Subir a {phase}",
+      "downTo": "Bajar a {phase}",
+      "toPhase": {
+        "open": "Mover a otra fase",
+        "title": "Mover «{title}»",
+        "phase": "A la fase",
+        "position": "Posición",
+        "start": "Al principio",
+        "end": "Al final",
+        "confirm": "Mover",
+        "cancel": "Cancelar"
+      },
       "cancelled": "Movimiento cancelado.",
       "stale": {
         "title": "La sesión había cambiado",

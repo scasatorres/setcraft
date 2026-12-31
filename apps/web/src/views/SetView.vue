@@ -10,6 +10,7 @@ import CorrectionDialog from '../components/CorrectionDialog.vue'
 import DeleteDialog from '../components/DeleteDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
 import GapCard from '../components/GapCard.vue'
+import MoveDialog from '../components/MoveDialog.vue'
 import PhaseCard from '../components/PhaseCard.vue'
 import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
@@ -21,7 +22,7 @@ import SkeletonBlock from '../components/SkeletonBlock.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
-import { phaseOf, placeOf, step, type TrackEntry } from '../entries'
+import { phaseOf, placeOf, step, type Place, type TrackEntry } from '../entries'
 import { useSetsStore } from '../stores/sets'
 import { useSetEditing } from '../useSetEditing'
 import { useTrackMoves } from '../useTrackMoves'
@@ -96,14 +97,18 @@ const noData = computed(() => tracks.value.filter((track) => track.bpm === null)
 // Only asked about once the set is read.
 const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over } = useTrackMoves(() => set.value!, editor)
 
-/** The place of each entry in the whole set, as shown, from 1. */
-const positions = computed(() => new Map(shown.value.flatMap((phase) => phase.entries).map((entry, index) => [entry.id, index + 1])))
+/** The place of each entry in the whole set, from 1. It does not change while one is held. */
+const positions = computed(() => {
+  const phases = grabbed.value ? set.value!.phases : shown.value
+  return new Map(phases.flatMap((phase) => phase.entries).map((entry, index) => [entry.id, index + 1]))
+})
 
 const renameDialog = useTemplateRef('renameDialog')
 const deleteDialog = useTemplateRef('deleteDialog')
 const menu = useTemplateRef('menu')
 const banDialog = useTemplateRef('banDialog')
 const correctionDialog = useTemplateRef('correctionDialog')
+const moveDialog = useTemplateRef('moveDialog')
 const alternativesDialog = useTemplateRef('alternativesDialog')
 const regenerateDialog = useTemplateRef('regenerateDialog')
 
@@ -185,6 +190,16 @@ async function fromMenu(direction: -1 | 1) {
   if (!place || busy()) return
   menu.value?.close()
   await move(id, place, 'more')
+}
+
+function toPhaseFromMenu() {
+  const entry = menuEntry.value!
+  menu.value?.close()
+  moveDialog.value?.open(entry, set.value!.phases)
+}
+
+async function toPhase(id: string, place: Place) {
+  if (!busy()) await move(id, place, 'more')
 }
 
 async function removeFromMenu() {
@@ -469,9 +484,12 @@ onMounted(async () => {
         :phases="set.phases"
         @correct="correctFromMenu"
         @move="fromMenu"
+        @to-phase="toPhaseFromMenu"
         @remove="removeFromMenu"
         @ban="banFromMenu"
       />
+
+      <MoveDialog ref="moveDialog" @confirm="toPhase" />
 
       <BanDialog ref="banDialog" @confirm="ban" />
 

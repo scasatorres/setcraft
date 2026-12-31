@@ -419,8 +419,14 @@ const place = z.number().int().nonnegative()
 export const editEntrySchema = z.union([
   z.strictObject({ revision, pinned: z.boolean() }),
   z.strictObject({ revision, removed: z.boolean() }),
-  /** `index` among the entries of that phase once this one is out of its place. */
-  z.strictObject({ revision, move: z.strictObject({ phase: place, index: place }) }),
+  /**
+   * `index` among the entries of that phase once this one is out of its place. Moving pins
+   * the track; `pinned` leaves the mark as told instead, to undo a move.
+   */
+  z.strictObject({
+    revision,
+    move: z.strictObject({ phase: place, index: place, pinned: z.boolean().optional() }),
+  }),
   /** One of the alternatives of the entry, to take its place. */
   z.strictObject({ revision, trackId: spotifyIdSchema }),
 ])

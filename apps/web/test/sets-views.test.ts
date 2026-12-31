@@ -717,11 +717,11 @@ describe('editing a set', () => {
       let fails = true
       const { view } = await edit(() => (fails ? new Response(null, { status: 500 }) : answered(1, [0], [2, 1, 3])))
 
-      await fromMenu(view, 'Second', 'Bajar una posición')
+      await fromMenu(view, 'Second', 'Bajar a Subida')
       expect(openHeads(view)).toEqual(['true', 'false'])
 
       fails = false
-      await fromMenu(view, 'Second', 'Bajar una posición')
+      await fromMenu(view, 'Second', 'Bajar a Subida')
       expect(openHeads(view)).toEqual(['false', 'true'])
       expect(document.activeElement?.closest('[data-detail]')).not.toBeNull()
     })
@@ -987,11 +987,14 @@ describe('editing a set', () => {
 
     await openTrack(view, 'Second')
     await click(control(view, 'Más acciones para Second'))
-    await click(button(view, 'Bajar una posición'))
+    await click(button(view, 'Bajar a Subida'))
 
     expect(sent).toEqual([[path(1), { revision: 0, move: { phase: 1, index: 1 } }]])
     expect(titles(view)).toEqual([['First'], ['Third', 'Second']])
-    expect(said(view)).toBe('Second movida: posición 2 de 3 en Subida. Transiciones recalculadas.')
+    expect(toast()).toContain('Movida a Subida. Queda fijada. Second movida: posición 2 de 3 en Subida. Transiciones recalculadas.')
+    // The title and the place are only said, and only once.
+    expect(document.querySelector('[data-toast] .sr-only')!.textContent).toContain('Second movida')
+    expect(said(view)).toBe('')
     expect(focused()).toBe('Más acciones para Second')
   })
 
@@ -1022,7 +1025,149 @@ describe('editing a set', () => {
 
     expect(sent).toEqual([[path(2), { revision: 0, move: { phase: 0, index: 1 } }]])
     expect(focused()).toBe('Mover Third')
-    expect(said(view)).toContain('Third movida')
+    expect(toast()).toContain('Movida a Calentamiento. Queda fijada.')
+    expect(toast()).toContain('Third movida: posición 2 de 3 en Calentamiento.')
+  })
+
+  describe('taking a move back', () => {
+    const undoButton = () => document.querySelector<HTMLButtonElement>('[data-toast-action]')!
+    const undo = async () => {
+      undoButton().click()
+      await flushPromises()
+    }
+    /** Third goes to the start of the first phase; the server marks it, and warns of one jump. */
+    const movedThird = (revision: number, warned = false) =>
+      Response.json({
+        ...made,
+        revision,
+        phases: [
+          {
+            ...made.phases[0]!,
+            entries: [
+              { ...made.phases[1]!.entries[0], pinned: true },
+              { ...made.phases[0]!.entries[0], ...(warned && { transition: { percent: 30, from: '8A', to: '8A', warnings: ['bpm'] } }) },
+              made.phases[0]!.entries[1],
+            ],
+          },
+          { ...made.phases[1]!, entries: [made.phases[1]!.entries[1]] },
+        ],
+      })
+    const moveThird = async (view: View) => {
+      await press(view, 'Mover Third', 'Enter')
+      await press(view, 'Mover Third', 'ArrowUp')
+      await press(view, 'Mover Third', 'ArrowUp')
+      await press(view, 'Mover Third', 'Enter')
+    }
+
+    it.each([
+      [false, 'sin fijar'],
+      [true, 'fijada como estaba'],
+    ])('sends the old place and the old mark (pinned: %s), and says it', async (pinned, words) => {
+      const read = structuredClone(made)
+      Object.assign(read.phases[1]!.entries[0]!, { pinned })
+      const { view, sent } = await edit(
+        (body) => ((body.revision as number) === 0 ? movedThird(1) : Response.json({ ...read, revision: 2 })),
+        () => Response.json(read),
+      )
+
+      await moveThird(view)
+      expect(toast()).toContain('Movida a Calentamiento. Queda fijada.')
+      expect(undoButton().getAttribute('aria-label')).toBe('Deshacer')
+      await undo()
+
+      expect(sent.at(-1)).toEqual([path(2), { revision: 1, move: { phase: 1, index: 0, pinned } }])
+      expect(titles(view)).toEqual([['First', 'Second'], ['Third']])
+      expect(said(view)).toBe(`Movimiento deshecho. Third vuelve a Subida, posición 1, ${words}.`)
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(focused()).toBe('Mover Third')
+    })
+
+    it('counts the forced jumps when the move changes them', async () => {
+      const { view } = await edit(() => movedThird(1, true))
+
+      await moveThird(view)
+
+      expect(toast()).toContain('1 salto forzado en la sesión.')
+    })
+
+    it('offers it again when the undo is not confirmed', async () => {
+      let moved = false
+      const { view } = await edit(
+        () => (moved ? new Response(null, { status: 500 }) : ((moved = true), movedThird(1))),
+        () => (moved ? movedThird(1) : Response.json(made)),
+      )
+
+      await moveThird(view)
+      await undo()
+
+      expect(toast()).toContain('No se ha confirmado el cambio')
+      expect(undoButton().getAttribute('aria-label')).toBe('Deshacer')
+    })
+
+    it('keeps it through a pin made meanwhile', async () => {
+      const { view, sent } = await edit((body) => movedThird((body.revision as number) + 1))
+
+      await moveThird(view)
+      await pin(view, 'First')
+      await undo()
+
+      expect(sent.at(-1)).toEqual([path(2), { revision: 2, move: { phase: 1, index: 0, pinned: false } }])
+    })
+  })
+
+  it('changes no number nor mark while a track is held', async () => {
+    const warned = structuredClone(made)
+    Object.assign(warned.phases[0]!.entries[1]!, { transition: { percent: 30, from: '8A', to: '8A', warnings: ['bpm'] } })
+    const { view } = await edit(vi.fn(), () => Response.json(warned))
+    const row = (title: string) => control(view, `Ver la ficha de ${title}`).text().replace(/\s+/g, ' ')
+    const before = ['First', 'Second'].map(row)
+    const heads = [0, 1].map((phase) => headText(view, phase))
+
+    await press(view, 'Mover Second', 'Enter')
+    await press(view, 'Mover Second', 'ArrowUp')
+
+    expect(titles(view)[0]).toEqual(['Second', 'First'])
+    expect(['First', 'Second'].map(row)).toEqual(before)
+    expect([0, 1].map((phase) => headText(view, phase))).toEqual(heads)
+  })
+
+  it('moves to the start or the end of another phase from the menu', async () => {
+    const { view, sent } = await edit(() => answered(1, [1], [2, 3, 0]))
+
+    await openTrack(view, 'First')
+    await click(control(view, 'Más acciones para First'))
+    // At the end of a phase the step names the one it goes into.
+    expect(button(view, 'Subir una posición').exists()).toBe(true)
+    await click(button(view, 'Mover a otra fase'))
+    const dialog = view.get('dialog[open]')
+    expect(dialog.get('h2').text()).toBe('Mover «First»')
+    expect(dialog.findAll('label').map((l) => l.text().replace(/\s+/g, ' '))).toContain('Subida1 canción')
+    await dialog.get('select').setValue('end')
+    await dialog.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(sent).toEqual([[path(0), { revision: 0, move: { phase: 1, index: 2 } }]])
+    expect(toast()).toContain('Movida a Subida. Queda fijada.')
+    expect(focused()).toBe('Más acciones para First')
+  })
+
+  it('names the phase a step from the menu goes into', async () => {
+    const { view } = await edit(vi.fn())
+
+    await openTrack(view, 'Second')
+    await click(control(view, 'Más acciones para Second'))
+
+    expect(button(view, 'Bajar a Subida').exists()).toBe(true)
+  })
+
+  it('says the position when a move stays in its phase', async () => {
+    const { view } = await edit(() => answered(1, [1, 0], [2, 3]))
+
+    await press(view, 'Mover First', 'Enter')
+    await press(view, 'Mover First', 'ArrowDown')
+    await press(view, 'Mover First', 'Enter')
+
+    expect(toast()).toContain('Movida a la posición 2. Queda fijada.')
   })
 
   it('cancels a keyboard move with Escape, and when the focus leaves', async () => {

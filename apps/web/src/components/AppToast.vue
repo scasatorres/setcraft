@@ -11,7 +11,7 @@ const toasts = useToastsStore()
 const zone = useTemplateRef<HTMLDivElement>('zone')
 const current = computed(() => toasts.current)
 const shown = computed(() =>
-  current.value ?? (toasts.progress && { id: 0, kind: 'progress' as const, ...toasts.progress, short: undefined, action: undefined }),
+  current.value ?? (toasts.progress && { id: 0, kind: 'progress' as const, ...toasts.progress, short: undefined, detail: undefined, action: undefined }),
 )
 const card = () => zone.value?.querySelector<HTMLElement>('[data-toast]:not([inert])') ?? null
 
@@ -202,6 +202,7 @@ const actionClass = 'btn shrink-0 bg-on-solid text-13 text-solid focus-visible:o
                 <span class="max-[75rem]:hidden">{{ shown.text }}</span><span class="min-[75rem]:hidden">{{ shown.short }}</span>
               </template>
               <template v-else>{{ shown.text }}</template>
+              <span v-if="shown.detail" class="sr-only">{{ ` ${shown.detail}` }}</span>
             </p>
           </div>
           <RouterLink v-if="shown.action?.to" :to="shown.action.to" draggable="false" data-toast-action :class="actionClass" @click="act">
