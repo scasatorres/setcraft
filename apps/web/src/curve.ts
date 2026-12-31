@@ -9,6 +9,8 @@ const MIN_RANGE = 8
 const REACH = 52
 
 type Box = { position: number; x: number; y: number; width: number; height: number }
+/** A gap, or a track without energy: told apart by their shape. */
+type Empty = Box & { kind: 'gap' | 'noEnergy'; phase: PhaseKey }
 
 const span = (values: number[]) => (values.length ? { min: Math.min(...values), max: Math.max(...values) } : null)
 /** Energy as it is told: out of ten. */
@@ -23,28 +25,32 @@ export function curve(phases: SetDetail['phases'], centre: number) {
   const column = CURVE.width / columns.length
 
   const bars: (Box & { phase: PhaseKey })[] = []
-  /** Where there is nothing to draw: a gap, or a track without energy. */
-  const boxes: Box[] = []
+  /** Where there is no energy to draw. */
+  const boxes: Empty[] = []
   /** The line of BPM breaks at gaps and unknown BPM. */
   const runs: [number, number][][] = [[]]
   const marks: { position: number; mark: '' | '!' | '?' }[] = []
+  /** Height of the BPM of each column in the drawing, if it has one. */
+  const dots: (number | null)[] = []
 
   columns.forEach(({ phase, entry }, i) => {
     const { position } = entry
     const x = i * column
     const box = (top: number) => ({ position, x: x + 3, y: top, width: column - 6, height: CURVE.height - 1 - top })
-    if (entry.type === 'gap') boxes.push(box(70))
-    else if (entry.energy === null) boxes.push(box(60))
+    if (entry.type === 'gap') boxes.push({ ...box(106), kind: 'gap', phase })
+    else if (entry.energy === null) boxes.push({ ...box(84), kind: 'noEnergy', phase })
     else {
       // Seen also with no energy at all.
       const height = Math.max(2, entry.energy * CURVE.height)
       bars.push({ position, phase, x: x + 2, y: CURVE.height - height, width: column - 4, height })
     }
-    if (entry.type === 'track' && entry.bpm !== null) {
-      runs.at(-1)!.push([x + column / 2, CURVE.height / 2 - ((entry.bpm - centre) / range) * REACH])
-    } else runs.push([])
+    const y = entry.type === 'track' && entry.bpm !== null ? CURVE.height / 2 - ((entry.bpm - centre) / range) * REACH : null
+    dots.push(y)
+    if (y === null) runs.push([])
+    else runs.at(-1)!.push([x + column / 2, y])
     const warned = entry.type === 'track' && !!entry.transition?.warnings.length
-    marks.push({ position, mark: entry.type === 'gap' ? '?' : warned ? '!' : '' })
+    const missing = entry.type === 'gap' || entry.bpm === null || entry.camelot === null
+    marks.push({ position, mark: warned ? '!' : missing ? '?' : '' })
   })
 
   const lines = runs
@@ -62,6 +68,7 @@ export function curve(phases: SetDetail['phases'], centre: number) {
     boxes,
     lines,
     marks,
+    dots,
     range,
     bpm: span(bpms.map(Math.round)),
     energy: energy && { min: level(energy.min), max: level(energy.max) },

@@ -14,7 +14,7 @@ import MoveDialog from '../components/MoveDialog.vue'
 import PhaseCard from '../components/PhaseCard.vue'
 import RegenerateDialog from '../components/RegenerateDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
-import SetCurve from '../components/SetCurve.vue'
+import SessionGraph from '../components/SessionGraph.vue'
 import SetLine from '../components/SetLine.vue'
 import SetMenu from '../components/SetMenu.vue'
 import type { SetMenuItem } from '../components/setMenu'
@@ -95,7 +95,7 @@ const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correc
 const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
 const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
 // Only asked about once the set is read.
-const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over } = useTrackMoves(() => set.value!, editor)
+const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging } = useTrackMoves(() => set.value!, editor)
 
 /** The place of each entry in the whole set, from 1. It does not change while one is held. */
 const positions = computed(() => {
@@ -131,6 +131,9 @@ async function onWidth() {
 media.addEventListener('change', onWidth)
 onUnmounted(() => media.removeEventListener('change', onWidth))
 
+/** The open song takes the place of the summary under the graph. */
+const covered = computed(() => wide.value && openId.value !== null)
+
 // What left the set does not open again if it comes back.
 watch(tracks, (now) => {
   if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
@@ -154,6 +157,19 @@ async function closeDetail() {
   const id = openId.value!
   openId.value = null
   await focusOn(id, 'open')
+}
+
+/** From the graph. Beside it the focus stays there, to go on along it; under its row, it goes there. */
+async function openFromGraph(id: string) {
+  const entry = entries.value.find((item) => item.id === id)!
+  if (entry.type === 'gap') return focusOn(id, 'alternatives')
+  if (!wide.value) return openDetail(id)
+  showEntry(id)
+  openId.value = id
+  announcement.value = t('set.graph.opened', { title: entry.title })
+  await nextTick()
+  // The row, in sight inside its list.
+  region.value?.querySelector(`[data-entry="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
 }
 
 const toggleDetail = (id: string) => (openId.value === id ? closeDetail() : openDetail(id))
@@ -306,7 +322,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main ref="region" tabindex="-1">
+  <main ref="region" tabindex="-1" class="fit:flex fit:min-h-0 fit:flex-1 fit:flex-col">
     <div v-if="status === 'loading'" role="status" class="flex flex-col gap-2">
       <span class="sr-only">{{ t('set.loading') }}</span>
       <SkeletonBlock class="h-8 w-3/5" />
@@ -323,7 +339,7 @@ onMounted(async () => {
     </AppNotice>
 
     <!-- The name row, and under it the set. -->
-    <div v-else-if="set" class="flex flex-col gap-4">
+    <div v-else-if="set" class="flex flex-col gap-4 fit:min-h-0 fit:flex-1 fit:gap-3">
       <div class="flex items-center gap-2" data-name-row>
         <div class="min-w-0 flex-1 min-[75rem]:flex min-[75rem]:items-baseline min-[75rem]:gap-4">
           <h1 ref="title" tabindex="-1" class="truncate text-20 leading-tight font-strong tracking-title lg:text-24 min-[75rem]:text-36 min-[75rem]:tracking-display">
@@ -369,11 +385,12 @@ onMounted(async () => {
         </button>
       </div>
 
-      <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-10">
-        <!-- With a track open it may not fit the window: then it scrolls by itself. -->
+      <!-- On a desktop window the two columns share its height: the page does not scroll. On a low
+           one it does, and the column of the graph stays in sight, scrolling on its own. -->
+      <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
+        <!-- The room for the focus rings of what scrolls in it is its own: nothing sticks out sideways. -->
         <section
-          class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4"
-          :class="openId && 'scrollbar-slim lg:-m-1.5 lg:max-h-[calc(100dvh-var(--sp-20))] lg:overflow-y-auto lg:p-1.5 lg:*:shrink-0'"
+          class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
           :aria-label="t('set.summaryLabel')"
         >
           <SetLine
@@ -381,31 +398,45 @@ onMounted(async () => {
             :title="t('set.incomplete.line')"
             :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
           />
-          <SetCurve :phases="set.phases" :bpm="set.bpm" />
-          <div ref="detailSlot" class="empty:hidden" />
-          <p v-if="warnings || noData" class="text-sm">
-            <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
-            <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
-          </p>
-          <ExportPanel
-            ref="exportPanel"
+          <!-- What is under it takes what it needs, and the graph gives it up, down to a limit. -->
+          <SessionGraph
             :key="set.id"
-            :set-id="set.id"
-            :name="set.name"
-            :tracks="tracks.length"
-            :gaps="gaps"
-            :exported="set.export"
-            :busy="editing || grabbed"
-            @done="set.export = $event"
-            @finished="focusTrigger"
-            @reread="rereadExport"
-            @expired="router.push('/entrar')"
-            @missing="gone"
+            class="fit:min-h-45 fit:flex-[0_100_max(230px,min(46%,100%_-_346px))]"
+            :phases="set.phases"
+            :bpm="set.bpm"
+            :lit="openPhase"
+            :held="grabbed || dragging"
+            :open-id="openId"
+            @open="openFromGraph"
+            @close="closeDetail"
           />
-          <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
+          <!-- It scrolls only if it cannot fit. The margin leaves room for the focus rings. -->
+          <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:-my-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:px-1.5 fit:py-1.5 fit:*:shrink-0">
+            <div ref="detailSlot" class="empty:hidden" />
+            <p v-if="warnings || noData" v-show="!covered" class="text-sm">
+              <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
+              <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
+            </p>
+            <ExportPanel
+              ref="exportPanel"
+              :key="set.id"
+              :set-id="set.id"
+              :name="set.name"
+              :tracks="tracks.length"
+              :gaps="gaps"
+              :exported="set.export"
+              :busy="editing || grabbed"
+              :covered="covered"
+              @done="set.export = $event"
+              @finished="focusTrigger"
+              @reread="rereadExport"
+              @expired="router.push('/entrar')"
+              @missing="gone"
+            />
+          </div>
         </section>
 
-        <section class="flex min-w-0 flex-col gap-1 lg:gap-1.5" :aria-label="t('set.list')">
+        <section class="relative flex min-w-0 flex-col gap-1 lg:gap-1.5 fit:min-h-0" :aria-label="t('set.list')">
           <h2 class="sr-only">{{ t('set.list') }}</h2>
           <div v-if="unread" ref="unreadBox" tabindex="-1">
             <AppNotice kind="error" :title="t('set.edit.staleUnread.title')" :text="t('set.edit.staleUnread.text')" />
@@ -445,7 +476,7 @@ onMounted(async () => {
                 <!-- Under its row it is inside the glass of the card: nothing blurs twice. -->
                 <TrackDetail
                   ref="detail"
-                  :class="wide ? 'glass-card my-2' : 'flex min-w-0 flex-col px-2 py-3'"
+                  :class="wide ? 'glass-card my-2 fit:my-0 [@media(34rem<=height<52rem)]:p-3!' : 'flex min-w-0 flex-col px-2 py-3'"
                   :entry="entry"
                   v-bind="placed(entry.id)"
                   :editing="editing || grabbed"
@@ -471,6 +502,7 @@ onMounted(async () => {
           </PhaseCard>
         </section>
       </div>
+      <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
     </div>
 
     <p class="sr-only" aria-live="assertive" data-announcement>{{ announcement }}</p>

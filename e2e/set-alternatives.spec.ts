@@ -110,7 +110,6 @@ test('2: three candidates at a time, and using one places it and recalculates, b
   const expected = t.map((title, i) => (i === PLACE ? last[0]!.title : title))
   await expect.poll(() => titles(page)).toEqual(expected)
   await expect.poll(() => marks(page)).toEqual(Array.from({ length: 15 }, (_, i) => (i === PLACE || i === PLACE + 1 ? '!' : '')))
-  await expect(page.getByText('2 transiciones con aviso')).toBeVisible()
   await expect(page.locator('[aria-live]').filter({ hasText: `Cambiada por «${last[0]!.title}».` })).toHaveCount(1)
   await focusKept(page)
   const now = await read(page.request, id)
@@ -118,6 +117,8 @@ test('2: three candidates at a time, and using one places it and recalculates, b
   expect(warned(now)).toEqual([PLACE, PLACE + 1])
   await page.reload()
   await shows(page, now)
+  // With the song open it takes the place of this line: looked at once the screen is fresh.
+  await expect(page.getByText('2 transiciones con aviso')).toBeVisible()
 })
 
 test('2: an empty slot offers candidates and is filled with one', async ({ page }) => {

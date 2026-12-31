@@ -125,6 +125,8 @@ export function useTrackMoves(
 
   /** The row in hand, as it lies in a list: the hole it leaves says where it would go. */
   let dragged: HTMLElement | null = null
+  /** A row is being dragged: nothing that sums up the set changes meanwhile. */
+  const dragging = ref(false)
 
   /** A closed phase shows no hole of its own, so the one there is speaks for it. */
   function sayTarget() {
@@ -162,11 +164,13 @@ export function useTrackMoves(
     openedAt = null
     over.value = null
     dragged = null
+    dragging.value = false
   }
   onUnmounted(endDrag)
 
   function onDragStart(item: HTMLElement) {
     dragged = item
+    dragging.value = true
     for (const type of following) document.addEventListener(type, follow, { capture: true })
   }
 
@@ -179,5 +183,5 @@ export function useTrackMoves(
     if (!staysPut(id, to)) await move(id, to, 'move')
   }
 
-  return { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over }
+  return { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging }
 }

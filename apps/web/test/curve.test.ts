@@ -39,15 +39,23 @@ describe('the curve of a set', () => {
 
   it('boxes the gap and the track without data, and marks warnings and gaps', () => {
     expect(drawn.boxes).toEqual([
-      { position: 2, x: 403, y: 70, width: 194, height: 49 },
-      { position: 3, x: 603, y: 60, width: 194, height: 59 },
+      { position: 2, kind: 'gap', phase: 'warm', x: 403, y: 106, width: 194, height: 13 },
+      { position: 3, kind: 'noEnergy', phase: 'peak', x: 603, y: 84, width: 194, height: 35 },
     ])
-    expect(drawn.marks.map((item) => item.mark)).toEqual(['', '!', '?', '', ''])
+    // No key is known for any of them: all but the warned one are "?".
+    expect(drawn.marks.map((item) => item.mark)).toEqual(['?', '!', '?', '?', '?'])
   })
 
   it('breaks the BPM line where there is none, keeping a point that is alone', () => {
     expect(drawn.lines).toEqual(['100,60 300,8', '850,112 950,112'])
     expect(drawn.range).toBe(8)
+  })
+
+  it('leaves unmarked a track with its BPM and key, and says where each dot goes', () => {
+    const known = curve([phase('warm', [{ ...track(0, 126, 0.5), camelot: '8A' } as SetEntry, gap(1)])], 126)
+
+    expect(known.marks.map((item) => item.mark)).toEqual(['', '?'])
+    expect(known.dots).toEqual([60, null])
   })
 
   it('sums up what it draws', () => {

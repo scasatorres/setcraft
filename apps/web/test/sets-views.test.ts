@@ -789,6 +789,25 @@ describe('editing a set', () => {
       await flushPromises()
       expect(openHeads(view)).toEqual(['false', 'true'])
     })
+
+    it('keeps the title of the graph while dragging over another phase', async () => {
+      const { view } = await edit(vi.fn())
+      const title = () => view.get('[data-graph-title]').text()
+      const before = title()
+      expect(before).toMatch(/^Calentamiento: /)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      const drop = dragFirstOver(view, 1)
+      vi.advanceTimersByTime(600)
+      vi.useRealTimers()
+      await flushPromises()
+      expect(openHeads(view)).toEqual(['false', 'true'])
+      expect(title()).toBe(before)
+
+      drop({ type: 'pointercancel' })
+      await flushPromises()
+      expect(title()).toMatch(/^Subida: /)
+    })
   })
 
   it('pins and unpins, sending the revision it saw', async () => {
@@ -1745,5 +1764,76 @@ describe('the corrections of the account', () => {
 
     expect(view.findAll('[data-restore]')).toHaveLength(2)
     expect(view.get('[data-toast][role="alert"]').text()).toContain('No se ha confirmado el cambio')
+  })
+})
+
+describe('opening a song from the graph', () => {
+  // happy-dom lays nothing out: what is checked is what the low desktop window is given.
+  it('keeps the column of the graph in sight on a low desktop window, scrolling on its own', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    expect(view.get('section[aria-label="Resumen"]').classes()).toEqual(
+      expect.arrayContaining([
+        'short:sticky',
+        'short:top-4',
+        'short:max-h-[calc(100dvh-var(--sp-20))]',
+        'short:overflow-y-auto',
+      ]),
+    )
+  })
+
+  async function onScreen(wide: boolean) {
+    vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const slider = view.find('[role="slider"]')
+    ;(slider.element as HTMLElement).focus()
+    await slider.trigger('keydown', { key: 'End' })
+    await slider.trigger('keydown', { key: 'ArrowLeft' })
+    await slider.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    return { view, slider }
+  }
+
+  it('beside the list: opens its phase and detail, keeping the focus on the graph', async () => {
+    const { view, slider } = await onScreen(true)
+
+    expect(view.find(`[data-detail="${entryId(2)}"]`).exists()).toBe(true)
+    expect(view.find('[data-phase-card="1"] [data-phase-head]').attributes('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(slider.element)
+    expect(view.find('[data-announcement]').text()).toBe('«Same title» abierta')
+
+    await slider.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+
+    expect(view.find('[data-detail]').exists()).toBe(false)
+    expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(2))
+  })
+
+  it.each([
+    [true, 'none'],
+    [false, ''],
+  ])('wide %s: the open song takes the place of the warnings', async (wide, display) => {
+    const { view } = await onScreen(wide)
+    const warnings = view.findAll('p').find((p) => p.text().includes(' sin datos.'))!
+
+    expect((warnings.element as HTMLElement).style.display).toBe(display)
+  })
+
+  it('on a narrow screen: the focus goes to the detail under its row', async () => {
+    await onScreen(false)
+
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(document.activeElement?.closest('[data-detail]')?.getAttribute('data-detail')).toBe(entryId(2))
+  })
+
+  it('goes to the card of a gap', async () => {
+    const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
+    const slider = view.find('[role="slider"]')
+
+    await slider.trigger('keydown', { key: 'End' })
+    await slider.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(3))
   })
 })

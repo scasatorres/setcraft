@@ -113,6 +113,21 @@ describe('exporting a set', () => {
     expect(page.view.text()).toContain('Escribe entre 1 y 60 caracteres.')
   })
 
+  it('leaves its place to an open song, except what needs attention', async () => {
+    const done = { state: 'done', url: playlist }
+    const page = await open([refuse(502, { reason: 'failed' })], [detail({ export: done })])
+    const status = () => page.view.get('[data-export-status]').element as HTMLElement
+    expect(status().style.display).toBe('')
+
+    await page.click(`[data-entry="${entry(0)}"] [data-action="open"]`)
+    expect(status().style.display).toBe('none')
+
+    await page.click('[data-set-menu]')
+    await page.click('[data-set-action="update"]')
+    await page.click('[data-confirm]')
+    expect(status().style.display).toBe('')
+  })
+
   it('asks for confirmation before updating', async () => {
     const page = await open([ok(false)], [detail({ export: { state: 'done', url: playlist } })])
     await page.click('[data-set-action="update"]')

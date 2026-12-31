@@ -67,7 +67,9 @@ const figures = (page: Page) =>
       heads: [...document.querySelectorAll('[data-phase-head]')].map((head) =>
         (text(head).match(/\d+ (min|canciones|canción)/g) ?? []).join(' '),
       ),
-      curve: [...document.querySelectorAll('figure path')].map((p) => p.getAttribute('d')),
+      curve: [...document.querySelectorAll('figure polyline, figure rect, figure [data-curve="striped"]')].map((e) =>
+        ['points', 'x', 'y', 'height', 'class', 'style'].map((name) => e.getAttribute(name)).join(),
+      ),
       marks: [...document.querySelectorAll('figure [data-curve="mark"]')].map(text),
     }
   })
