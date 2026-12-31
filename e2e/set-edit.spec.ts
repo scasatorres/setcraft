@@ -25,6 +25,9 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const menu = (page: Page) => page.getByRole('dialog')
 const up = (page: Page) => button(page, 'Subir una posición')
 const down = (page: Page) => button(page, 'Bajar una posición')
+/** At the end of a phase, the item names the one the song goes into. */
+const upTo = (page: Page, phase: string) => button(page, `Subir a ${phase}`)
+const downTo = (page: Page, phase: string) => button(page, `Bajar a ${phase}`)
 const undo = (page: Page) => live(page, button(page, 'Deshacer'))
 const announced = (page: Page, text: string) => page.locator('[aria-live]').filter({ hasText: text })
 const staleNotice = (page: Page) => live(page, page.getByText('La sesión había cambiado', { exact: true }))
@@ -185,7 +188,7 @@ test('3: "Subir" and "Bajar" move within and across phases, and recalculate', as
 
   // The last of the first phase goes one place down, into the next one.
   const edge = t[size - 1]!
-  await fromMenu(page, edge, down(page))
+  await fromMenu(page, edge, downTo(page, 'Subida'))
   await expect(announced(page, `${edge} movida: posición 2 de ${set.phases[1]!.entries.length + 1} en Subida`)).toHaveCount(1)
   await expect.poll(() => titles(page)).toEqual([...t.slice(0, size - 1), t[size]!, edge, ...t.slice(size + 1)])
   const now = await read(page.request, id)
@@ -197,19 +200,22 @@ test('3: "Subir" and "Bajar" move within and across phases, and recalculate', as
   // Up twice: first of its phase, and then one place up into the one above.
   await fromMenu(page, edge, up(page))
   await expect.poll(() => titles(page)).toEqual(t)
-  await fromMenu(page, edge, up(page))
+  await fromMenu(page, edge, upTo(page, 'Calentamiento'))
   await expect.poll(async () => (await read(page.request, id)).phases[0]!.entries.map((e) => e.title)).toEqual([...t.slice(0, size - 2), edge, t[size - 2]])
   await shows(page, await read(page.request, id))
 })
 
 test('3: nothing moves past the first or the last place, and Escape closes the menu', async ({ page }) => {
-  const { t } = await open(page)
+  const { set, t } = await open(page)
   const sent = patches(page)
-  for (const [title, item, other] of [[t[0]!, up, down], [t.at(-1)!, down, up]] as const) {
+  // The only song of the last phase goes up into the one above.
+  expect(set.phases.at(-1)!.entries).toHaveLength(1)
+  const intoPeak = (page: Page) => upTo(page, 'Pico')
+  for (const [title, item, other] of [[t[0]!, up, down], [t.at(-1)!, down, intoPeak]] as const) {
     await (await openMore(page, title)).click()
     await expect(menu(page)).toBeVisible()
     await expect(other(page)).toBeEnabled()
-    if (await item(page).count()) await expect(item(page)).toBeDisabled()
+    await expect(item(page)).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(menu(page)).toHaveCount(0)
     await expect(moreActions(page, title)).toBeFocused()
@@ -308,14 +314,14 @@ test('3: an emptied phase takes a song by keyboard and by menu', async ({ page }
   await expect.poll(async () => (await read(page.request, id)).phases[phase]!.entries.map((e) => e.title)).toEqual([title])
   await expect(page.getByText('Sin canciones en esta fase.')).toHaveCount(0)
 
-  await fromMenu(page, title, up(page))
+  await fromMenu(page, title, upTo(page, 'Pico'))
   await expect.poll(async () => (await read(page.request, id)).phases[phase]!.entries.length).toBe(0)
   await openCard(page.locator(`[data-phase-card="${phase}"]`))
   await expect(page.getByText('Sin canciones en esta fase.')).toBeVisible()
   // It is now before the last one above: one place down, and one more to leave the phase.
   await fromMenu(page, title, down(page))
   await expect.poll(async () => (await read(page.request, id)).phases[phase - 1]!.entries.at(-1)!.title).toBe(title)
-  await fromMenu(page, title, down(page))
+  await fromMenu(page, title, downTo(page, 'Cierre'))
   await expect.poll(async () => (await read(page.request, id)).phases[phase]!.entries.map((e) => e.title)).toEqual([title])
 })
 
@@ -426,7 +432,7 @@ test('4: a change over an old revision reloads the set and says so, for pin, rem
   await elsewhere(0)
   await (await pinButton(page, t[1]!)).click()
   await reloaded()
-  expect(entries(await read(page.request, id)).filter((e) => e.pinned)).toEqual([])
+  expect(entries(await read(page.request, id)).filter((e) => e.pinned).map((e) => e.title)).not.toContain(t[1])
   // The next change works, and the notice goes.
   await (await pinButton(page, t[1]!)).click()
   await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')

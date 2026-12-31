@@ -102,8 +102,25 @@ test('3: moving places it where asked, within a phase and across, and recalculat
   expect(across.phases[1]!.minutes).toBe(before.phases[1]!.minutes + 4)
   expect(await read(request, id)).toEqual(across)
 
+  // Back by hand it stays pinned; taking the move back, with the mark it had, is as before.
   const home = await edit(request, id, moved, { move: { phase: 0, index: 1 } })
-  expect(shown(home)).toEqual(shown(before))
+  expect(entries(home).filter((e) => e.pinned).map((e) => e.id)).toEqual([moved])
+  const undone = await edit(request, id, moved, { move: { phase: 0, index: 1, pinned: false } })
+  expect(shown(undone)).toEqual(shown(before))
+})
+
+test('14: a move to the place it already has pins nothing and keeps the mark it had', async ({ request }) => {
+  const { id, set } = await setUp(request)
+  const [a, b] = set.phases[0]!.entries.map((e) => e.id) as [string, string]
+  const same = await edit(request, id, b, { move: { phase: 0, index: 1 } })
+  expect(entries(same).filter((e) => e.pinned)).toEqual([])
+  await edit(request, id, a, { pinned: true })
+  const kept = await edit(request, id, a, { move: { phase: 0, index: 0 } })
+  expect(entries(kept).filter((e) => e.pinned).map((e) => e.id)).toEqual([a])
+  for (const move of [{ phase: 1, index: 0, pinned: 'no' }, { phase: 1, index: 0, pinned: null }]) {
+    expect((await patch(request, id, b, { revision: kept.revision, move })).status(), JSON.stringify(move)).toBe(400)
+  }
+  expect(await read(request, id)).toEqual(kept)
 })
 
 test('3: an emptied phase takes songs again, and every song can be removed and brought back', async ({ request }) => {
