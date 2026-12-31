@@ -164,6 +164,8 @@ test('each token and row opens a modal sheet, closed in every way, giving the fo
 })
 
 test('in every sheet: 44px targets, no sideways scroll, focus stays inside and is visible', async ({ page }) => {
+  // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await openCreate(page)
   for (const [width, height] of [[375, 667], [390, 844], [844, 390]] as const) {
     await page.setViewportSize({ width, height })

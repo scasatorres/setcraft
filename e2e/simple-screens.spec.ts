@@ -434,6 +434,8 @@ test('account: a failed lift and a failed restore are told, and work when tried 
 })
 
 test('account: language, delete dialog and logout are still there', async ({ page }) => {
+  // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await signIn(page.request)
   await page.goto('/cuenta')
   await page.getByRole('radio', { name: 'English' }).check()
@@ -763,6 +765,8 @@ test('invitations: retrying the load by keyboard does not drop the focus', async
 })
 
 test('invitations: every status and seat with shape and text, with names of 40 letters', async ({ page }) => {
+  // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   test.setTimeout(90_000)
   await signIn(page.request)
   await seedInvitations(MAX, WORDS)

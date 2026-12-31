@@ -302,6 +302,8 @@ async function tabThrough(page: Page, presses: number) {
 
 for (const size of SIZES) {
   test(`layout, targets, focus and light/dark at ${size.width}x${size.height}`, async ({ page }) => {
+    // What enters starts smaller (scale .97): without motion the targets are measured at their size.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     once()
     await page.setViewportSize(size)
     const { t } = await open(page, (id) => makeGap(id, 4))
