@@ -22,8 +22,9 @@ const restore = (page: Page) => dialog(page).getByRole('button', { name: 'Volver
 const mark = (page: Page) => inRows(page, 'Corregido por ti')
 // Between the rows: the open detail says it again.
 const unchecked = (page: Page) => inRows(page, 'Transición sin comprobar: faltan datos')
-const noData = (page: Page) => page.getByText('Sin datos de BPM ni tonalidad')
-const warnings = (page: Page) => page.getByText(/transici(ón|ones) con aviso/)
+const noData = (page: Page) => page.getByRole('region', { name: 'Canciones por fase' }).getByText('Sin datos de BPM ni tonalidad')
+// Also out of sight: on wide screens an open detail takes the place of the panel.
+const review = (page: Page) => page.getByRole('tab', { name: /^Revisar:/, includeHidden: true })
 const marksFor = (warned: number[] = []) => Array.from({ length: 15 }, (_, i) => (warned.includes(i) ? '!' : ''))
 const line = (page: Page) =>
   page.locator('figure polyline').evaluateAll((all) => all.map((p) => p.getAttribute('points')).join(' | '))
@@ -97,7 +98,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(row(page, t[2]!).locator(inRows(page, 'Corregido por ti'))).toBeVisible()
   await expect(row(page, t[2]!)).toContainText('3B')
   await expect.poll(() => marks(page)).toEqual(marksFor([2, 3]))
-  await expect(warnings(page)).toContainText('2 ')
+  await expect(review(page)).toHaveAttribute('aria-label', 'Revisar: 2 cosas por revisar')
   expect(await line(page)).not.toBe(flat)
   await noOverflow(page)
   const now = await read(page.request, id)
@@ -117,7 +118,7 @@ test('1 and 4: correcting by keyboard recalculates the open screen, and the orig
   await expect(moreActions(page, t[2]!)).toBeFocused()
   await expect(mark(page)).toHaveCount(0)
   await expect.poll(() => marks(page)).toEqual(marksFor())
-  await expect(warnings(page)).toHaveCount(0)
+  await expect(review(page)).toHaveAttribute('aria-label', 'Revisar: 0 cosas por revisar')
   expect(await line(page)).toBe(flat)
   expect({ ...(await read(page.request, id)), revision: 0 }).toEqual({ ...set, revision: 0 })
 })

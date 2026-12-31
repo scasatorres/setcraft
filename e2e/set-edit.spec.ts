@@ -99,7 +99,7 @@ test('1: pinning and unpinning stay after reload, by click and by keyboard', asy
 test('2: removing recalculates the list and the curve, and "Deshacer" puts it back', async ({ page }) => {
   const { id, t } = await open(page, (id) => change(id, 1, 'bpm = 132'))
   await expect.poll(() => marks(page)).toEqual(marksFor(15, [1, 2]))
-  await expect(page.getByText('2 transiciones con aviso')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Revisar: 2 cosas por revisar', exact: true })).toBeVisible()
   await (await pinButton(page, t[1]!)).click()
   await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   const before = await read(page.request, id)
@@ -109,7 +109,7 @@ test('2: removing recalculates the list and the curve, and "Deshacer" puts it ba
   await expect(page.getByText('Se han recalculado las transiciones.')).toBeVisible()
   await expect.poll(() => titles(page)).toEqual(t.filter((x) => x !== t[1]))
   await expect.poll(() => marks(page)).toEqual(marksFor(14))
-  await expect(page.getByText(/transici(ón|ones) con aviso/)).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Revisar: 0 cosas por revisar', exact: true })).toBeVisible()
   await expect(page.getByText('House, 56 min, 126 BPM.', { exact: false })).toBeVisible()
   await expect(page.getByText('House, 56 min, 126 BPM. 14 canciones.', { exact: false })).toBeVisible()
   await focusKept(page)

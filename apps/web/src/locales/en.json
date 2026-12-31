@@ -483,7 +483,8 @@
       "bars": "Bars: energy",
       "line": "Line: BPM",
       "warningMark": "! warning",
-      "gapMark": "? no data or gap"
+      "gapMark": "? no data or gap",
+      "stripeMark": "Striped: no energy"
     },
     "edit": {
       "pinned": "Pinned",
@@ -773,6 +774,7 @@
         "title": "To review",
         "figure": "{n} things to review | {n} thing to review | {n} things to review",
         "before": "Before “{title}”",
+        "more": "See {n} more",
         "none": "Nothing to review: no warnings, gaps or tracks without data."
       },
       "tempo": {
@@ -800,6 +802,7 @@
         "title": "Who plays",
         "figure": "{n} artists | {n} artist | {n} artists",
         "reference": "reference",
+        "more": "See {n} more",
         "songs": "tracks | track | tracks",
         "none": "There are no tracks in the set."
       },
