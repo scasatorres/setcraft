@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, goTo, sql, live, test } from './helpers'
 import {
   change, createSet, edit, entries, fromMenu, ids, inRows, makeGap, marks, openMore, moreActions, moveHandle, openPhaseOf, focusHandle, openCard, openSet, pinButton, read,
-  removeSong, titles, titlesOf, warned, type SetDetail,
+  removeSong, titles, titlesOf, warned, type SetDetail, toPage, detailOf,
 } from './set-edit'
 
 /** Each test collects CSP violations and page errors, and ends with none. */
@@ -61,15 +61,24 @@ async function noOverflow(page: Page) {
     return {
       page: document.documentElement.scrollWidth - width,
       outside: all
-        .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > width + 1)
+        // The neighbours of the deck of a phone peek from outside, clipped by it.
+        .filter((el) => !el.closest('.sr-only, [data-deck-side]') && el.getBoundingClientRect().right > width + 1)
         .map((el) => el.tagName)
         .slice(0, 5),
       clipped: all
+        // The name and the summary of the set keep one line on narrow screens, as in the mockup.
+        .filter((el) => !el.matches('[data-name-row] h1, [data-name-row] p'))
         .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
         .map((el) => el.textContent?.slice(0, 30)),
     }
   })
   expect(over).toEqual({ page: 0, outside: [], clipped: [] })
+}
+
+/** The mark of the one pinned song in sight: on a phone, on its open detail, which takes the place of the row. */
+async function expectPinMark(page: Page, title: string) {
+  const narrow = page.viewportSize()!.width < 1024
+  await expect(narrow ? detailOf(page, title).getByText('Fijada', { exact: true }) : inRows(page, 'Fijada')).toBeVisible()
 }
 
 test('1: pinning and unpinning stay after reload, by click and by keyboard', async ({ page }) => {
@@ -79,12 +88,12 @@ test('1: pinning and unpinning stay after reload, by click and by keyboard', asy
   await (await pinButton(page, t[1]!)).click()
   await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   await expect(inRows(page, 'Fijada')).toHaveCount(1)
-  await expect(inRows(page, 'Fijada')).toBeVisible()
+  await expectPinMark(page, t[1]!)
   await focusKept(page)
   await noOverflow(page)
   await page.reload()
   await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
-  await expect(inRows(page, 'Fijada')).toBeVisible()
+  await expectPinMark(page, t[1]!)
   expect(entries(await read(page.request, id)).filter((e) => e.pinned).map((e) => e.title)).toEqual([t[1]])
 
   await (await pinButton(page, t[1]!)).focus()
@@ -99,7 +108,9 @@ test('1: pinning and unpinning stay after reload, by click and by keyboard', asy
 test('2: removing recalculates the list and the curve, and "Deshacer" puts it back', async ({ page }) => {
   const { id, t } = await open(page, (id) => change(id, 1, 'bpm = 132'))
   await expect.poll(() => marks(page)).toEqual(marksFor(15, [1, 2]))
+  await toPage(page, 'analisis')
   await expect(page.getByRole('tab', { name: 'Revisar: 2 cosas por revisar', exact: true })).toBeVisible()
+  await toPage(page, 'fases')
   await (await pinButton(page, t[1]!)).click()
   await expect(await pinButton(page, t[1]!)).toHaveAttribute('aria-checked', 'true')
   const before = await read(page.request, id)
@@ -109,7 +120,9 @@ test('2: removing recalculates the list and the curve, and "Deshacer" puts it ba
   await expect(page.getByText('Se han recalculado las transiciones.')).toBeVisible()
   await expect.poll(() => titles(page)).toEqual(t.filter((x) => x !== t[1]))
   await expect.poll(() => marks(page)).toEqual(marksFor(14))
+  await toPage(page, 'analisis')
   await expect(page.getByRole('tab', { name: 'Revisar: 0 cosas por revisar', exact: true })).toBeVisible()
+  await toPage(page, 'fases')
   await expect(page.getByText('House, 56 min, 126 BPM.', { exact: false })).toBeVisible()
   await expect(page.getByText('House, 56 min, 126 BPM. 14 canciones.', { exact: false })).toBeVisible()
   await focusKept(page)

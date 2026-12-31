@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, setAction, sql, test } from './helpers'
 import {
-  change, createSet, detailOf, makeGap, openButton, openCard, openSet, pinButton, read, removeSong, titlesOf,
+  change, createSet, detailOf, makeGap, openButton, openCard, openSet, pinButton, read, removeSong, titlesOf, toPage,
 } from './set-edit'
 import { tracker } from './set-export'
 
@@ -41,6 +41,8 @@ async function crafted(id: string) {
 }
 async function open(page: Page, prepare: (id: string) => Promise<unknown> = crafted) {
   const opened = await openSet(page, prepare)
+  await expect(page.locator('figure')).toBeVisible()
+  await toPage(page, 'analisis')
   await expect(tablist(page)).toBeVisible()
   return opened
 }
@@ -126,12 +128,16 @@ test('five tabs whose figures match the songs, and follow what changes on screen
 
   // Pinning and removing with the panel already on screen.
   const songs = titlesOf(set)
+  await toPage(page, 'fases')
   await (await pinButton(page, songs[0]!)).click()
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await figuresOf(id)).pinned).toBe(1)
+  await toPage(page, 'analisis')
   await expect(panel(page).getByRole('listitem').last()).toContainText(/^1\s*canción fijada/)
+  await toPage(page, 'fases')
   await removeSong(page, songs.at(-1)!)
   await expect(openButton(page, songs.at(-1)!)).toHaveCount(0)
+  await toPage(page, 'analisis')
   await matches(page, id)
 })
 
@@ -178,17 +184,21 @@ test('opening another phase or a song leaves the panel as it was', async ({ page
   const before = await drawn()
   const cards = page.locator('[data-phase-card]')
   for (let i = (await cards.count()) - 1; i >= 0; i--) {
+    await toPage(page, 'fases')
     await openCard(cards.nth(i))
+    await toPage(page, 'analisis')
     expect(await panel(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0)
     await expect(tab(page, 3)).toHaveAttribute('aria-selected', 'true')
     expect(await drawn()).toBe(before)
   }
   const song = titlesOf(set)[0]!
+  await toPage(page, 'fases')
   await openCard(cards.first())
   await openButton(page, song).click()
   await expect(detailOf(page, song)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(detailOf(page, song)).toHaveCount(0)
+  await toPage(page, 'analisis')
   await expect(tab(page, 3)).toHaveAttribute('aria-selected', 'true')
   expect(await drawn()).toBe(before)
   expect(await tablist(page).evaluate((e) => (e as unknown as { kept?: boolean }).kept)).toBe(true)
@@ -354,6 +364,7 @@ test('no horizontal scroll, targets of 44px, both languages', async ({ page }) =
     }
     for (const size of SIZES) {
       await page.setViewportSize(size)
+      await toPage(page, 'analisis')
       for (let i = 0; i < 5; i++) {
         await tab(page, i, locale).click()
         const wide = await page.evaluate(() => {
