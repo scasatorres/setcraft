@@ -128,6 +128,15 @@ describe('exporting a set', () => {
     expect(status().style.display).toBe('')
   })
 
+  it('where the page does not scroll, keeps the lines of state out of the column of the graph', async () => {
+    const page = await open([], [detail({ export: { state: 'done', url: playlist }, missingArtists: ['Same name', 'Same name'] })])
+
+    // That it was exported goes with what there is to export; the catalog line, in the name row.
+    expect(page.view.get('[data-page="export"]').text()).toContain('Esta sesión se exportó')
+    expect(page.view.get('[data-export-status]').text()).toBe('')
+    expect(page.view.get('[data-name-row]').text()).toContain('Esta sesión se hizo sin canciones de: Same name, Same name.')
+  })
+
   it('asks for confirmation before updating', async () => {
     const page = await open([ok(false)], [detail({ export: { state: 'done', url: playlist } })])
     await page.click('[data-set-action="update"]')
@@ -313,7 +322,8 @@ describe('one place for each action of a set', () => {
 
     const loose = view
       .findAll('button, a')
-      .filter((e) => !e.element.closest('dialog') && !e.attributes('data-set-action'))
+      // A tab of the panel only shows what there is: it does nothing with the set.
+      .filter((e) => !e.element.closest('dialog') && !e.attributes('data-set-action') && e.attributes('role') !== 'tab')
       .map((e) => e.text())
     expect(loose.filter((text) => /Exportar|Reintentar|Regenerar|Cambiar nombre|Borrar|Abrir lista/.test(text))).toEqual([])
   })

@@ -391,7 +391,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       .filter((row) => !row.set_tracks.removed)
       .map((row) => ({ phase: row.set_tracks.phasePosition, entry: toEntry(row) }))
 
-    const names = await catalog.loadedNames(set.missingArtistIds)
+    const names = await catalog.loadedNames([...set.missingArtistIds, ...set.artistIds])
     return {
       ...summary(set),
       duration: minutes.reduce((a, b) => a + b, 0),
@@ -400,6 +400,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       trackMinutes: trackMinutes(set),
       settings: set.settings ?? {},
       missingArtists: named(set.missingArtistIds, set.profile, names).map((artist) => artist.name),
+      referenceArtists: named(set.artistIds, set.profile, names),
       export: await exportOf(db, set.id),
       phases: phases.map(({ position, key, bpmFrom, bpmTo }, i) => ({
         key,

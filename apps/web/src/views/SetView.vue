@@ -19,6 +19,7 @@ import SetLine from '../components/SetLine.vue'
 import SetMenu from '../components/SetMenu.vue'
 import type { SetMenuItem } from '../components/setMenu'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
+import SummaryTabs from '../components/SummaryTabs.vue'
 import TrackDetail from '../components/TrackDetail.vue'
 import TrackMenu from '../components/TrackMenu.vue'
 import TrackRow from '../components/TrackRow.vue'
@@ -92,8 +93,6 @@ async function reload() {
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
 const { entries, tracks, gaps, pinned, free, editing, moving, grabbed, shown, unread, announcement } = editor
 const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
-const warnings = computed(() => tracks.value.filter((track) => track.transition?.warnings.length).length)
-const noData = computed(() => tracks.value.filter((track) => track.bpm === null).length)
 // Only asked about once the set is read.
 const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging } = useTrackMoves(() => set.value!, editor)
 
@@ -116,15 +115,27 @@ const regenerateDialog = useTemplateRef('regenerateDialog')
 const openId = ref<string | null>(null)
 const detail = useTemplateRef<InstanceType<typeof TrackDetail>[]>('detail')
 const detailSlot = useTemplateRef<HTMLElement>('detailSlot')
+/** Where the panel goes on a narrow screen: after the list. */
+const summarySlot = useTemplateRef<HTMLElement>('summarySlot')
+/** What of the panel opened the detail, to give it the focus back on closing. */
+let summaryOpener: { id: string; from: HTMLElement } | undefined
 const media = matchMedia('(min-width: 64rem)')
 const wide = ref(media.matches)
+/** A window where the page does not scroll: what the panel cannot give room to goes elsewhere. */
+const fitMedia = matchMedia('(min-width: 64rem) and (min-height: 34rem)')
+const fit = ref(fitMedia.matches)
+const onHeight = () => (fit.value = fitMedia.matches)
+fitMedia.addEventListener('change', onHeight)
+onUnmounted(() => fitMedia.removeEventListener('change', onHeight))
+const lineSlot = useTemplateRef<HTMLElement>('lineSlot')
+const exportedSlot = useTemplateRef<HTMLElement>('exportedSlot')
 // Crossing the breakpoint moves the open detail: the focus inside it goes along. The main
 // action of the set is only in its row on wide screens: below, the menu has it.
 async function onWidth() {
   const held = document.activeElement as HTMLElement | null
   wide.value = media.matches
   const primary = !media.matches && held?.matches('[data-primary]')
-  if (!primary && !held?.closest('[data-detail]')) return
+  if (!primary && !held?.closest('[data-detail], [data-summary]')) return
   await nextTick()
   ;(primary ? more.value : held)?.focus()
 }
@@ -147,6 +158,7 @@ function placed(id: string) {
 }
 
 async function openDetail(id: string) {
+  summaryOpener = undefined
   showEntry(id)
   openId.value = id
   await nextTick()
@@ -156,7 +168,19 @@ async function openDetail(id: string) {
 async function closeDetail() {
   const id = openId.value!
   openId.value = null
-  await focusOn(id, 'open')
+  const opener = summaryOpener
+  summaryOpener = undefined
+  // Another tab may have been chosen meanwhile: what is put away takes no focus.
+  if (opener?.id !== id || !opener.from.isConnected || opener.from.closest('[inert]')) return focusOn(id, 'open')
+  await nextTick()
+  opener.from.focus()
+}
+
+/** From the panel. A gap has no detail: its card in the list is where it is dealt with. */
+async function openFromSummary(id: string, from: HTMLElement) {
+  if (entries.value.find((item) => item.id === id)?.type === 'gap') return focusOn(id, 'alternatives')
+  await openDetail(id)
+  summaryOpener = { id, from }
 }
 
 /** From the graph. Beside it the focus stays there, to go on along it; under its row, it goes there. */
@@ -164,6 +188,7 @@ async function openFromGraph(id: string) {
   const entry = entries.value.find((item) => item.id === id)!
   if (entry.type === 'gap') return focusOn(id, 'alternatives')
   if (!wide.value) return openDetail(id)
+  summaryOpener = undefined
   showEntry(id)
   openId.value = id
   announcement.value = t('set.graph.opened', { title: entry.title })
@@ -172,7 +197,12 @@ async function openFromGraph(id: string) {
   region.value?.querySelector(`[data-entry="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
 }
 
-const toggleDetail = (id: string) => (openId.value === id ? closeDetail() : openDetail(id))
+function toggleDetail(id: string) {
+  if (openId.value !== id) return openDetail(id)
+  // Closed from its row: the focus stays with it.
+  summaryOpener = undefined
+  return closeDetail()
+}
 
 // Opening another phase closes the track that was open in one.
 watch(openPhase, (index) => {
@@ -350,6 +380,7 @@ onMounted(async () => {
             {{ t('set.tracks', tracks.length) + (gaps ? ` ${t('set.andGaps', gaps)}` : '') }}.
           </p>
         </div>
+        <div ref="lineSlot" class="flex w-72 min-w-0 flex-col gap-1 empty:hidden *:py-1" />
         <component
           :is="primary.href ? 'a' : 'button'"
           v-if="primary"
@@ -393,15 +424,18 @@ onMounted(async () => {
           class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
           :aria-label="t('set.summaryLabel')"
         >
-          <SetLine
-            v-if="set.missingArtists.length"
-            :title="t('set.incomplete.line')"
-            :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
-          />
+          <!-- Without page scroll it is in the name row: the column has no height to give. -->
+          <Teleport :to="lineSlot" :disabled="!fit || !lineSlot">
+            <SetLine
+              v-if="set.missingArtists.length"
+              :title="t('set.incomplete.line')"
+              :text="t('set.incomplete.text', { artists: set.missingArtists.join(', ') })"
+            />
+          </Teleport>
           <!-- What is under it takes what it needs, and the graph gives it up, down to a limit. -->
           <SessionGraph
             :key="set.id"
-            class="fit:min-h-45 fit:flex-[0_100_max(230px,min(46%,100%_-_346px))]"
+            class="fit:min-h-45 fit:flex-[0_10000_max(230px,min(46%,100%_-_346px))]"
             :phases="set.phases"
             :bpm="set.bpm"
             :lit="openPhase"
@@ -413,10 +447,6 @@ onMounted(async () => {
           <!-- It scrolls only if it cannot fit. The margin leaves room for the focus rings. -->
           <div class="scrollbar-slim relative flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:-my-1.5 fit:min-h-0 fit:flex-[1_1_auto] fit:overflow-y-auto fit:px-1.5 fit:py-1.5 fit:*:shrink-0">
             <div ref="detailSlot" class="empty:hidden" />
-            <p v-if="warnings || noData" v-show="!covered" class="text-sm">
-              <strong v-if="warnings" class="text-warn">! {{ t('set.withWarning', warnings) }}. </strong>
-              <template v-if="noData">{{ t('set.withoutData', noData) }}.</template>
-            </p>
             <ExportPanel
               ref="exportPanel"
               :key="set.id"
@@ -427,12 +457,30 @@ onMounted(async () => {
               :exported="set.export"
               :busy="editing || grabbed"
               :covered="covered"
+              :exported-to="fit ? exportedSlot : null"
               @done="set.export = $event"
               @finished="focusTrigger"
               @reread="rereadExport"
               @expired="router.push('/entrar')"
               @missing="gone"
             />
+            <!-- It speaks of the whole set, and an open track takes its place, not its state. -->
+            <Teleport :to="summarySlot" :disabled="wide || !summarySlot">
+              <SummaryTabs
+                v-show="!covered"
+                :key="set.id"
+                class="fit:min-h-40 fit:flex-[1_1_auto] fit:shrink!"
+                :phases="set.phases"
+                :references="set.referenceArtists"
+                :minutes="set.trackMinutes"
+                :allow-repeated="set.settings.allowRepeated"
+                @open="openFromSummary"
+              >
+                <template #exported>
+                  <div ref="exportedSlot" class="empty:hidden" />
+                </template>
+              </SummaryTabs>
+            </Teleport>
           </div>
         </section>
 
@@ -501,6 +549,7 @@ onMounted(async () => {
             </template>
           </PhaseCard>
         </section>
+        <div ref="summarySlot" class="min-w-0 empty:hidden" />
       </div>
       <p class="text-[0.8125rem]">{{ t('set.attribution') }}</p>
     </div>

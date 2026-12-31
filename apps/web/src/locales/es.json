@@ -399,7 +399,6 @@
     "tracks": "{n} canciones | {n} canción | {n} canciones",
     "andGaps": "y {n} huecos | y {n} hueco | y {n} huecos",
     "withWarning": "{n} transiciones con aviso | {n} transición con aviso | {n} transiciones con aviso",
-    "withoutData": "{n} canciones sin datos | {n} canción sin datos | {n} canciones sin datos",
     "list": "Canciones por fase",
     "phaseCard": {
       "minutes": "{n} min",
@@ -751,6 +750,56 @@
       "noKey": "Sin tonalidad",
       "noEnergy": "Sin energía",
       "opened": "«{title}» abierta"
+    },
+    "tabs": {
+      "label": "Resumen de la sesión",
+      "review": {
+        "tab": "Revisar",
+        "title": "Para revisar",
+        "figure": "{n} cosas por revisar | {n} cosa por revisar | {n} cosas por revisar",
+        "before": "Antes de «{title}»",
+        "more": "Ver {n} más",
+        "none": "Nada que revisar: sin avisos, huecos ni canciones sin datos."
+      },
+      "tempo": {
+        "tab": "Tempo",
+        "title": "Saltos de tempo",
+        "figure": "{n} saltos forzados | {n} salto forzado | {n} saltos forzados",
+        "chart": "Cambio de BPM entre canciones seguidas. Ideal hasta 3 %, escala hasta 6 %",
+        "biggest": "Banda: hasta 3 %, lo ideal. Los mayores cambios:",
+        "jump": "{percent} antes de «{title}»",
+        "change": "De {from} a {to} BPM",
+        "none": "No hay saltos que comparar."
+      },
+      "keys": {
+        "tab": "Tonos",
+        "title": "Rueda de tonalidades",
+        "figure": "{n} de {total} transiciones entre tonalidades vecinas",
+        "ratio": "{n} de {total}",
+        "neighbours": "transiciones entre tonalidades vecinas.",
+        "wheel": "Rueda Camelot. En uso: {keys}",
+        "noKeys": "Rueda Camelot sin tonalidades en uso",
+        "none": "No hay transiciones con tonalidad que comparar."
+      },
+      "artists": {
+        "tab": "Artistas",
+        "title": "Quién suena",
+        "figure": "{n} artistas | {n} artista | {n} artistas",
+        "reference": "de referencia",
+        "more": "Ver {n} más",
+        "songs": "canciones | canción | canciones",
+        "none": "No hay canciones en la sesión."
+      },
+      "export": {
+        "tab": "Exportar",
+        "title": "Antes de exportar",
+        "figure": "{n} canciones | {n} canción | {n} canciones",
+        "songs": "canciones van a la lista privada de Spotify, en este orden | canción va a la lista privada de Spotify | canciones van a la lista privada de Spotify, en este orden",
+        "gaps": "huecos que no se exportan | hueco que no se exporta | huecos que no se exportan",
+        "forced": "saltos forzados que la lista conserva | salto forzado que la lista conserva | saltos forzados que la lista conserva",
+        "noData": "canciones sin BPM o tonalidad | canción sin BPM o tonalidad | canciones sin BPM o tonalidad",
+        "pinned": "canciones fijadas | canción fijada | canciones fijadas"
+      }
     }
   },
   "artists": {

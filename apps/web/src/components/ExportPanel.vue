@@ -21,6 +21,8 @@ const props = defineProps<{
   busy: boolean
   /** Something else is in its place: what is merely true of the playlist is not said. */
   covered?: boolean
+  /** Where it says that the set was exported, when not here: a screen that does not scroll has no room for it. */
+  exportedTo?: HTMLElement | null
 }>()
 
 const emit = defineEmits<{
@@ -227,20 +229,24 @@ const actions = computed<SetMenuItem[]>(() => {
 
 // What is on its way, or went wrong, is said all the same.
 const resting = computed(() => props.covered && !sending.value && (!notice.value || notice.value === 'exported'))
+/** Nothing to say here: not even a gap is taken. */
+const silent = computed(() => !sending.value && !!props.tracks && (!notice.value || (notice.value === 'exported' && !!props.exportedTo)))
 
 defineExpose({ actions, sending, perform })
 </script>
 
 <template>
   <!-- Resting, it takes no room, not even a gap; its dialogs still open. -->
-  <div :class="resting ? 'contents' : 'flex flex-col gap-2'">
-    <div v-show="!resting" ref="box" tabindex="-1" class="flex flex-col gap-2" data-export-status>
+  <div :class="resting || silent ? 'contents' : 'flex flex-col gap-2'">
+    <div v-show="!resting" ref="box" tabindex="-1" class="flex flex-col gap-2 empty:not-focus:hidden" data-export-status>
       <div v-if="sending" role="status" class="flex flex-col gap-1">
         <strong>{{ t('set.export.sending', tracks) }}</strong>
         <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.export.progress')" />
       </div>
       <template v-else>
-        <AppNotice v-if="notice === 'exported'" kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
+        <Teleport v-if="notice === 'exported'" :to="exportedTo" :disabled="!exportedTo">
+          <AppNotice kind="success" :title="t('set.export.exported.title')" :text="t('set.export.exported.text')" />
+        </Teleport>
         <AppNotice v-else-if="notice === 'running'" kind="warning" :title="t('set.export.running.title')" :text="t('set.export.running.text')">
           <div><button type="button" class="btn" @click="check">{{ t('set.export.running.check') }}</button></div>
         </AppNotice>

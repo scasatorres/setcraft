@@ -255,6 +255,15 @@ describe('making a set', () => {
     expect(set.missingArtists).toEqual([first!.name])
   })
 
+  it('says which artists it was asked for, by ID and name', async () => {
+    const chosen = referenceArtists.house.slice(0, 3)
+    const cookie = await signIn()
+
+    const set = await read(cookie, (await create(cookie, { artistIds: chosen.map((artist) => artist.id) })).body.id)
+
+    expect(set.referenceArtists).toEqual(chosen.map(({ id, name }) => ({ id, name })))
+  })
+
   it('uses what it had when a reload fails', async () => {
     const cookie = await signIn()
     await create(cookie)

@@ -26,5 +26,5 @@ export function useTransitionText() {
   }
 
   /** The change of BPM alone, for a row. Null when it could not be checked. */
-  return Object.assign(full, { short: ({ percent }: Transition) => (percent === null ? null : signed(percent)) })
+  return Object.assign(full, { short: ({ percent }: Pick<Transition, 'percent'>) => (percent === null ? null : signed(percent)) })
 }
