@@ -346,7 +346,7 @@ async function fromMenu(direction: -1 | 1) {
 function toPhaseFromMenu() {
   const entry = menuEntry.value!
   menu.value?.close()
-  moveDialog.value?.open(entry, set.value!.phases)
+  moveDialog.value?.open(entry)
 }
 
 async function toPhase(id: string, place: Place) {
@@ -739,7 +739,7 @@ onMounted(async () => {
         @ban="banFromMenu"
       />
 
-      <MoveDialog ref="moveDialog" @confirm="toPhase" />
+      <MoveDialog ref="moveDialog" :phases="set.phases" @confirm="toPhase" />
 
       <BanDialog ref="banDialog" @confirm="ban" />
 
