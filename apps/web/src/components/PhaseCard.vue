@@ -5,6 +5,7 @@ import { computed, useId, useTemplateRef, type ObjectDirective } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { phaseSummary, type Place, type TrackEntry } from '../entries'
 import { phaseColor } from '../phases'
+import { useToastsStore } from '../stores/toasts'
 
 /**
  * A phase: what is said of it and, open, its entries, which can be dragged to another card. The
@@ -30,6 +31,14 @@ const emit = defineEmits<{ close: []; toggle: []; dragStart: [item: HTMLElement]
 const { t } = useI18n()
 const listId = useId()
 const head = useTemplateRef<HTMLButtonElement>('head')
+
+/** As in the deck: a notification goes first, and takes the key. */
+const toasts = useToastsStore()
+function onEscape(event: KeyboardEvent) {
+  if (toasts.current) return
+  event.preventDefault()
+  emit('close')
+}
 
 const summary = computed(() => phaseSummary(props.read.entries))
 /** What its songs run at, not what was asked of the phase. */
@@ -136,7 +145,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         class="btn btn-line w-11 shrink-0 px-0"
         :aria-label="t('set.detail.close')"
         @click="emit('close')"
-        @keydown.esc="emit('close')"
+        @keydown.esc.exact="onEscape"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M6 6l12 12M18 6L6 18" />

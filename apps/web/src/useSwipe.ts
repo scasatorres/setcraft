@@ -60,8 +60,9 @@ export function useSwipe(options: { enabled: () => boolean; can: (by: Side) => b
     if (options.can(by) && (Math.abs(x) > width * PART || fast)) options.go(by)
   }
 
-  function click(event: Event) {
-    if (!swiped) return
+  function click(event: MouseEvent) {
+    // With no `detail` it comes from the keyboard, not from the finger that swiped.
+    if (!swiped || !event.detail) return
     swiped = false
     event.preventDefault()
     event.stopPropagation()

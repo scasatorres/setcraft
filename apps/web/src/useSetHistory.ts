@@ -42,9 +42,28 @@ export function useSetHistory(setId: () => string) {
     else await push(to)
   }
 
-  function leaveSong() {
-    if (behind() === base() || behind() === analysis()) router.back()
+  /**
+   * Only a song closed `byHand` goes back to the analysis. Closed by anything else, as another phase
+   * or its removal, the set stays on screen.
+   */
+  function leaveSong(byHand: boolean) {
+    if (behind() === base() || (byHand && behind() === analysis())) router.back()
     else router.replace(base())
+  }
+
+  /** A wide screen has neither pages nor songs: the steps taken in the set are undone. */
+  async function flatten() {
+    const { depth = 0 } = kept()
+    if (depth) {
+      await new Promise<void>((done) => {
+        const stop = router.afterEach(() => {
+          stop()
+          done()
+        })
+        router.go(-depth)
+      })
+    }
+    if (route.fullPath !== base()) await router.replace(base())
   }
 
   async function goTo(page: SetPage) {
@@ -71,5 +90,5 @@ export function useSetHistory(setId: () => string) {
     router.go(-depth)
   }
 
-  return { song, fromAnalysis, showSong, leaveSong, goTo, jump, toList }
+  return { song, fromAnalysis, showSong, leaveSong, flatten, goTo, jump, toList }
 }

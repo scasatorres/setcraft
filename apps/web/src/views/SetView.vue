@@ -161,7 +161,7 @@ async function onWidth() {
   const held = document.activeElement as HTMLElement | null
   wide.value = media.matches
   // The history of a desktop has neither pages nor songs.
-  if (wide.value && (route.params.page || history.song())) await router.replace(`/sesiones/${route.params.id}`)
+  if (wide.value) await history.flatten()
   else if (!wide.value && openId.value) await history.showSong(openId.value)
   const primary = !media.matches && held?.matches('[data-primary]')
   if (!primary && !held?.closest('[data-detail], [data-summary]')) return
@@ -190,9 +190,13 @@ watch(tracks, (now) => {
   if (openId.value && !now.some((track) => track.id === openId.value)) openId.value = null
 })
 
+/** The song is being closed with its cross, with Escape or from its row. */
+let closedByHand = false
 // Whatever closes the song on a phone gives back its step of the history.
 watch(openId, (id) => {
-  if (!id && !wide.value && history.song()) history.leaveSong()
+  const byHand = closedByHand
+  closedByHand = false
+  if (!id && !wide.value && history.song()) history.leaveSong(byHand)
 })
 
 /** The address says which song is open: after the system "back" or "forward", or by a link. */
@@ -265,6 +269,7 @@ async function openDetail(id: string, from: Side | null = null) {
 
 async function closeDetail() {
   const id = openId.value!
+  closedByHand = true
   openId.value = null
   const opener = summaryOpener
   summaryOpener = undefined
