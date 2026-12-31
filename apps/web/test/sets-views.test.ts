@@ -1090,6 +1090,26 @@ describe('editing a set', () => {
       expect(toast()).toContain('1 salto forzado en la sesión.')
     })
 
+    it('counts the other dialog by the phases as they are after the undo', async () => {
+      const { view, sent } = await edit(
+        (body) => ((body.revision as number) === 0 ? movedThird(1) : Response.json({ ...made, revision: (body.revision as number) + 1 })),
+        () => Response.json(made),
+      )
+
+      await moveThird(view)
+      await openTrack(view, 'First')
+      await click(control(view, 'Más acciones para First'))
+      await click(button(view, 'Mover a otra fase'))
+      await undo()
+      const dialog = view.get('dialog[open]')
+      await dialog.get('select').setValue('end')
+      await dialog.get('form').trigger('submit')
+      await flushPromises()
+
+      // Third is back in Subida: the end of it is after both.
+      expect(sent.at(-1)).toEqual([path(0), { revision: 2, move: { phase: 1, index: 2 } }])
+    })
+
     it('offers it again when the undo is not confirmed', async () => {
       let moved = false
       const { view } = await edit(
@@ -1149,6 +1169,28 @@ describe('editing a set', () => {
     expect(sent).toEqual([[path(0), { revision: 0, move: { phase: 1, index: 2 } }]])
     expect(toast()).toContain('Movida a Subida. Queda fijada.')
     expect(focused()).toBe('Más acciones para First')
+  })
+
+  it('still opens after the track it last moved leaves the set', async () => {
+    const without = structuredClone(made)
+    without.phases[0]!.entries.shift()
+    const { view } = await edit(() => Response.json({ ...without, revision: 1 }))
+    const warned = vi.spyOn(console, 'warn')
+
+    await openTrack(view, 'First')
+    await click(control(view, 'Más acciones para First'))
+    await click(button(view, 'Mover a otra fase'))
+    await click(button(view, 'Cancelar'))
+    await click(control(view, 'Más acciones para First'))
+    await click(button(view, 'Quitar de esta sesión'))
+    await openTrack(view, 'Second')
+    await click(control(view, 'Más acciones para Second'))
+    await click(button(view, 'Mover a otra fase'))
+
+    expect(view.get('dialog[open] h2').text()).toBe('Mover «Second»')
+    expect(view.find('dialog[open] form').exists()).toBe(true)
+    // A render that throws is only warned of.
+    expect(warned).not.toHaveBeenCalled()
   })
 
   it('names the phase a step from the menu goes into', async () => {
