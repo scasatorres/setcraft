@@ -40,8 +40,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   const entries = computed(() => set.value?.phases.flatMap((phase) => phase.entries) ?? [])
   const tracks = computed(() => entries.value.flatMap((entry) => (entry.type === 'track' ? [entry] : [])))
   const gaps = computed(() => entries.value.length - tracks.value.length)
-  const pinned = computed(() => tracks.value.filter((track) => track.pinned).length)
-  const free = computed(() => entries.value.length - pinned.value)
+  /** Those that making the set again leaves where they are. */
+  const kept = computed(() => tracks.value.filter((track) => track.pinned || track.mustHave).length)
+  const free = computed(() => entries.value.length - kept.value)
 
   // Editing the entries: one change at a time, over the last revision read.
 
@@ -349,7 +350,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     entries,
     tracks,
     gaps,
-    pinned,
+    kept,
     free,
     editing,
     moving,

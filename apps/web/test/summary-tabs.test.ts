@@ -22,6 +22,7 @@ const track = (position: number, over: Partial<Track> = {}): SetEntry => ({
   id: entryId(position),
   position,
   pinned: false,
+  mustHave: false,
   title: 'Same title',
   artists: ['Same name'],
   artistIds: [artist('a')],

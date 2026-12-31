@@ -1,8 +1,16 @@
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { artists, trackArtists, tracks } from '../../db/schema'
 import { describeError } from '../../errors'
-import type { CandidateSource, Deadline, SourceArtist, SourceTrack, TrackFeatures } from './ports'
+import type {
+  CandidateSource,
+  Deadline,
+  Features,
+  SourceArtist,
+  SourceTrack,
+  TrackFeatures,
+  TrackLookup,
+} from './ports'
 import { titleKey } from './title'
 
 /** After this the set is made with the artists already there. */
@@ -41,7 +49,7 @@ const sorted = <T>(list: T[], id: (item: T) => string) => list.sort((a, b) => id
 
 export function createCatalog(
   db: NodePgDatabase,
-  source: CandidateSource & TrackFeatures,
+  source: CandidateSource & TrackFeatures & TrackLookup,
   deadline = LOAD_DEADLINE,
 ) {
   async function store(artist: SourceArtist, found: SourceTrack[], until: Deadline) {
@@ -55,9 +63,21 @@ export function createCatalog(
       ...track,
       artists: byId(track.artists, (a) => a.spotifyId),
     }))
+    await write(credited, features, { spotifyId: artist.spotifyId, name: artist.name })
+  }
+
+  /**
+   * Stores tracks, their data and whom they credit. `loaded` is the artist whose tracks they
+   * are, when it is a load of one: they count as theirs and the artist as loaded.
+   */
+  async function write(
+    credited: SourceTrack[],
+    features: Map<string, Features>,
+    loaded?: { spotifyId: string; name: string },
+  ) {
     const rows = byId(
       [
-        { spotifyId: artist.spotifyId, name: artist.name, loadedAt: new Date() },
+        ...(loaded ? [{ ...loaded, loadedAt: new Date() }] : []),
         ...credited.flatMap((track) => track.artists.map((other) => ({ ...other, loadedAt: null }))),
       ].reverse(),
       (a) => a.spotifyId,
@@ -109,9 +129,9 @@ export function createCatalog(
       const credits = credited.flatMap((track) => {
         const list = track.artists.map((a, position) => ({ trackId: track.spotifyId, artistId: a.spotifyId, position }))
         // It was listed as theirs, so it counts as theirs even if the credit is unreadable.
-        return list.some((c) => c.artistId === artist.spotifyId)
+        return !loaded || list.some((c) => c.artistId === loaded.spotifyId)
           ? list
-          : [...list, { trackId: track.spotifyId, artistId: artist.spotifyId, position: list.length }]
+          : [...list, { trackId: track.spotifyId, artistId: loaded.spotifyId, position: list.length }]
       })
       await tx.insert(trackArtists).values(credits).onConflictDoNothing()
     })
@@ -174,8 +194,71 @@ export function createCatalog(
     await Promise.all(Array.from({ length: ARTISTS_AT_ONCE }, worker))
   }
 
+  /** The tracks that match, with their artists in the order they are credited. */
+  async function read(where: SQL): Promise<CatalogTrack[]> {
+    const rows = await db
+      .select()
+      .from(tracks)
+      .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
+      .innerJoin(artists, eq(artists.spotifyId, trackArtists.artistId))
+      .where(where)
+      .orderBy(tracks.spotifyId, trackArtists.position)
+    const found = new Map<string, CatalogTrack>()
+    for (const { tracks: track, artists: artist } of rows) {
+      const { spotifyId: id, title, titleKey, isrc, bpm, key, mode, energy, popularity } = track
+      const entry = found.get(id) ?? {
+        ...{ id, title, titleKey, isrc, bpm, key, mode, energy, popularity },
+        artistIds: [],
+        artistNames: [],
+      }
+      entry.artistIds.push(artist.spotifyId)
+      entry.artistNames.push(artist.name)
+      found.set(id, entry)
+    }
+    return [...found.values()]
+  }
+
+  /** Those of these that are in the catalog. */
+  const byIds = (ids: string[]) => (ids.length ? read(inArray(tracks.spotifyId, ids)) : Promise.resolve([]))
+
+  /**
+   * Makes sure a track is in the catalog, asking for it by its Spotify ID and then by its
+   * ISRC. It is kept under that ID. Null if the source does not know it; one without audio
+   * data is taken too.
+   */
+  async function addTrack(id: string, isrcOf: () => Promise<string | null>): Promise<CatalogTrack | null> {
+    const [known] = await byIds([id])
+    if (known) return known
+    const until = timeLimit()
+    const ask = async (ref: string) => {
+      try {
+        const found = await source.track(ref, until)
+        // A set cannot hold a track without artists.
+        return found?.artists.length ? found : null
+      } catch (error) {
+        failed(error)
+        throw new CatalogUnavailableError()
+      }
+    }
+    let found = await ask(id)
+    let isrc: string | null = null
+    if (!found) {
+      isrc = (await isrcOf())?.replaceAll('-', '') ?? null
+      if (isrc && /^[0-9A-Za-z]{12}$/.test(isrc)) found = await ask(isrc)
+    }
+    if (!found) return null
+    const { features, ...track } = found
+    await write(
+      [{ ...track, spotifyId: id, isrc: track.isrc ?? isrc, artists: byId(track.artists, (a) => a.spotifyId) }],
+      new Map(features ? [[id, features]] : []),
+    )
+    return (await byIds([id]))[0]!
+  }
+
   return {
     add,
+    addTrack,
+    tracks: byIds,
     loadedNames,
     /** Tracks of those artists, and which of them could not be had. */
     async load(artistIds: string[]) {
@@ -189,26 +272,8 @@ export function createCatalog(
         .select({ id: trackArtists.trackId })
         .from(trackArtists)
         .where(inArray(trackArtists.artistId, loaded))
-      const rows = await db
-        .select()
-        .from(tracks)
-        .innerJoin(trackArtists, eq(trackArtists.trackId, tracks.spotifyId))
-        .innerJoin(artists, eq(artists.spotifyId, trackArtists.artistId))
-        .where(inArray(tracks.spotifyId, theirs))
-        .orderBy(tracks.spotifyId, trackArtists.position)
-      const found = new Map<string, CatalogTrack>()
-      for (const { tracks: track, artists: artist } of rows) {
-        const { spotifyId: id, title, titleKey, isrc, bpm, key, mode, energy, popularity } = track
-        const entry = found.get(id) ?? {
-          ...{ id, title, titleKey, isrc, bpm, key, mode, energy, popularity },
-          artistIds: [],
-          artistNames: [],
-        }
-        entry.artistIds.push(artist.spotifyId)
-        entry.artistNames.push(artist.name)
-        found.set(id, entry)
-      }
-      return { tracks: [...found.values()], missing: artistIds.filter((id) => !loaded.includes(id)) }
+      const found = await read(inArray(tracks.spotifyId, theirs))
+      return { tracks: found, missing: artistIds.filter((id) => !loaded.includes(id)) }
     },
   }
 }

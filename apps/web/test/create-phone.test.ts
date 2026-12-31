@@ -138,7 +138,7 @@ describe('creating a set on a phone', () => {
     const view = await open()
 
     expect(view.get('[data-token="popularity"]').element.closest('p')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      'Y popularidad Popularidad: media',
+      'Y sin imprescindibles , popularidad Popularidad: media',
     )
     expect(view.findAll('[data-tape]').map((button) => button.element.closest('li')!.textContent!.replace(/\s+/g, ' ').trim())[0]).toMatch(/^Calentamiento\s*\d+ a \d+ BPM\s*12 min$/)
     expect(view.findAll('[data-tape]')).toHaveLength(5)

@@ -292,6 +292,133 @@ export function rankAlternatives(input: AlternativesInput) {
 /** A track that stays where it is. */
 export type FixedTrack = SongRef & { bpm: number | null; camelot: string | null }
 
+export type MustHaveInput = Pick<EngineInput, 'profile' | 'duration' | 'bpm' | 'trackMinutes' | 'popularity' | 'phases' | 'candidates'> & {
+  /** Those asked for by the user, however they sound. */
+  mustHaves: Candidate[]
+}
+
+/** More than any difference of BPM and energy: two of an artist in a row only where nothing else fits. */
+const SAME_ARTIST = 1000
+
+/** The position of each row in the cheapest way to give every row its own column (Hungarian algorithm). */
+function assign(cost: number[][]) {
+  const columns = cost[0]!.length
+  const rowPrice = Array<number>(cost.length + 1).fill(0)
+  const columnPrice = Array<number>(columns + 1).fill(0)
+  /** The row holding each column, from 1; 0 for none. */
+  const holder = Array<number>(columns + 1).fill(0)
+  const way = Array<number>(columns + 1).fill(0)
+  for (let row = 1; row <= cost.length; row++) {
+    holder[0] = row
+    let column = 0
+    const slack = Array<number>(columns + 1).fill(Infinity)
+    const seen = Array<boolean>(columns + 1).fill(false)
+    do {
+      seen[column] = true
+      const held = holder[column]!
+      let step = Infinity
+      let next = 0
+      for (let j = 1; j <= columns; j++) {
+        if (seen[j]) continue
+        const reduced = cost[held - 1]![j - 1]! - rowPrice[held]! - columnPrice[j]!
+        if (reduced < slack[j]!) {
+          slack[j] = reduced
+          way[j] = column
+        }
+        if (slack[j]! < step) {
+          step = slack[j]!
+          next = j
+        }
+      }
+      for (let j = 0; j <= columns; j++) {
+        if (seen[j]) {
+          rowPrice[holder[j]!]! += step
+          columnPrice[j]! -= step
+        } else slack[j]! -= step
+      }
+      column = next
+    } while (holder[column])
+    do {
+      holder[column] = holder[way[column]!]!
+      column = way[column]!
+    } while (column)
+  }
+  const found = Array<number>(cost.length)
+  holder.forEach((row, column) => {
+    if (row && column) found[row - 1] = column - 1
+  })
+  return found
+}
+
+/**
+ * Gives each track asked for a position, where its BPM, also read at half or double speed, and
+ * its energy fit best. Returns the slots `generateSet` keeps, and the minutes to make the set
+ * with: more than asked when there are more tracks than positions.
+ */
+export function placeMustHaves(input: MustHaveInput) {
+  const { profile, bpm, trackMinutes = SET_LIMITS.trackMinutes.default, mustHaves } = input
+  const asked = resolvePhases(profile, bpm, input)
+  const usual = Math.max(asked.length, trackCount(input.duration, trackMinutes))
+  const count = Math.max(usual, mustHaves.length)
+  const duration = count > usual ? Math.round(count * trackMinutes) : input.duration
+  const sizes = split(count, asked.map((phase) => phase.share))
+  const positions = asked.flatMap((phase, i) =>
+    Array.from({ length: sizes[i]! }, (_, j) => aim(profile, phase, j, sizes[i]!)),
+  )
+
+  // Energy is a rank among all that may sound, as when the set is made.
+  const byId = new Map([...input.candidates, ...mustHaves].map((track) => [track.id, track]))
+  const scaled = new Map(ranked([...byId.values()]).map((track) => [track.id, track]))
+  const chosen = mustHaves.map((track) => scaled.get(track.id)!).sort((a, b) => (a.id < b.id ? -1 : 1))
+  const read = (track: Pooled, target: number) => (track.bpm === null ? null : nearest(track.bpm, target))
+  const cost = chosen.map((track) =>
+    positions.map(({ target, energy }) => {
+      const sounds = read(track, target)
+      const off = sounds === null ? 0 : (Math.abs(sounds - target) / target) * 1000
+      return off + Math.abs(track.energy - energy) / 5
+    }),
+  )
+  const at = chosen.length ? assign(cost) : []
+
+  const together = () => {
+    const held = new Map(at.map((position, i) => [position, chosen[i]!]))
+    return [...held].filter(([position, track]) => {
+      const next = held.get(position + 1)
+      return next && sharesArtist(track, next)
+    }).length
+  }
+  const total = () => at.reduce((sum, position, i) => sum + cost[i]![position]!, together() * SAME_ARTIST)
+  // The cheapest places may put an artist twice in a row: move or swap while that lowers the sum.
+  for (let better = together() > 0; better; ) {
+    better = false
+    for (let i = 0; i < chosen.length; i++) {
+      for (let position = 0; position < positions.length; position++) {
+        const before = total()
+        const from = at[i]!
+        const other = at.indexOf(position)
+        if (other === i) continue
+        at[i] = position
+        if (other >= 0) at[other] = from
+        if (total() < before - 1e-9) better = true
+        else {
+          at[i] = from
+          if (other >= 0) at[other] = position
+        }
+      }
+    }
+  }
+
+  const held = new Map<number, FixedTrack>(
+    chosen.map((track, i) => {
+      const { id, titleKey, isrc, artistIds, camelot } = track
+      return [at[i]!, { id, titleKey, isrc, artistIds, camelot, bpm: read(track, positions[at[i]!]!.target) }]
+    }),
+  )
+  let index = 0
+  const slots = sizes.map((size) => Array.from({ length: size }, () => held.get(index++) ?? null))
+  return { slots, duration }
+}
+
 export interface EngineInput {
   profile: ProfileId
   duration: number

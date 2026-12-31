@@ -102,7 +102,7 @@ async function reload() {
 }
 
 const editor = useSetEditing({ set, region, title, unreadBox, gone, isHere: () => here })
-const { entries, tracks, gaps, pinned, free, editing, moving, grabbed, shown, unread, announcement } = editor
+const { entries, tracks, gaps, kept, free, editing, moving, grabbed, shown, unread, announcement } = editor
 const { openPhase, showEntry, showPhase, busy, focusOn, removeEntry, pin, correct, useAlternative, staleSet } = editor
 // Only asked about once the set is read.
 const { transitionOf, move, onHandleKey, onHandleBlur, onDragStart, onDrop, over, dragging } = useTrackMoves(() => set.value!, editor)
@@ -809,7 +809,7 @@ onMounted(async () => {
         @expired="router.push('/entrar')"
       />
 
-      <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="pinned" :gaps="gaps" @confirm="regenerate" />
+      <RegenerateDialog ref="regenerateDialog" :tracks="tracks.length" :pinned="kept" :gaps="gaps" @confirm="regenerate" />
 
       <RenameDialog ref="renameDialog" :set="set" @renamed="set.name = $event" @expired="router.push('/entrar')" @missing="gone" />
 

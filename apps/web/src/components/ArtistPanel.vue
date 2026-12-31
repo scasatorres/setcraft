@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ARTIST_LIMITS, type Artist } from '@setcraft/shared'
-import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import type { Addition } from '../additions'
 import { vEnter } from '../enter'
-import { useArtistsStore, type SearchFailure } from '../stores/artists'
-import { useSessionStore } from '../stores/session'
+import { useArtistsStore } from '../stores/artists'
 import AppNotice from './AppNotice.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { useSpotifySearch } from './useSpotifySearch'
 
 /** The reference artists of a profile. `artists` is null until they are read. */
 const props = defineProps<{ artists: Artist[] | null; initial: Artist[]; failed: boolean; addition: Addition }>()
@@ -16,20 +15,12 @@ const props = defineProps<{ artists: Artist[] | null; initial: Artist[]; failed:
 const emit = defineEmits<{ add: [artist: Artist]; dismiss: []; remove: [id: string]; restore: []; reload: [] }>()
 
 const { t } = useI18n()
-const router = useRouter()
 const store = useArtistsStore()
-const session = useSessionStore()
 
-/** Time without typing before searching. */
-const PAUSE = 400
-
-const query = ref('')
-const state = ref<'idle' | 'searching' | 'done' | Exclude<SearchFailure, 'expired'>>('idle')
-const results = ref<Artist[]>([])
-const loginFailed = ref(false)
+const { field, query, state, results, loginFailed, search, clear, escape, raise, searchAgain, signInAgain, narrow } =
+  useSpotifySearch(store.search, () => emit('dismiss'))
 const announcement = ref('')
 const root = useTemplateRef<HTMLDivElement>('root')
-const field = useTemplateRef<HTMLInputElement>('field')
 const titleId = useId()
 
 defineExpose({ focus: () => field.value?.focus() })
@@ -45,53 +36,6 @@ const status = computed(() => {
   return results.value.length ? t('artists.results', results.value.length) : t('artists.none')
 })
 
-/** Only the answer to the last search counts. */
-let asked = 0
-let timer: ReturnType<typeof setTimeout> | undefined
-onUnmounted(() => clearTimeout(timer))
-
-async function search() {
-  clearTimeout(timer)
-  const text = query.value.trim()
-  const turn = ++asked
-  emit('dismiss')
-  if (!text) {
-    state.value = 'idle'
-    return
-  }
-  state.value = 'searching'
-  const found = await store.search(text)
-  if (turn !== asked) return
-  if (found === 'expired') return router.push('/entrar')
-  if (typeof found === 'string') {
-    state.value = found
-    return
-  }
-  results.value = found
-  state.value = 'done'
-}
-
-watch(query, () => {
-  clearTimeout(timer)
-  timer = setTimeout(search, PAUSE)
-})
-
-/** Below 64rem the results float over the chips, and the panel is in a sheet. */
-const narrow = () => !matchMedia('(min-width: 64rem)').matches
-
-/** Takes the results away, leaving the field empty. */
-function clear() {
-  query.value = ''
-  return search()
-}
-
-/** With something to clear, Escape is for that and not for the sheet around it. */
-function escape(event: KeyboardEvent) {
-  if (!query.value) return
-  event.preventDefault()
-  clear()
-}
-
 /**
  * What the floating results cover is not to be focused under them. Only for the chips: taking the
  * results away while something else is being tapped would move it from under the finger.
@@ -100,23 +44,6 @@ function leave(event: FocusEvent) {
   const to = event.relatedTarget as Element | null
   if (!to?.closest('[data-chips]') || !narrow()) return
   if (state.value === 'searching' || state.value === 'done') clear()
-}
-
-/** With the keyboard of the phone up, the field goes to the top of its sheet. */
-function raise() {
-  // The pill around it, so that its focus ring stays in sight; its margin is the gap above, so that
-  // nothing of the line before it peeks out.
-  if (narrow()) field.value?.parentElement?.scrollIntoView?.({ block: 'start' })
-}
-
-function searchAgain() {
-  // The button goes away with the notice.
-  field.value?.focus()
-  return search()
-}
-
-async function signInAgain() {
-  loginFailed.value = (await session.login()) !== null
 }
 
 /** The one last asked for: its chip is the new one. */

@@ -13,6 +13,7 @@ const track = (id: string, over: object = {}): SetEntry => ({
   type: 'track',
   id,
   pinned: false,
+  mustHave: false,
   position: Number(id.slice(1)),
   title: 'Same title',
   artists: ['One', 'Two'],

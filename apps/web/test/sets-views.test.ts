@@ -1472,6 +1472,21 @@ describe('editing a set', () => {
     )
   })
 
+  it('marks a track that was asked for, and counts it among those that stay', async () => {
+    const asked = { ...titled(0, 'First'), mustHave: true, pinned: true }
+    const phase = { ...made.phases[0]!, entries: [asked, titled(1, 'Second')] }
+    const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [phase, made.phases[1]] }))
+
+    expect(view.text()).toContain('Imprescindible')
+    expect(view.text()).not.toContain('Fijada')
+
+    await click(view.get('[data-set-action="regenerate"]'))
+
+    expect(dialog('¿Regenerar lo no fijado?').querySelector('p')!.textContent).toContain(
+      'Se vuelven a buscar 2 canciones. Se queda 1 fijada',
+    )
+  })
+
   it('keeps the offer to undo through a change that fails and then works', async () => {
     let fails = false
     const { view } = await edit(

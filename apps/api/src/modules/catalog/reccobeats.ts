@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { CandidateSource, Deadline, SourceTrack, TrackFeatures } from './ports'
+import type { CandidateSource, Deadline, Features, SourceTrack, TrackFeatures, TrackLookup } from './ports'
 
 export const RECCOBEATS_URL = 'https://api.reccobeats.com/v1'
 
@@ -63,7 +63,28 @@ function pause(ms: number, signal: AbortSignal) {
   })
 }
 
-export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures {
+function sourceTrack(track: z.infer<typeof trackSchema>): SourceTrack {
+  return {
+    spotifyId: track.href,
+    title: track.trackTitle,
+    isrc: track.isrc ?? null,
+    durationMs: track.durationMs ?? null,
+    popularity: track.popularity,
+    artists: readable(artistSchema.omit({ id: true }), track.artists).map((artist) => ({
+      spotifyId: artist.href,
+      name: artist.name,
+    })),
+  }
+}
+
+const featuresOf = ({ tempo, key, mode, energy }: z.infer<typeof featuresSchema>): Features => ({
+  bpm: tempo ?? null,
+  key: key ?? null,
+  mode: mode ?? null,
+  energy: energy ?? null,
+})
+
+export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures & TrackLookup {
   let running = 0
   const queue: (() => void)[] = []
   /** Time until which ReccoBeats asked not to be called. */
@@ -120,22 +141,24 @@ export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures {
           `/artist/${encodeURIComponent(sourceId)}/track?size=${PAGE}&page=${page}`,
           deadline,
         )
-        for (const track of readable(trackSchema, content)) {
-          found.push({
-            spotifyId: track.href,
-            title: track.trackTitle,
-            isrc: track.isrc ?? null,
-            durationMs: track.durationMs ?? null,
-            popularity: track.popularity,
-            artists: readable(artistSchema.omit({ id: true }), track.artists).map((artist) => ({
-              spotifyId: artist.href,
-              name: artist.name,
-            })),
-          })
-        }
+        found.push(...readable(trackSchema, content).map(sourceTrack))
         if (page + 1 >= totalPages) break
       }
       return found
+    },
+
+    async track(ref, deadline) {
+      const { content } = await get(`/track?ids=${encodeURIComponent(ref)}`, deadline)
+      // By ISRC it answers with whichever release it has: one of another recording is not it.
+      const byId = /^[0-9A-Za-z]{22}$/.test(ref)
+      const found = readable(trackSchema, content).find((track) =>
+        byId ? track.href === ref : !track.isrc || track.isrc.toUpperCase() === ref.toUpperCase(),
+      )
+      if (!found) return null
+      // A track without audio data is one too.
+      const data = await get(`/audio-features?ids=${found.href}`, deadline)
+      const features = readable(featuresSchema, data.content).find((entry) => entry.href === found.href)
+      return { ...sourceTrack(found), features: features ? featuresOf(features) : null }
     },
 
     async features(trackIds, deadline) {
@@ -145,9 +168,7 @@ export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures {
         const entries = readable(featuresSchema, content)
         // A full batch without data is a failed answer, not tracks without data.
         if (!entries.length && ids.length === BATCH) throw new Error('A batch of audio features came back empty')
-        for (const { href, tempo, key, mode, energy } of entries) {
-          found.set(href, { bpm: tempo ?? null, key: key ?? null, mode: mode ?? null, energy: energy ?? null })
-        }
+        for (const entry of entries) found.set(entry.href, featuresOf(entry))
       }
       // A last, shorter batch may well be of tracks without data, but not all of them.
       if (trackIds.length && !found.size) throw new Error('The audio features came back empty')
