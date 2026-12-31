@@ -1776,6 +1776,15 @@ describe('opening a song from the graph', () => {
     expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe(entryId(2))
   })
 
+  it.each([
+    [true, 'none'],
+    [false, ''],
+  ])('wide %s: the open song takes the place of the panel', async (wide, display) => {
+    await onScreen(wide)
+
+    expect(document.querySelector<HTMLElement>('[data-summary]')!.style.display).toBe(display)
+  })
+
   it('on a narrow screen: the focus goes to the detail under its row', async () => {
     await onScreen(false)
 

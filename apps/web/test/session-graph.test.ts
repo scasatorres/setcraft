@@ -97,6 +97,25 @@ describe('the graph of the set', () => {
     expect(view.emitted('close')).toHaveLength(1)
   })
 
+  it('cancels the click that follows a tap, which would land on what the opening moved', () => {
+    const { slider } = graph()
+    const end = new Event('touchend', { bubbles: true, cancelable: true })
+
+    slider.element.dispatchEvent(end)
+
+    expect(end.defaultPrevented).toBe(true)
+  })
+
+  it('keeps the focus after a tap, without a click to give it', async () => {
+    const { view, slider } = graph()
+
+    await slider.trigger('pointerdown', { pointerType: 'touch', button: 0, clientX: 0, clientY: 0 })
+    await slider.trigger('pointerup', { pointerType: 'touch', button: 0, clientX: 0, clientY: 0 })
+
+    expect(view.emitted('open')).toEqual([['t0']])
+    expect(document.activeElement).toBe(slider.element)
+  })
+
   it.each(['altKey', 'ctrlKey', 'metaKey', 'shiftKey'])('leaves the arrows with %s to the browser', async (modifier) => {
     const { slider } = graph()
 
