@@ -640,6 +640,7 @@
       "pinnedStay": "Las fijadas se quedan.",
       "done": "Canciones cambiadas. Transiciones recalculadas.",
       "allPinned": "Todo está fijado: suelta alguna canción para regenerar.",
+      "allKept": "Todo está fijado o es imprescindible: suelta alguna canción fijada para regenerar.",
       "empty": "No queda nada que regenerar."
     },
     "ban": {
@@ -862,7 +863,7 @@
     "removed": "Has quitado {title}.",
     "title": "Imprescindibles",
     "hint": "Canciones que entran sí o sí. La app rellena el resto.",
-    "search": "Buscar en Spotify una canción",
+    "search": "Buscar una canción en Spotify",
     "placeholder": "Título o artista",
     "none": "No hay canciones con ese texto. Prueba con el título o el artista.",
     "chosen": "{n} imprescindibles elegidas | {n} imprescindible elegida | {n} imprescindibles elegidas",

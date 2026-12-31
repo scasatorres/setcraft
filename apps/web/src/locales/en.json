@@ -640,6 +640,7 @@
       "pinnedStay": "Pinned tracks stay.",
       "done": "Tracks changed. Transitions recalculated.",
       "allPinned": "Everything is pinned: unpin a track to regenerate.",
+      "allKept": "Everything is pinned or a must-have: unpin a track to regenerate.",
       "empty": "There is nothing left to regenerate."
     },
     "ban": {
@@ -862,7 +863,7 @@
     "removed": "You removed {title}.",
     "title": "Must-haves",
     "hint": "Tracks that are in for sure. The app fills the rest.",
-    "search": "Search Spotify for a track",
+    "search": "Find a track on Spotify",
     "placeholder": "Title or artist",
     "none": "No tracks match that. Try the title or the artist.",
     "chosen": "{n} must-haves chosen | {n} must-have chosen | {n} must-haves chosen",

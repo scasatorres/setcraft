@@ -450,7 +450,8 @@ function askRegenerate() {
 function nothingFree() {
   if (!entries.value.length) return 'set.regenerate.empty'
   // Releasing a pinned one frees something; a must-have cannot be released.
-  return mustHaves.value === entries.value.length ? 'set.regenerate.allMustHaves' : 'set.regenerate.allPinned'
+  if (mustHaves.value === entries.value.length) return 'set.regenerate.allMustHaves'
+  return mustHaves.value ? 'set.regenerate.allKept' : 'set.regenerate.allPinned'
 }
 
 const regenerate = () => editor.regenerate(() => regenerateDialog.value?.close())
