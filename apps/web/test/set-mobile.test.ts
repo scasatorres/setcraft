@@ -89,8 +89,10 @@ async function open({ wide = false, warned = true, from = '/' as string | null, 
   }))
   let answer: object = made(warned)
   let held = false
+  let over = false
   vi.stubGlobal('fetch', async (url: string) => {
     if (held && url === '/api/me') return new Promise<Response>(() => {})
+    if (over && url === '/api/me') return Response.json({ error: 'session_expired' }, { status: 401 })
     return Response.json(url === '/api/me' ? { role: 'member' } : url === '/api/sets' ? { sets: [] } : answer)
   })
   const pinia = createPinia()
@@ -128,7 +130,9 @@ async function open({ wide = false, warned = true, from = '/' as string | null, 
   const answers = (next: object) => (answer = next)
   /** From now on the server does not answer about the session. */
   const holdSession = () => (held = true)
-  return { view, router, pinia, $, url, click, back, key, openSong, shows, resize, answers, holdSession }
+  /** From now on the session is over. */
+  const endSession = () => (over = true)
+  return { view, router, pinia, $, url, click, back, key, openSong, shows, resize, answers, holdSession, endSession }
 }
 
 const song = (n: number) => `${set}?cancion=${entryId(n)}`
@@ -347,6 +351,18 @@ describe('the song deck with a slow server', () => {
     expect(url()).toBe(song(1))
     expect(opened()).toEqual([entryId(1)])
     expect(document.activeElement).toBe($('[data-deck-step="1"]'))
+  })
+})
+
+describe('the song deck with the session over', () => {
+  it('goes to the access screen after opening a song', async () => {
+    const { url, openSong, endSession } = await open()
+    endSession()
+
+    await openSong(0)
+    await flushPromises()
+
+    expect(url()).toBe('/entrar')
   })
 })
 
