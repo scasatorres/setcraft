@@ -62,12 +62,15 @@ const markNodes = (page: Page) =>
 const still = (page: Page) =>
   page.evaluate(() => {
     const nodes = [...document.querySelectorAll('li[data-entry], [data-detail], [data-detail] [data-action]')]
-    const column = document.querySelector('[data-detail]')!.closest('section')!
+    // The box of the column that scrolls, when it has to.
+    let column = document.querySelector('[data-detail]')!.parentElement!
+    while (!/auto|scroll/.test(getComputedStyle(column).overflowY) && column !== document.body) column = column.parentElement!
     return {
       kept: nodes.filter((n) => (n as Element & { kept?: boolean }).kept).length,
       all: nodes.length,
       page: window.scrollY,
       column: column.scrollTop,
+      scroller: column.tagName,
       focus: document.activeElement?.getAttribute('data-action'),
       top: Math.round(document.querySelector('[data-detail] [data-action="pin"]')!.getBoundingClientRect().top),
     }
@@ -82,7 +85,8 @@ for (const size of SIZES) {
     await pin.focus()
     const count = await markNodes(page)
     const before = await still(page)
-    expect(before).toMatchObject({ kept: count, all: count, focus: 'pin' })
+    // Below 64rem the detail is in the list, which the page scrolls.
+    expect(before).toMatchObject({ kept: count, all: count, focus: 'pin', scroller: size.width < 1024 ? 'BODY' : 'DIV' })
     const patches = await holdPatches(page, id)
 
     await page.keyboard.press('Space')
@@ -221,8 +225,8 @@ test('crossing the breakpoint keeps the detail of the same track and the focus',
     await page.setViewportSize(size)
     await expect(anyDetail(page)).toHaveCount(1)
     await expect(detailOf(page, t[3]!)).toBeVisible()
-    const inList = await detailOf(page, t[3]!).evaluate((a) => !!a.closest('li[data-entry]'))
-    expect(inList).toBe(size === PHONE)
+    // It moves a moment after the resize: wait for it, it is visible in both places.
+    await expect.poll(() => detailOf(page, t[3]!).evaluate((a) => !!a.closest('li[data-entry]'))).toBe(size === PHONE)
     await expect.soft(pin, `focus at ${size.width}`).toBeFocused()
   }
 })

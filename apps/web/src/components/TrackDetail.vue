@@ -161,32 +161,36 @@ function onKey(event: KeyboardEvent) {
       </span>
     </p>
 
-    <div class="flex flex-col gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <!-- The gap leaves room for the focus ring of the switch. -->
-        <div class="flex flex-col gap-1.5">
-          <SwitchControl
-            data-action="pin"
-            :label="t('set.detail.pin')"
-            :model-value="entry.pinned"
-            :aria-describedby="helpId"
-            :aria-disabled="editing"
-            @update:model-value="emit('pin', $event)"
-          />
-          <p :id="helpId" class="text-12 leading-tight text-muted">{{ t('set.detail.pinHelp') }}</p>
-        </div>
-        <button
-          type="button"
-          data-action="alternatives"
-          class="btn btn-line"
-          aria-haspopup="dialog"
+    <!-- On a low desktop window the link joins the row above, if it fits: the panel does not scroll. -->
+    <div class="flex flex-wrap items-start justify-between gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2">
+      <!-- The gap leaves room for the focus ring of the switch. -->
+      <div class="flex flex-col gap-1.5">
+        <SwitchControl
+          data-action="pin"
+          :label="t('set.detail.pin')"
+          :model-value="entry.pinned"
+          :aria-describedby="helpId"
           :aria-disabled="editing"
-          @click="emit('alternatives')"
-        >
-          {{ t('set.detail.alternatives') }}
-        </button>
+          @update:model-value="emit('pin', $event)"
+        />
+        <p :id="helpId" class="text-12 leading-tight text-muted">{{ t('set.detail.pinHelp') }}</p>
       </div>
-      <a :href="entry.url" rel="noreferrer" class="btn btn-line" :aria-label="t('set.openOf', { title: entry.title })">
+      <button
+        type="button"
+        data-action="alternatives"
+        class="btn btn-line"
+        aria-haspopup="dialog"
+        :aria-disabled="editing"
+        @click="emit('alternatives')"
+      >
+        {{ t('set.detail.alternatives') }}
+      </button>
+      <a
+        :href="entry.url"
+        rel="noreferrer"
+        class="btn btn-line basis-full [@media(width>=64rem)_and_(34rem<=height<52rem)]:basis-auto"
+        :aria-label="t('set.openOf', { title: entry.title })"
+      >
         {{ t('set.open') }}
       </a>
     </div>

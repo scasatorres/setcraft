@@ -19,6 +19,8 @@ const props = defineProps<{
   exported: SetExport
   /** A change to the set is on its way: it is not exported yet. */
   busy: boolean
+  /** Something else is in its place: what is merely true of the playlist is not said. */
+  covered?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -223,12 +225,16 @@ const actions = computed<SetMenuItem[]>(() => {
   return url.value ? [action('open'), action('update')] : [action('export')]
 })
 
+// What is on its way, or went wrong, is said all the same.
+const resting = computed(() => props.covered && !sending.value && (!notice.value || notice.value === 'exported'))
+
 defineExpose({ actions, sending, perform })
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div ref="box" tabindex="-1" class="flex flex-col gap-2" data-export-status>
+  <!-- Resting, it takes no room, not even a gap; its dialogs still open. -->
+  <div :class="resting ? 'contents' : 'flex flex-col gap-2'">
+    <div v-show="!resting" ref="box" tabindex="-1" class="flex flex-col gap-2" data-export-status>
       <div v-if="sending" role="status" class="flex flex-col gap-1">
         <strong>{{ t('set.export.sending', tracks) }}</strong>
         <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.export.progress')" />
