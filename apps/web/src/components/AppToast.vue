@@ -188,7 +188,7 @@ const actionClass = 'btn shrink-0 bg-on-solid text-13 text-solid focus-visible:o
           @pointerdown="down"
           @pointermove="move"
         >
-          <span v-if="shown.kind === 'progress'" aria-hidden="true" class="size-4.5 shrink-0 animate-spin rounded-full border-3 border-current border-r-transparent" />
+          <span v-if="shown.kind === 'progress'" aria-hidden="true" class="size-4.5 shrink-0 motion-safe:animate-spin rounded-full border-3 border-current border-r-transparent" />
           <span v-else-if="shown.kind !== 'done'" aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full bg-alert text-on-alert">
             <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 7v6M12 17h.01" /></svg>
           </span>

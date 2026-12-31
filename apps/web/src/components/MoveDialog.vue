@@ -53,7 +53,7 @@ defineExpose({ open })
   <AppDialog ref="dialog" :title="moving ? t('set.edit.toPhase.title', { title: moving.title }) : ''">
     <form v-if="moving && present" class="flex flex-col gap-4" @submit.prevent="confirm">
       <fieldset class="flex flex-col gap-1">
-        <legend class="text-sm font-strong">{{ t('set.edit.toPhase.phase') }}</legend>
+        <legend class="text-13 font-strong">{{ t('set.edit.toPhase.phase') }}</legend>
         <label v-for="other in others" :key="other.index" class="flex min-h-11 cursor-pointer items-center gap-3">
           <input v-model="phase" type="radio" name="phase" :value="other.index" class="size-5 shrink-0 accent-ink" />
           <span class="min-w-0 flex-1">{{ t(`phases.${other.key}`) }}</span>
@@ -61,7 +61,7 @@ defineExpose({ open })
         </label>
       </fieldset>
       <div class="flex flex-col gap-1">
-        <label :for="`${id}-position`" class="text-sm font-strong">{{ t('set.edit.toPhase.position') }}</label>
+        <label :for="`${id}-position`" class="text-13 font-strong">{{ t('set.edit.toPhase.position') }}</label>
         <select :id="`${id}-position`" v-model="where" name="position" class="h-11 w-full [-webkit-appearance:menulist-button] rounded-lg border border-line bg-surface px-3">
           <option value="start">{{ t('set.edit.toPhase.start') }}</option>
           <option value="end">{{ t('set.edit.toPhase.end') }}</option>

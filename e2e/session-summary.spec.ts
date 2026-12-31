@@ -255,7 +255,8 @@ test('tabs by keyboard with a visible focus, and the items open their songs', as
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY')
   await page.keyboard.press('Escape')
   await expect(detailOf(page, name)).toHaveCount(0)
-  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY')
+  // On a phone the focus comes back once the history has gone back.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY')
   await expect(tab(page, 0)).toHaveAttribute('aria-selected', 'true')
 })
 

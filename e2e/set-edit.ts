@@ -115,9 +115,12 @@ export async function openCard(card: Locator) {
   const head = card.locator('[data-phase-head]')
   // On a phone, a phase with its song open has the head of the deck: it is open already.
   const deck = card.locator('[data-deck-head]')
-  await expect(head.or(deck)).toBeVisible()
-  if (await deck.count()) return
-  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+  // The head may turn into that of the deck while being read, with the song still opening.
+  await expect(async () => {
+    await expect(head.or(deck)).toBeVisible({ timeout: 1000 })
+    if (await deck.count()) return
+    if ((await head.getAttribute('aria-expanded', { timeout: 1000 })) !== 'true') await head.click({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
 }
 
 /** How many match on screen, adding up what each phase shows once open. */

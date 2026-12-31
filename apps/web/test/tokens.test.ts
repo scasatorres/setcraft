@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // The colours the current screens paint, by the names they use, checked against WCAG AA.
@@ -38,28 +38,28 @@ function contrast(a: Rgb, b: Rgb) {
 
 describe.each(Object.entries(themes))('%s theme', (_, tokens) => {
   const color = (name: string) => colorOf(tokens, name)
-  const grounds = ['booth', 'deck']
+  const grounds = ['canvas', 'surface']
 
-  it.each(['ink', 'muted', 'neon', 'up', 'down', 'warn'])('reads %s as text', (name) => {
+  it.each(['ink', 'muted', 'solid', 'danger', 'warn'])('reads %s as text', (name) => {
     for (const ground of grounds) expect(contrast(color(name), color(ground))).toBeGreaterThanOrEqual(4.5)
   })
 
   // With the strength of their hover, the weakest of the two states.
   it.each([
-    ['neon', 0.85],
+    ['solid', 0.85],
     ['warn', 0.8],
-    ['down', 0.85],
+    ['danger', 0.85],
   ])('reads the text on a %s fill, also on hover', (fill, hover) => {
     for (const ground of grounds) {
-      expect(contrast(color('booth'), mix(color(fill), color(ground), hover))).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(color('canvas'), mix(color(fill), color(ground), hover))).toBeGreaterThanOrEqual(4.5)
     }
   })
 
-  it.each(['neon', 'warn'])('reads %s on its own tint', (name) => {
+  it.each(['solid', 'warn'])('reads %s on its own tint', (name) => {
     for (const ground of grounds) expect(contrast(color(name), mix(color(name), color(ground), 0.1))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it.each(['line', 'ink', 'warm', 'rise', 'known', 'peak', 'close'])('tells %s apart from the ground', (name) => {
+  it.each(['line', 'ink', 'phase-warm', 'phase-rise', 'phase-known', 'phase-peak', 'phase-close'])('tells %s apart from the ground', (name) => {
     for (const ground of grounds) expect(contrast(color(name), color(ground))).toBeGreaterThanOrEqual(3)
   })
 })
@@ -85,4 +85,14 @@ it('hovers buttons with a veil that stays translucent without transparencies', (
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   expect(css).toMatch(/--veil: color-mix\(in srgb, var\(--ink\) \d%, transparent\)/)
   expect(css).toContain('background-image: linear-gradient(var(--veil), var(--veil))')
+})
+
+it('names no colour the old way, neither in the styles nor in the screens', () => {
+  const src = new URL('../src/', import.meta.url)
+  const old = 'booth|deck|raise|edge|neon|up|down|warm|rise|known|peak|close'
+  const used = new RegExp(
+    `--color-(${old})\\b|(?<![\\w-])(bg|text|border|border-[tblrxy]|ring|outline|fill|stroke|accent)-(${old})(?![\\w-])`,
+  )
+  const files = (readdirSync(src, { recursive: true }) as string[]).filter((file) => /\.(vue|ts|css)$/.test(file))
+  expect(files.filter((file) => used.test(readFileSync(new URL(file, src), 'utf8')))).toEqual([])
 })

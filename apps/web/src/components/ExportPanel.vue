@@ -241,7 +241,7 @@ defineExpose({ actions, sending, perform })
     <div v-show="!resting" ref="box" tabindex="-1" class="flex flex-col gap-2 empty:not-focus:hidden" data-export-status>
       <div v-if="sending" role="status" class="flex flex-col gap-1">
         <strong>{{ t('set.export.sending', tracks) }}</strong>
-        <progress class="h-2.5 w-full accent-neon" :aria-label="t('set.export.progress')" />
+        <progress class="h-2.5 w-full accent-solid" :aria-label="t('set.export.progress')" />
       </div>
       <template v-else>
         <Teleport v-if="notice === 'exported'" :to="exportedTo" :disabled="!exportedTo">
@@ -253,29 +253,29 @@ defineExpose({ actions, sending, perform })
         <SetLine v-else-if="notice === 'gone'" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')" />
         <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="withIncomplete(t('set.export.permission.text'))">
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
-          <p v-if="loginFailure" role="alert" class="text-sm text-down">{{ t(`access.states.${loginFailure}.text`) }}</p>
+          <p v-if="loginFailure" role="alert" class="text-13 text-danger">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>
         <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text" />
       </template>
     </div>
-    <p v-if="!tracks" id="nothing-to-export" class="text-sm text-muted">{{ t('set.export.empty.text') }}</p>
+    <p v-if="!tracks" id="nothing-to-export" class="text-13 text-muted">{{ t('set.export.empty.text') }}</p>
 
     <AppDialog ref="exportDialog" :title="t('set.export.open')">
       <form class="flex flex-col gap-4" novalidate data-export-form @submit.prevent="create">
         <p>{{ [t('set.export.creates', tracks), gapsText].filter(Boolean).join(' ') }}</p>
         <div class="flex flex-col gap-1">
-          <label for="playlist-name" class="font-semibold">{{ t('set.export.name') }}</label>
+          <label for="playlist-name" class="font-strong">{{ t('set.export.name') }}</label>
           <input
             id="playlist-name"
             ref="nameField"
             v-model="playlistName"
             type="text"
             autocomplete="off"
-            class="min-h-11 w-full rounded-lg border border-line bg-booth px-3 aria-invalid:border-down"
+            class="min-h-11 w-full rounded-lg border border-line bg-canvas px-3 aria-invalid:border-danger"
             :aria-invalid="invalidName"
             :aria-describedby="invalidName ? 'playlist-name-error' : undefined"
           />
-          <p v-if="invalidName" id="playlist-name-error" role="alert" class="text-sm text-down">{{ t('set.rename.invalid') }}</p>
+          <p v-if="invalidName" id="playlist-name-error" role="alert" class="text-13 text-danger">{{ t('set.rename.invalid') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary">{{ t('set.export.confirm') }}</button>

@@ -32,7 +32,7 @@ defineExpose({ open: () => dialog.value?.open(), close: () => dialog.value?.clos
 <template>
   <AppDialog ref="dialog" :title="entry?.title ?? ''">
     <template v-if="entry">
-      <p class="text-sm text-muted wrap-anywhere">
+      <p class="text-13 text-muted wrap-anywhere">
         {{ [entry.artists.join(', '), entry.bpm !== null && `${Math.round(entry.bpm)} BPM`, entry.camelot].filter(Boolean).join(', ') }}
       </p>
       <ul class="flex flex-col gap-1.5">

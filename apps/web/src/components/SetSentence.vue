@@ -24,7 +24,7 @@ const { t } = useI18n()
   <div class="flex flex-col lg:gap-3">
     <!-- A sentence of each language with its holes: the order of the words is its own. -->
     <div class="flex flex-1 items-center">
-      <i18n-t keypath="create.sentence" tag="p" scope="global" data-sentence class="text-24 leading-(--lh-sentence) font-strong tracking-title wrap-anywhere lg:text-44 lg:leading-(--lh-sentence-wide)">
+      <i18n-t keypath="create.sentence" tag="p" scope="global" data-sentence data-morph="title" class="text-24 leading-(--lh-sentence) font-strong tracking-title wrap-anywhere lg:text-44 lg:leading-(--lh-sentence-wide)">
         <template v-for="slot in slots" :key="slot" #[slot]>
           <button
             type="button"
