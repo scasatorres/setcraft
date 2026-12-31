@@ -625,6 +625,7 @@
       "pinnedStay": "Pinned tracks stay.",
       "done": "Tracks changed. Transitions recalculated.",
       "allPinned": "Everything is pinned: unpin a track to regenerate.",
+      "allKept": "Everything is pinned or a must-have: unpin a track to regenerate.",
       "empty": "There is nothing left to regenerate."
     },
     "ban": {

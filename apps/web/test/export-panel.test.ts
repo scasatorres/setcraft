@@ -361,6 +361,17 @@ describe('one place for each action of a set', () => {
     expect(view.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0)
   })
 
+  it('does not say everything is pinned when some of it is a must-have', async () => {
+    const mixed = { ...detail().phases[0]!, entries: [{ ...track(0), pinned: true }, { ...track(1), mustHave: true }] }
+    const { view } = await open([], [detail({ phases: [mixed] })])
+    const item = view.get('[data-set-action="regenerate"]')
+
+    expect(item.attributes('aria-disabled')).toBe('true')
+    expect(view.get(`[id="${item.attributes('aria-describedby')}"]`).text()).toBe(
+      'Todo está fijado o es imprescindible: suelta alguna canción fijada para regenerar.',
+    )
+  })
+
   it('narrow: after exporting, the focus is back on the dots', async () => {
     narrow()
     const page = await open([ok(true)])

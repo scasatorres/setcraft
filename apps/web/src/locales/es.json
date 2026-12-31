@@ -625,6 +625,7 @@
       "pinnedStay": "Las fijadas se quedan.",
       "done": "Canciones cambiadas. Transiciones recalculadas.",
       "allPinned": "Todo está fijado: suelta alguna canción para regenerar.",
+      "allKept": "Todo está fijado o es imprescindible: suelta alguna canción fijada para regenerar.",
       "empty": "No queda nada que regenerar."
     },
     "ban": {
