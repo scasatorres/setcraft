@@ -844,7 +844,7 @@
     "removed": "Has quitado {title}.",
     "title": "Imprescindibles",
     "hint": "Canciones que entran sí o sí. La app rellena el resto.",
-    "search": "Buscar en Spotify una canción",
+    "search": "Buscar una canción en Spotify",
     "placeholder": "Título o artista",
     "none": "No hay canciones con ese texto. Prueba con el título o el artista.",
     "chosen": "{n} imprescindibles elegidas | {n} imprescindible elegida | {n} imprescindibles elegidas",

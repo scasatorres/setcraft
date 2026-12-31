@@ -33,6 +33,22 @@ createServer((request, response) => {
     if (url.pathname === '/v1/artist') {
       return json(200, { content: url.searchParams.get('ids').split(',').map(artist) })
     }
+    // Any track asked for by its Spotify ID exists, at 126 BPM; an ISRC finds nothing.
+    if (url.pathname === '/v1/track') {
+      const ref = url.searchParams.get('ids')
+      if (!/^[0-9A-Za-z]{22}$/.test(ref)) return json(200, { content: [] })
+      numbers.set(ref, 8)
+      return json(200, {
+        content: [{
+          trackTitle: `Pedida ${ref.slice(0, 4)}`,
+          href: link('track', ref),
+          artists: [artist(trackId(ref, 'author'))],
+          isrc: null,
+          durationMs: 240000,
+          popularity: 50,
+        }],
+      })
+    }
     if (url.pathname === '/v1/audio-features') {
       return json(200, { content: url.searchParams.get('ids').split(',').flatMap(features) })
     }
