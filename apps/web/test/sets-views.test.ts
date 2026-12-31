@@ -1171,6 +1171,28 @@ describe('editing a set', () => {
     expect(focused()).toBe('Más acciones para First')
   })
 
+  it('still opens after the track it last moved leaves the set', async () => {
+    const without = structuredClone(made)
+    without.phases[0]!.entries.shift()
+    const { view } = await edit(() => Response.json({ ...without, revision: 1 }))
+    const warned = vi.spyOn(console, 'warn')
+
+    await openTrack(view, 'First')
+    await click(control(view, 'Más acciones para First'))
+    await click(button(view, 'Mover a otra fase'))
+    await click(button(view, 'Cancelar'))
+    await click(control(view, 'Más acciones para First'))
+    await click(button(view, 'Quitar de esta sesión'))
+    await openTrack(view, 'Second')
+    await click(control(view, 'Más acciones para Second'))
+    await click(button(view, 'Mover a otra fase'))
+
+    expect(view.get('dialog[open] h2').text()).toBe('Mover «Second»')
+    expect(view.find('dialog[open] form').exists()).toBe(true)
+    // A render that throws is only warned of.
+    expect(warned).not.toHaveBeenCalled()
+  })
+
   it('names the phase a step from the menu goes into', async () => {
     const { view } = await edit(vi.fn())
 

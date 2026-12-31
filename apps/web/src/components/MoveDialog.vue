@@ -5,9 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { placeOf, type Place, type TrackEntry } from '../entries'
 import AppDialog from './AppDialog.vue'
 
-/** Moving a track to the start or the end of another phase. */
 // The phases as they are now: "Deshacer" can change them with the dialog open.
 const props = defineProps<{ phases: SetDetail['phases'] }>()
+/** Moving a track to the start or the end of another phase. */
 const emit = defineEmits<{ confirm: [id: string, place: Place] }>()
 
 const { t } = useI18n()
@@ -16,6 +16,9 @@ const dialog = useTemplateRef('dialog')
 const moving = ref<TrackEntry | null>(null)
 const chosen = ref(0)
 const where = ref<'start' | 'end'>('start')
+
+// It can leave the set afterwards: removed, banned or replaced.
+const present = computed(() => props.phases.some((p) => p.entries.some((entry) => entry.id === moving.value?.id)))
 
 const others = computed(() => {
   const own = placeOf(props.phases, moving.value!.id).phase
@@ -48,7 +51,7 @@ defineExpose({ open })
 
 <template>
   <AppDialog ref="dialog" :title="moving ? t('set.edit.toPhase.title', { title: moving.title }) : ''">
-    <form v-if="moving" class="flex flex-col gap-4" @submit.prevent="confirm">
+    <form v-if="moving && present" class="flex flex-col gap-4" @submit.prevent="confirm">
       <fieldset class="flex flex-col gap-1">
         <legend class="text-sm font-strong">{{ t('set.edit.toPhase.phase') }}</legend>
         <label v-for="other in others" :key="other.index" class="flex min-h-11 cursor-pointer items-center gap-3">
