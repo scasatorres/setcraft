@@ -91,13 +91,16 @@ const description = computed(() => {
 
 const probe = ref<string | null>(null)
 const indexOf = (id: string | null) => columns.value.findIndex((column) => column.entry.id === id)
-/** What is marked: the one looked at or, else, the open song. */
-const marked = computed(() => {
-  const at = indexOf(probe.value)
-  return at >= 0 ? at : indexOf(props.openId)
-})
 /** Where the arrows go on from, kept after the tooltip is gone: the last one gone to or opened. */
 const kept = ref<string | null>(null)
+const focused = ref(false)
+/** What is marked: the one looked at; else where the focused slider is, or the open song. */
+const marked = computed(() => {
+  const at = indexOf(probe.value)
+  if (at >= 0) return at
+  const from = focused.value ? indexOf(kept.value) : -1
+  return from >= 0 ? from : indexOf(props.openId)
+})
 watch(
   () => props.openId,
   (id) => {
@@ -356,7 +359,8 @@ function onCancel() {
           @pointercancel="onCancel"
           @touchend="onTouchEnd"
           @pointerleave="pressed || look(null)"
-          @blur="look(null)"
+          @focus="focused = true"
+          @blur="focused = false; look(null)"
         />
         <!-- On a phone it hangs below: a finger would cover it. -->
         <p

@@ -386,12 +386,11 @@ onMounted(async () => {
       </div>
 
       <!-- On a desktop window the two columns share its height: the page does not scroll. On a low
-           one it does, and the column of the graph stays in sight, scrolling on its own with a song open. -->
+           one it does, and the column of the graph stays in sight, scrolling on its own. -->
       <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:gap-4 fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)] fit:items-stretch">
         <!-- The room for the focus rings of what scrolls in it is its own: nothing sticks out sideways. -->
         <section
-          class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 short:sticky short:top-4 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
-          :class="openId && 'scrollbar-slim short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0'"
+          class="flex min-w-0 flex-col gap-4 fit:-mx-1.5 fit:min-h-0 fit:px-1.5 scrollbar-slim short:sticky short:top-4 short:-m-1.5 short:max-h-[calc(100dvh-var(--sp-20))] short:overflow-y-auto short:p-1.5 short:*:shrink-0 [@media(width>=64rem)_and_(34rem<=height<46rem)]:gap-2"
           :aria-label="t('set.summaryLabel')"
         >
           <SetLine

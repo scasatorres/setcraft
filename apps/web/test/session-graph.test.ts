@@ -151,6 +151,20 @@ describe('the graph of the set', () => {
     expect(value(slider)[0]).toBe('3')
   })
 
+  it('draws the cursor where the focused slider is, and on the open song without focus', async () => {
+    const { view, slider } = graph({ openId: 't0' })
+    const cursor = () => view.find('[data-graph-cursor]').attributes('style')
+    const open = cursor()
+
+    await slider.trigger('keydown', { key: 'ArrowRight' })
+    await slider.trigger('blur')
+    expect(cursor()).toBe(open)
+
+    await slider.trigger('focus')
+    expect(cursor()).not.toBe(open)
+    expect(value(slider)[0]).toBe('2')
+  })
+
   it('goes to the song opened elsewhere, and a passing pointer does not move it', async () => {
     const { view, slider } = graph()
     await slider.trigger('keydown', { key: 'ArrowRight' })

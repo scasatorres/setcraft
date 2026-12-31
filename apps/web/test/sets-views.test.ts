@@ -1769,17 +1769,17 @@ describe('the corrections of the account', () => {
 
 describe('opening a song from the graph', () => {
   // happy-dom lays nothing out: what is checked is what the low desktop window is given.
-  it('keeps the column of the graph in sight on a low desktop window, scrolling with a song open', async () => {
+  it('keeps the column of the graph in sight on a low desktop window, scrolling on its own', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
     const { view } = await open(`/sesiones/${id}`, () => Response.json(detail))
-    const column = () => view.get('section[aria-label="Resumen"]').classes()
-    expect(column()).toEqual(expect.arrayContaining(['short:sticky', 'short:top-4']))
-    expect(column()).not.toContain('short:overflow-y-auto')
-
-    await view.get('[role="slider"]').trigger('keydown', { key: 'Enter' })
-    await flushPromises()
-
-    expect(column()).toEqual(expect.arrayContaining(['short:max-h-[calc(100dvh-var(--sp-20))]', 'short:overflow-y-auto']))
+    expect(view.get('section[aria-label="Resumen"]').classes()).toEqual(
+      expect.arrayContaining([
+        'short:sticky',
+        'short:top-4',
+        'short:max-h-[calc(100dvh-var(--sp-20))]',
+        'short:overflow-y-auto',
+      ]),
+    )
   })
 
   async function onScreen(wide: boolean) {
