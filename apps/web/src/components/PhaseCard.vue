@@ -21,9 +21,11 @@ const props = defineProps<{
   over: boolean
   /** Nothing is dragged meanwhile. */
   disabled: boolean
+  /** On a phone, the song open as a deck: it takes the place of the list. */
+  deck?: { id: string; position: number; total: number } | null
 }>()
 
-const emit = defineEmits<{ toggle: []; dragStart: [item: HTMLElement]; drop: [id: string, place: Place, cancelled: boolean] }>()
+const emit = defineEmits<{ close: []; toggle: []; dragStart: [item: HTMLElement]; drop: [id: string, place: Place, cancelled: boolean] }>()
 
 const { t } = useI18n()
 const listId = useId()
@@ -89,6 +91,8 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       // The copy under a finger goes on the body: the card's blur would shift it and a closed list hide it.
       fallbackOnBody: true,
       disabled: value,
+      // On a phone the page advances before the finger reaches the bottom bar.
+      scrollSensitivity: matchMedia('(min-width: 64rem)').matches ? 30 : 112,
       onStart: (event) => {
         const { item } = event
         origin = item.nextSibling
@@ -118,12 +122,28 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       // one takes what its songs need and, from there on, its list scrolls.
       open
         ? 'border-y-line border-r-line fit:min-h-32 fit:[flex:var(--minutes)_1_auto]'
-        : 'fit:min-h-13 fit:overflow-clip fit:[container-type:size] fit:[flex:var(--minutes)_1_0px]',
+        : 'max-lg:[flex:var(--minutes)_1_0px] fit:min-h-13 fit:overflow-clip fit:[container-type:size] fit:[flex:var(--minutes)_1_0px]',
       over && !open && 'outline-3 -outline-offset-3 outline-ink outline-dashed',
     ]"
     :style="{ '--minutes': read.minutes }"
   >
-    <h3 :class="!open && 'fit:h-full'">
+    <div v-if="deck" data-deck-head class="flex min-h-14 items-center gap-2 pt-1.5 pr-1.5 pl-3">
+      <h3 class="min-w-0 flex-1 text-17 font-strong leading-tight tracking-title">{{ t(`phases.${phase.key}`) }}</h3>
+      <span class="text-13 text-muted tabular-nums">{{ t('set.deck.at', { n: deck.position, total: deck.total }) }}</span>
+      <button
+        type="button"
+        data-action="close"
+        class="btn btn-line w-11 shrink-0 px-0"
+        :aria-label="t('set.detail.close')"
+        @click="emit('close')"
+        @keydown.esc="emit('close')"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </div>
+    <h3 v-else :class="!open && 'max-lg:flex max-lg:flex-1 max-lg:flex-col fit:h-full'">
       <button
         ref="head"
         type="button"
@@ -132,7 +152,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
         :class="
           open
             ? 'cursor-default'
-            : 'cursor-pointer fit:h-full fit:justify-center fit:py-1 fit:[@container(height<76px)]:flex-row fit:[@container(height<76px)]:flex-wrap fit:[@container(height<76px)]:content-center fit:[@container(height<76px)]:items-center fit:[@container(height<76px)]:gap-x-3 fit:[@container(height<76px)]:gap-y-0'
+            : 'cursor-pointer max-lg:min-h-19 max-lg:flex-1 max-lg:justify-center fit:h-full fit:justify-center fit:py-1 fit:[@container(height<76px)]:flex-row fit:[@container(height<76px)]:flex-wrap fit:[@container(height<76px)]:content-center fit:[@container(height<76px)]:items-center fit:[@container(height<76px)]:gap-x-3 fit:[@container(height<76px)]:gap-y-0'
         "
         :aria-expanded="open"
         :aria-controls="listId"
@@ -167,7 +187,7 @@ const vSortable: ObjectDirective<HTMLElement, boolean> = {
       <li v-if="!phase.entries.length" class="grid min-h-11 place-items-center rounded-row border-2 border-dashed border-line px-2 py-2 text-13">
         {{ t('set.edit.emptyPhase') }}
       </li>
-      <li v-for="(entry, index) in phase.entries" :key="entry.id" :data-entry="entry.id" class="list-none">
+      <li v-for="(entry, index) in phase.entries" v-show="!deck || deck.id === entry.id" :key="entry.id" :data-entry="entry.id" class="min-w-0 list-none">
         <slot :entry="entry" :index="index" />
       </li>
     </ol>

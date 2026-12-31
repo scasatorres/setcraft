@@ -23,7 +23,7 @@ watchEffect(() => {
 
 <template>
   <!-- Nothing until the first route is resolved, so the header does not change under the eyes. -->
-  <div v-if="route.matched.length" class="flex min-h-dvh flex-col" :class="{ 'fit:h-dvh': fit || still }">
+  <div v-if="route.matched.length" data-app class="flex min-h-dvh flex-col" :class="{ 'fit:h-dvh': fit || still }">
     <!-- As wide as the window, the same on every screen; the screens keep their column. -->
     <AppHeader />
     <!-- Here, so that Tab goes on from it to the page. -->

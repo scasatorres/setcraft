@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { CAMELOT_KEYS, type Artist, type SetDetail } from '@setcraft/shared'
-import { computed, ref, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { analyse } from '../analysis'
 import { phaseColor } from '../phases'
+import { slideIn, useSwipe } from '../useSwipe'
 import { useTransitionText } from '../useTransitionText'
 
 /**
@@ -17,6 +18,8 @@ const props = defineProps<{
   /** How long each song of the set lasts. */
   minutes: number
   allowRepeated: boolean | undefined
+  /** On a phone the tabs are also changed with a swipe. */
+  swipeable?: boolean
 }>()
 
 /** `from` is what was pressed, to give it the focus back. */
@@ -58,6 +61,22 @@ function onKey(event: KeyboardEvent) {
   tab.value = IDS[(next + IDS.length) % IDS.length]!
   list.value?.querySelector<HTMLElement>(`[data-tab="${tab.value}"]`)?.focus()
 }
+
+const pages = useTemplateRef<HTMLElement>('pages')
+const at = computed(() => IDS.indexOf(tab.value))
+const { dx, on: swipe } = useSwipe({
+  enabled: () => !!props.swipeable,
+  can: (by) => !!IDS[at.value + by],
+  go: async (by) => {
+    tab.value = IDS[at.value + by]!
+    await nextTick()
+    slideIn(pages.value?.querySelector<HTMLElement>(`[data-page="${tab.value}"]`), by)
+  },
+})
+/** While it is held, the tab and its neighbours go along with the finger. */
+const beside = (index: number) => !!dx.value && Math.abs(index - at.value) === 1
+const follows = (index: number) =>
+  dx.value && Math.abs(index - at.value) <= 1 ? { transform: `translateX(calc(${(index - at.value) * 100}% + ${dx.value}px))` } : undefined
 
 const phaseName = (key: SetDetail['phases'][number]['key']) => t(`phases.${key}`)
 
@@ -161,9 +180,15 @@ const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
     </div>
 
     <!-- On a desktop all five share one cell: the panel is as tall as the longest, whichever shows. -->
-    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]">
+    <div
+      ref="pages"
+      data-pages
+      class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]"
+      :class="swipeable && 'touch-pan-y touch-pinch-zoom overflow-hidden'"
+      v-on="swipeable ? swipe : {}"
+    >
       <div
-        v-for="id in IDS"
+        v-for="(id, index) in IDS"
         :id="`${uid}-page-${id}`"
         :key="id"
         role="tabpanel"
@@ -172,7 +197,8 @@ const mark = 'mt-0.5 grid size-5 shrink-0 place-items-center text-12 font-heavy'
         :tabindex="tab === id ? 0 : undefined"
         :inert="tab !== id"
         class="scrollbar-slim col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col gap-2 rounded-b-card p-3 focus-visible:-outline-offset-3 fit:overflow-y-auto [@media(height<880px)]:gap-1.5 [@media(height<880px)]:p-2"
-        :class="tab !== id && 'invisible max-lg:hidden'"
+        :class="[tab !== id && !beside(index) && 'invisible max-lg:hidden', !dx && 'transition-transform duration-(--dur-320) ease-spring']"
+        :style="follows(index)"
       >
         <h2 class="sr-only">{{ t(`set.tabs.${id}.title`) }}</h2>
 

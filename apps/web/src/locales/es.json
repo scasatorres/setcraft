@@ -393,6 +393,22 @@
     "splitTap": "Toca una fase para ajustarla."
   },
   "set": {
+    "pages": {
+      "label": "Páginas de la sesión",
+      "phases": "Fases y canciones",
+      "analysis": "Análisis",
+      "analysisToReview": "Análisis, {n} por revisar",
+      "analysisShown": "Análisis de la sesión",
+      "backToAnalysis": "Volver a Análisis"
+    },
+    "backToList": "Volver a Sesiones",
+    "deck": {
+      "role": "carrusel",
+      "label": "Canción {n} de {total}. Desliza o usa las flechas",
+      "at": "{n} de {total}",
+      "previous": "Canción anterior",
+      "next": "Canción siguiente"
+    },
     "tab": "Sesión",
     "summaryLabel": "Resumen",
     "summary": "{profile}, {duration} min, {bpm} BPM",

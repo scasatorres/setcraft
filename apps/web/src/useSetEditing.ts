@@ -86,6 +86,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     const find = (selector: string) => region.value?.querySelector<HTMLElement>(selector)
     const control =
       find(`[data-detail="${id}"] [data-action="${action}"]`) ??
+      // In the phone deck the row is put away: the card speaks for it.
+      find(`[data-deck] [data-detail="${id}"] h2`) ??
       find(`[data-entry="${id}"] [data-action="${action}"]`) ??
       find(`[data-entry="${id}"] [data-action="open"]`)
     control?.focus()

@@ -16,7 +16,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       // `wide`: uses the whole width. `fit` and `still`: on a desktop it takes the height of the window; `fit` also fills a phone. `nav`: the section marked in the navigation.
       { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title', wide: true, nav: 'sessions' } },
       { path: '/crear', component: CreateView, meta: { signedIn: true, title: 'create.title', wide: true, fit: true, nav: 'sessions' } },
-      { path: '/sesiones/:id', component: SetView, meta: { signedIn: true, title: 'set.tab', wide: true, still: true, nav: 'sessions' } },
+      { path: '/sesiones/:id/:page(analisis)?', component: SetView, meta: { signedIn: true, title: 'set.tab', wide: true, still: true, nav: 'sessions' } },
       { path: '/cuenta', component: AccountView, meta: { signedIn: true, title: 'account.title', nav: 'account' } },
       {
         path: '/invitaciones',

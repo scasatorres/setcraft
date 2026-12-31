@@ -17,6 +17,10 @@ const props = defineProps<{
   previous: SetEntry | undefined
   /** An edit is waiting: nothing else is sent. */
   editing: boolean
+  /** A card of the phone deck: its close is in the header of the phase. */
+  card?: boolean
+  /** A neighbour peeking: it is not the open one. */
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -38,10 +42,10 @@ const root = useTemplateRef<HTMLElement>('root')
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 
 defineExpose({
-  /** For whoever opens it: the title takes the focus, and it is brought into view. */
-  reveal() {
+  /** For whoever opens it: the title takes the focus, and it is brought into view unless who opens it sees to that. */
+  reveal(scroll = true) {
     heading.value?.focus({ preventScroll: true })
-    root.value?.scrollIntoView?.({ block: 'nearest' })
+    if (scroll) root.value?.scrollIntoView?.({ block: 'nearest' })
   },
 })
 
@@ -83,12 +87,12 @@ function onKey(event: KeyboardEvent) {
 <template>
   <article
     ref="root"
-    :data-detail="entry.id"
+    :data-detail="preview ? undefined : entry.id"
     :aria-label="t('set.detail.of', { title: entry.title })"
     class="gap-4! [@media(height<46rem)]:gap-2!"
     @keydown="onKey"
   >
-    <div class="flex items-center justify-between gap-2">
+    <div v-if="!card" class="flex items-center justify-between gap-2">
       <p class="min-w-0 text-12 font-strong leading-tight text-muted">
         {{ t('set.detail.position', { phase: t(`phases.${phase}`), n: position, total }) }}
       </p>
@@ -122,13 +126,30 @@ function onKey(event: KeyboardEvent) {
       </div>
     </div>
 
-    <div class="flex min-w-0 flex-col gap-1 wrap-anywhere">
-      <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ entry.title }}</h2>
-      <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>{{ entry.artists.join(', ') }}</span>
-        <span v-if="entry.pinned" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
-        <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
-      </p>
+    <div class="flex items-start gap-2">
+      <div class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+        <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ entry.title }}</h2>
+        <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{{ entry.artists.join(', ') }}</span>
+          <span v-if="entry.pinned" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
+          <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
+        </p>
+      </div>
+      <button
+        v-if="card"
+        type="button"
+        data-action="more"
+        class="btn btn-line w-11 px-0"
+        :aria-label="t('set.edit.more', { title: entry.title })"
+        :data-tip="t('tips.more')"
+        aria-haspopup="dialog"
+        :aria-disabled="editing"
+        @click="emit('menu')"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+          <path d="M5 12h.01M12 12h.01M19 12h.01" />
+        </svg>
+      </button>
     </div>
 
     <dl class="grid grid-cols-3">
