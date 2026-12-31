@@ -173,7 +173,8 @@ test.describe('criterion 1: the curve', () => {
     expect(alone[0]!.stroke).not.toBe('none')
     expect(alone[0]!.width > 0 || alone[0]!.linecap === 'round', 'a single point with no length needs a round cap').toBe(true)
 
-    expect(await marks(page)).toEqual(['', '', '', '', '', '', '', '', '?', '', '', '!', '!', '', ''])
+    // A song without BPM carries the same sign as a gap, as the design guide asks.
+    expect(await marks(page)).toEqual(['', '', '?', '', '?', '', '', '', '?', '', '', '!', '!', '', ''])
     expect(label).toContain('La energía va de 5 a 5 sobre 10')
     expect(label).toContain('El BPM va de 126 a 132')
     expect(label).toMatch(/1 hueco/)
