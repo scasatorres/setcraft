@@ -251,7 +251,7 @@ const facts = computed(() => {
       ref="pages"
       data-pages
       class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]"
-      :class="swipeable && 'touch-pan-y touch-pinch-zoom overflow-hidden'"
+      :class="swipeable && 'touch-pan-y touch-pinch-zoom overflow-clip'"
       v-on="swipeable ? swipe : {}"
     >
       <div

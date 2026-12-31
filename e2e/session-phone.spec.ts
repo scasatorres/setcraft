@@ -179,6 +179,7 @@ test('rotating piles up no steps: widening undoes those of the set', async ({ pa
   await page.goBack()
   await atSongs(page, id)
   await analysisLink(page).click()
+  await expect(page).toHaveURL(/\/analisis$/)
   await rotate(wide)
   await expect(page).toHaveURL(new RegExp(`/sesiones/${id}$`))
   await rotate(PHONES[0]!)
