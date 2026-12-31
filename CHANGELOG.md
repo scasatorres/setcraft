@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- Al usar ratón o dedo ya no aparece el recuadro de foco tras abrir un menú o hacer una acción (se veía en Safari). Al moverte con el teclado sigue igual.
+- Al usar ratón o dedo ya no aparece el recuadro de foco tras abrir un menú o hacer una acción (se veía en Safari). Al moverte con el teclado sigue igual, y ya no lo hacen aparecer las teclas modificadoras ni los atajos.
 - Al arrastrar una canción, la que llevas es una fila opaca con sombra y el destino, un hueco que dice la fase y la posición. Los nombres de fase y el borde de la abierta quedan como en el diseño.
 - Fases de la sesión en tarjetas, con una abierta cada vez: la cerrada dice con qué BPM y tonalidad «Entra» y «Sale». Las canciones van en filas de una columna con posición, cambio de BPM, BPM y tonalidad; desaparece la línea de transición entre canciones (el detalle completo está en la ficha). «Abrir en Spotify» y «Escribirlos» pasan de la fila a la ficha. Al arrastrar sobre una fase cerrada, soltar la deja al principio (si baja) o al final (si sube), y mantener la abre.
 - Ficha de canción: tocar una canción de la sesión abre su ficha (en escritorio junto a la lista; en el móvil debajo de la canción) con BPM, tonalidad, energía y desde dónde llega. «Fijar» es un interruptor que no recarga nada y dice «No cambia al regenerar»; a su lado, «Alternativas» y «Abrir en Spotify». «Quitar de esta sesión», vetar, corregir y mover van en «Más acciones»; la fila se queda con el asa de mover, los datos y el enlace.

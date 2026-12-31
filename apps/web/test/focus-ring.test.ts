@@ -12,6 +12,11 @@ describe('the focus ring', () => {
     followFocusInput()
     expect(hidden()).toBe(true)
 
+    // A modifier alone moves nowhere.
+    key(button!, 'Shift')
+    key(button!, 'Meta')
+    expect(hidden()).toBe(true)
+
     key(button!, 'Tab')
     expect(hidden()).toBe(false)
 
