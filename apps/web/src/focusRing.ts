@@ -12,6 +12,9 @@ export function followFocusInput(root: Document = document) {
       // Writing is not moving around: a phone's keyboard sends keys too.
       const writing = (event.target as Element).matches?.('input, textarea')
       if (writing && event.key !== 'Tab' && event.key !== 'Escape') return
+      // Nor is a modifier or a shortcut. Alt combinations still count: Safari reaches links with Alt+Tab.
+      const { key, metaKey, ctrlKey } = event
+      if (metaKey || ctrlKey || ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'].includes(key)) return
       byPointer(false)
     },
     true,
