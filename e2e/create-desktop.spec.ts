@@ -6,7 +6,7 @@ import { createSet } from './set-edit'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'e2e/.screens'
 const PHASE_KEYS = ['warm', 'rise', 'known', 'peak', 'close']
-const CONTROLS = ['duration', 'profile', 'bpm', 'artists', 'popularity']
+const CONTROLS = ['duration', 'profile', 'bpm', 'artists', 'mustHaves', 'popularity']
 
 async function catalog(down: boolean) {
   expect((await fetch(`${RECCOBEATS}/_mode`, { method: 'POST', body: JSON.stringify({ down }) })).ok).toBe(true)
@@ -519,7 +519,7 @@ const focusShows = (page: Page) =>
 test('keyboard: every word of the sentence and every phase opens its card and reaches its controls', async ({ page }) => {
   test.skip(page.viewportSize()!.width < 1024, 'the sentence is of the desktop')
   await openCreate(page)
-  const tokens = ['duration', 'profile', 'bpm', 'artists', 'popularity']
+  const tokens = ['duration', 'profile', 'bpm', 'artists', 'mustHaves', 'popularity']
   await page.locator('[data-token="duration"]').focus()
   for (const [i, id] of tokens.entries()) {
     const token = page.locator(`[data-token="${id}"]`)
