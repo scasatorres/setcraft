@@ -783,7 +783,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           if (!change.removed && entry.trackId) {
             const isBanned = await bannedBy(tx, userId)
             const song = (await contents(tx, set.id)).songs.get(entry.trackId)!
-            if (entry.banned || isBanned(song)) throw new Refused(409, 'banned')
+            // Chosen by hand wins over a ban, unless it was this ban that took it out of the set.
+            if (entry.banned || (!entry.mustHave && isBanned(song))) throw new Refused(409, 'banned')
           }
           await tx.update(setTracks).set({ removed: change.removed }).where(one)
         } else if ('pinned' in change) {
@@ -798,7 +799,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
           // Left where it was, it was not moved: that pins nothing.
           const there = rows.filter((row) => row.phasePosition === entry.phasePosition && !row.removed)
           const stays = phase === entry.phasePosition && index === there.indexOf(entry)
-          const mark = pinned ?? (stays ? entry.pinned : true)
+          // What was asked for stays when made again as it is: moving it pins nothing.
+          const mark = pinned ?? (stays || entry.mustHave ? entry.pinned : true)
           const marked = moved.map((row) => (row.id === entry.id ? { ...row, pinned: mark } : row))
           // Written again as a whole: positions cannot be swapped one by one, as they are the key.
           await tx.delete(setTracks).where(eq(setTracks.setId, set.id))

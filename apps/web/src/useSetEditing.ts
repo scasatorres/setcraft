@@ -40,6 +40,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   const entries = computed(() => set.value?.phases.flatMap((phase) => phase.entries) ?? [])
   const tracks = computed(() => entries.value.flatMap((entry) => (entry.type === 'track' ? [entry] : [])))
   const gaps = computed(() => entries.value.length - tracks.value.length)
+  /** A must-have counts as one, pinned or not: that is the mark it shows. */
+  const mustHaves = computed(() => tracks.value.filter((track) => track.mustHave).length)
   /** Those that making the set again leaves where they are. */
   const kept = computed(() => tracks.value.filter((track) => track.pinned || track.mustHave).length)
   const free = computed(() => entries.value.length - kept.value)
@@ -238,7 +240,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   /** Moves a track, which pins it, and offers to take both back. */
   async function moveEntry(id: string, to: Place) {
     const from = placeOf(set.value!.phases, id)
-    const { title, pinned } = tracks.value.find((track) => track.id === id)!
+    const { title, pinned, mustHave } = tracks.value.find((track) => track.id === id)!
     const hot = forced()
     moving.value = { id, ...to }
     if (!(await edit(id, { move: to }))) return false
@@ -249,9 +251,13 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
       id,
       title,
       move: { from, to, pinned },
+      // A must-have never gets pinned by moving it, so nothing says it does.
       toast: () => ({
         kind: 'done',
-        text: from.phase === to.phase ? t('set.edit.movedWithin', said) : t('set.edit.movedTo', said),
+        text:
+          from.phase === to.phase
+            ? t(mustHave ? 'set.edit.movedWithinMustHave' : 'set.edit.movedWithin', said)
+            : t(mustHave ? 'set.edit.movedToMustHave' : 'set.edit.movedTo', said),
         detail: [t('set.edit.moved', said), now === hot ? '' : t('set.edit.forced', now)].filter(Boolean).join(' '),
       }),
     }
@@ -267,7 +273,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     if (!move) return focusOn(id, title === null ? 'remove' : 'open')
     const phase = t(`phases.${set.value!.phases[move.from.phase]!.key}`)
     const said = { title, phase, n: move.from.index + 1 }
-    announcement.value = t(move.pinned ? 'set.edit.undonePinned' : 'set.edit.undone', said)
+    const mustHave = tracks.value.find((track) => track.id === id)!.mustHave
+    const undone = move.pinned ? 'set.edit.undonePinned' : 'set.edit.undone'
+    announcement.value = t(mustHave ? 'set.edit.undoneMustHave' : undone, said)
     await focusOn(id, 'move')
   }
 
@@ -335,7 +343,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     })
     // The wait takes the place of the last notification, once the change has seen if it offered to undo.
     toasts.dismiss(toasts.current?.id)
-    toasts.progress = { title: t('set.regenerate.searching'), text: t('set.regenerate.pinnedStay') }
+    const pinned = kept.value - mustHaves.value
+    const stay = !mustHaves.value ? 'pinnedStay' : pinned ? 'bothStay' : 'mustHavesStay'
+    toasts.progress = { title: t('set.regenerate.searching'), text: t(`set.regenerate.${stay}`) }
     const done = await waiting
     // Whoever left has nothing to be told.
     if (!isHere()) return
@@ -350,6 +360,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     entries,
     tracks,
     gaps,
+    mustHaves,
     kept,
     free,
     editing,

@@ -4,19 +4,30 @@ import { useI18n } from 'vue-i18n'
 import AppDialog from './AppDialog.vue'
 
 /** Confirms making the set again. Whoever uses it closes it on confirm. */
-const props = defineProps<{ tracks: number; pinned: number; gaps: number }>()
+const props = defineProps<{ tracks: number; pinned: number; mustHaves: number; gaps: number }>()
 
 const emit = defineEmits<{ confirm: [] }>()
 
 const { t } = useI18n()
 const dialog = useTemplateRef('dialog')
 
+/** Those that stay, the pinned ones and the must-haves each counted apart. */
+function stay() {
+  const { pinned, mustHaves } = props
+  if (!mustHaves) return pinned && t('set.regenerate.keeps', pinned)
+  if (!pinned) return t('set.regenerate.keepsMustHaves', mustHaves)
+  return t('set.regenerate.keepsBoth', {
+    pinned: t('set.regenerate.pinnedCount', pinned),
+    mustHaves: t('set.regenerate.mustHaveCount', mustHaves),
+  })
+}
+
 /** What the confirmation says, sentence by sentence: the template would glue them. */
 const text = computed(() => {
-  const changing = props.tracks - props.pinned
+  const changing = props.tracks - props.pinned - props.mustHaves
   return [
     changing && t('set.regenerate.changes', changing),
-    props.pinned && t('set.regenerate.keeps', props.pinned),
+    stay(),
     props.gaps && t('set.regenerate.gaps'),
     t('set.regenerate.text'),
   ]

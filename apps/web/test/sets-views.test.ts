@@ -1483,8 +1483,64 @@ describe('editing a set', () => {
     await click(view.get('[data-set-action="regenerate"]'))
 
     expect(dialog('¿Regenerar lo no fijado?').querySelector('p')!.textContent).toContain(
-      'Se vuelven a buscar 2 canciones. Se queda 1 fijada',
+      'Se vuelven a buscar 2 canciones. Se queda 1 imprescindible, en su sitio.',
     )
+  })
+
+  it('counts pinned tracks and must-haves apart, and says both stay while it waits', async () => {
+    const entries = [{ ...titled(0, 'First'), mustHave: true }, { ...titled(1, 'Second'), pinned: true }]
+    const phase = { ...made.phases[0]!, entries }
+    const { view } = await edit(
+      () => new Promise<Response>(() => {}),
+      () => Response.json({ ...made, phases: [phase, made.phases[1]] }),
+    )
+
+    await click(view.get('[data-set-action="regenerate"]'))
+    expect(dialog('¿Regenerar lo no fijado?').querySelector('p')!.textContent).toContain(
+      'Se vuelve a buscar 1 canción. Se quedan 1 fijada y 1 imprescindible, en su sitio.',
+    )
+    await tap(inDialog('¿Regenerar lo no fijado?', 'Regenerar'))
+
+    expect(toast()).toContain('Las fijadas y las imprescindibles se quedan.')
+  })
+
+  it('says why there is nothing to regenerate when every track was asked for', async () => {
+    const phase = { ...made.phases[0]!, entries: [{ ...titled(0, 'First'), mustHave: true }] }
+    const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [phase] }))
+
+    expect(view.get('[data-set-action="regenerate"]').text()).toContain('Todas las canciones son imprescindibles')
+  })
+
+  it('says in the detail of a must-have that it does not change, with nothing to switch', async () => {
+    const phase = { ...made.phases[0]!, entries: [{ ...titled(0, 'First'), mustHave: true }, titled(1, 'Second')] }
+    const { view } = await edit(vi.fn(), () => Response.json({ ...made, phases: [phase, made.phases[1]] }))
+
+    await openTrack(view, 'First')
+
+    expect(detailOf(view, 'First').find('button[role="switch"]').exists()).toBe(false)
+    expect(detailOf(view, 'First').get('[data-kept]').text()).toBe('No cambia al regenerar')
+    expect(detailOf(view, 'First').text()).toContain('Alternativas')
+    await openTrack(view, 'Second')
+    expect(pinSwitch(view, 'Second').text()).toBe('Fijar')
+  })
+
+  it('moves a must-have without saying it gets pinned, and takes the move back', async () => {
+    const entries = [{ ...titled(0, 'First'), mustHave: true }, titled(1, 'Second')]
+    const phases = [{ ...made.phases[0]!, entries }, made.phases[1]!]
+    const moved = [{ ...made.phases[0]!, entries: [entries[1]!, entries[0]!] }, made.phases[1]!]
+    let revision = 0
+    const { view, sent } = await edit(
+      () => Response.json({ ...made, revision: ++revision, phases: revision === 1 ? moved : phases }),
+      () => Response.json({ ...made, phases }),
+    )
+
+    await fromMenu(view, 'First', 'Bajar una posición')
+    expect(toast()).toContain('Movida a la posición 2.')
+    expect(toast()).not.toContain('fijada')
+    await click(view.get('[data-toast] button'))
+
+    expect(sent[1]![1]).toEqual({ revision: 1, move: { phase: 0, index: 0, pinned: false } })
+    expect(said(view)).toBe('Movimiento deshecho. First vuelve a Calentamiento, posición 1.')
   })
 
   it('keeps the offer to undo through a change that fails and then works', async () => {
