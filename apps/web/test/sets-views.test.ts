@@ -1090,6 +1090,26 @@ describe('editing a set', () => {
       expect(toast()).toContain('1 salto forzado en la sesión.')
     })
 
+    it('counts the other dialog by the phases as they are after the undo', async () => {
+      const { view, sent } = await edit(
+        (body) => ((body.revision as number) === 0 ? movedThird(1) : Response.json({ ...made, revision: (body.revision as number) + 1 })),
+        () => Response.json(made),
+      )
+
+      await moveThird(view)
+      await openTrack(view, 'First')
+      await click(control(view, 'Más acciones para First'))
+      await click(button(view, 'Mover a otra fase'))
+      await undo()
+      const dialog = view.get('dialog[open]')
+      await dialog.get('select').setValue('end')
+      await dialog.get('form').trigger('submit')
+      await flushPromises()
+
+      // Third is back in Subida: the end of it is after both.
+      expect(sent.at(-1)).toEqual([path(0), { revision: 2, move: { phase: 1, index: 2 } }])
+    })
+
     it('offers it again when the undo is not confirmed', async () => {
       let moved = false
       const { view } = await edit(
