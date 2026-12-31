@@ -6,6 +6,7 @@ import { analyse } from '../analysis'
 import { phaseColor } from '../phases'
 import { useTransitionText } from '../useTransitionText'
 import AppDialog from './AppDialog.vue'
+import ArtistList from './ArtistList.vue'
 import ReviewList, { type Reviewed } from './ReviewList.vue'
 import { summaryItem, summaryMark } from './summaryItem'
 import { useFitCount } from './useFitCount'
@@ -91,31 +92,50 @@ const reviewed = computed(() =>
 )
 
 const root = useTemplateRef<HTMLElement>('root')
-const fitting = useFitCount(
-  root,
-  () => root.value?.querySelector<HTMLElement>('[data-page="review"]'),
-  () => [reviewed.value, locale.value],
-)
-const hidden = computed(() => (fitting.value === undefined ? 0 : Math.max(0, reviewed.value.length - fitting.value)))
+/** The two lists that can outgrow the panel: what does not fit of them goes to a dialog. */
+type Listed = 'review' | 'artists'
+
+function useCapped(id: Listed, total: () => number) {
+  const shown = useFitCount(
+    root,
+    () => root.value?.querySelector<HTMLElement>(`[data-page="${id}"]`),
+    () => [reviewed.value, data.value.artists, locale.value],
+  )
+  return { shown, hidden: computed(() => (shown.value === undefined ? 0 : Math.max(0, total() - shown.value))) }
+}
+const capped = {
+  review: useCapped('review', () => reviewed.value.length),
+  artists: useCapped('artists', () => data.value.artists.length),
+}
+const hiddenIn = (id: Tab) => (id === 'review' || id === 'artists' ? capped[id].hidden.value : 0)
 
 const allDialog = useTemplateRef('allDialog')
 /** The dialog and its list are only there while open. */
-const listing = ref(false)
+const listing = ref<Listed>()
 let more: HTMLElement | undefined
 
-async function showAll(event: MouseEvent) {
+async function showAll(id: Listed, event: MouseEvent) {
   more = event.currentTarget as HTMLElement
   // Focused by hand: not every browser does it on click, and the dialog gives the focus back to it.
   more.focus()
-  listing.value = true
+  listing.value = id
   await nextTick()
   allDialog.value?.open()
+}
+
+async function closeListed() {
+  // Left for a song, the focus goes with it.
+  if (!listing.value) return
+  listing.value = undefined
+  await nextTick()
+  // With the window resized meanwhile all may fit: what opened the dialog is gone.
+  if (!more?.isConnected) list.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
 }
 
 /** The dialog is left for the song: coming back, the focus returns to what opened it. */
 function openListed(id: string) {
   allDialog.value?.close()
-  listing.value = false
+  listing.value = undefined
   emit('open', id, more!)
 }
 
@@ -201,16 +221,16 @@ const facts = computed(() => {
         :tabindex="tab === id ? 0 : undefined"
         :inert="tab !== id"
         class="scrollbar-slim col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col gap-2 rounded-b-card p-3 focus-visible:-outline-offset-3 fit:overflow-y-auto [@media(height<880px)]:gap-1.5 [@media(height<880px)]:p-2"
-        :class="[tab !== id && 'invisible max-lg:hidden', id === 'review' && hidden && 'fit:overflow-y-hidden!']"
+        :class="[tab !== id && 'invisible max-lg:hidden', hiddenIn(id) && 'fit:overflow-y-hidden!']"
       >
         <h2 class="sr-only">{{ t(`set.tabs.${id}.title`) }}</h2>
 
         <template v-if="id === 'review'">
           <template v-if="reviewed.length">
-            <ReviewList :entries="reviewed" :shown="fitting" @open="(entry, from) => emit('open', entry, from)" />
+            <ReviewList :entries="reviewed" :shown="capped.review.shown.value" @open="(entry, from) => emit('open', entry, from)" />
             <!-- What does not fit is not scrolled to: it is all in a dialog. -->
-            <button v-if="hidden" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll">
-              {{ t('set.tabs.review.more', { n: hidden }) }}
+            <button v-if="capped.review.hidden.value" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll('review', $event)">
+              {{ t('set.tabs.review.more', { n: capped.review.hidden.value }) }}
             </button>
           </template>
           <p v-else>{{ t('set.tabs.review.none') }}</p>
@@ -306,23 +326,12 @@ const facts = computed(() => {
 
         <template v-else-if="id === 'artists'">
           <p v-if="!data.artists.length">{{ t('set.tabs.artists.none') }}</p>
-          <ul v-else class="grid grid-cols-[minmax(0,1fr)] content-start gap-0.5 [@media(height<880px)]:grid-cols-2 [@media(height<880px)]:gap-x-4">
-            <li
-              v-for="artist in data.artists"
-              :key="artist.id"
-              data-artist
-              class="grid min-h-6 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] items-center gap-2 text-13"
-            >
-              <span class="min-w-0 wrap-anywhere">
-                {{ artist.name }}
-                <small v-if="artist.reference" class="block text-11 text-muted">{{ t('set.tabs.artists.reference') }}</small>
-              </span>
-              <span aria-hidden="true" class="h-2 overflow-hidden rounded-full bg-soft">
-                <span class="block h-full rounded-full bg-ink" :style="{ width: `${(artist.songs / top) * 100}%` }" />
-              </span>
-              <b class="min-w-5 text-right tabular-nums">{{ artist.songs }}<span class="sr-only">{{ ` ${t('set.tabs.artists.songs', artist.songs)}` }}</span></b>
-            </li>
-          </ul>
+          <template v-else>
+            <ArtistList :artists="data.artists" :top="top" :shown="capped.artists.shown.value" />
+            <button v-if="capped.artists.hidden.value" type="button" class="btn btn-line shrink-0" data-more aria-haspopup="dialog" @click="showAll('artists', $event)">
+              {{ t('set.tabs.artists.more', { n: capped.artists.hidden.value }) }}
+            </button>
+          </template>
         </template>
 
         <template v-else>
@@ -337,8 +346,13 @@ const facts = computed(() => {
       </div>
     </div>
 
-    <AppDialog v-if="listing" ref="allDialog" :title="t('set.tabs.review.title')" @close="listing = false">
-      <ReviewList :entries="reviewed" @open="openListed" />
-    </AppDialog>
+    <!-- The panel changes place with the width of the window, and a modal dialog that is moved
+         stops being modal: it stays out of it. -->
+    <Teleport to="body">
+      <AppDialog v-if="listing" ref="allDialog" :title="t(`set.tabs.${listing}.title`)" @close="closeListed">
+        <ReviewList v-if="listing === 'review'" :entries="reviewed" @open="openListed" />
+        <ArtistList v-else :artists="data.artists" :top="top" />
+      </AppDialog>
+    </Teleport>
   </div>
 </template>

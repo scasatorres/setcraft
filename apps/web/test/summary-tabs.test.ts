@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import type { SetDetail, SetEntry } from '@setcraft/shared'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, Teleport } from 'vue'
 import SummaryTabs from '../src/components/SummaryTabs.vue'
 import { createAppI18n } from '../src/i18n'
 
@@ -183,21 +184,23 @@ describe('the panel of a set', () => {
   })
 })
 
-/** The review page is 150px tall, each of its lines 50px. happy-dom lays nothing out. */
-function shortPage() {
-  const isReview = (element: Element) => element.getAttribute('data-page') === 'review'
+/** That page is 150px tall, each of its lines 50px. happy-dom lays nothing out. */
+function shortPage(id = 'review') {
+  const isShort = (element: Element) => element.getAttribute('data-page') === id
   const lines = (element: Element) => element.querySelectorAll('li').length
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
-    return isReview(this) ? 150 : 0
+    return isShort(this) ? 150 : 0
   })
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
-    return isReview(this) ? lines(this) * 50 : 0
+    return isShort(this) ? lines(this) * 50 : 0
   })
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const at = this.tagName === 'LI' ? [...this.parentElement!.children].indexOf(this) + 1 : 3
     return { bottom: at * 50 } as DOMRect
   })
 }
+
+const dialog = () => new DOMWrapper(document.querySelector('dialog')!)
 
 describe('a review that does not fit', () => {
   /** Twelve songs without BPM, all with the same title and artist. */
@@ -224,12 +227,12 @@ describe('a review that does not fit', () => {
 
     await more.trigger('click')
     await flushPromises()
-    const listed = view.get('dialog').findAll('[data-review]')
+    const listed = dialog().findAll('[data-review]')
     expect(listed).toHaveLength(12)
     await listed[11]!.trigger('click')
 
     expect(view.emitted('open')).toEqual([[entryId(11), more.element]])
-    expect(view.find('dialog').exists()).toBe(false)
+    expect(document.querySelector('dialog')).toBeNull()
   })
 
   it('shows them all again once they fit', async () => {
@@ -238,6 +241,93 @@ describe('a review that does not fit', () => {
     await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
 
     await view.setProps({ phases: [{ ...long[0]!, entries: long[0]!.entries.slice(0, 3) }] })
+
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
+    expect(inSight(view)).toBe(3)
+  })
+
+  it('keeps the dialog modal and in place when the panel is moved', async () => {
+    shortPage()
+    const Moved = defineComponent({
+      props: { away: Boolean },
+      setup: (props) => () =>
+        h('div', [
+          h('div', { id: 'slot' }),
+          h(Teleport, { to: '#slot', disabled: !props.away, defer: true }, [
+            h(SummaryTabs, { phases: long, references, minutes: 4, allowRepeated: false }),
+          ]),
+        ]),
+    })
+    localStorage.setItem('setcraft.locale', 'es')
+    const view = mount(Moved, { attachTo: document.body, global: { plugins: [createAppI18n(), createPinia()] } })
+    await vi.waitFor(() => expect(document.querySelector('[data-more]')).not.toBeNull())
+    await new DOMWrapper(document.querySelector('[data-more]')!).trigger('click')
+    await flushPromises()
+    const open = document.querySelector('dialog')!
+
+    await view.setProps({ away: true })
+    await flushPromises()
+
+    expect(document.querySelector('#slot [data-summary]')).not.toBeNull()
+    expect(open.parentElement).toBe(document.body)
+    expect(open.open).toBe(true)
+  })
+
+  it('gives the focus to the tab if what opened the dialog is gone on closing it', async () => {
+    shortPage()
+    const view = panel('es', long)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    await view.get('[data-more]').trigger('click')
+    await flushPromises()
+
+    await view.setProps({ phases: [{ ...long[0]!, entries: long[0]!.entries.slice(0, 2) }] })
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
+    await dialog().get('button[aria-label="Cerrar"]').trigger('click')
+    await flushPromises()
+
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(tab(view, 'review').element)
+  })
+})
+
+describe('more artists than fit', () => {
+  /** Twelve artists, all with the same name. */
+  const many: SetDetail['phases'] = [
+    {
+      ...phases[0]!,
+      entries: Array.from({ length: 12 }, (_, i) => track(i, { artistIds: [artist(String.fromCharCode(97 + i))] })),
+    },
+  ]
+  const inSight = (view: VueWrapper) =>
+    page(view, 'artists').findAll('[data-artist]').filter((row) => (row.element as HTMLElement).style.display !== 'none').length
+
+  it('shows those that fit and all of them in a dialog, with the figure of all', async () => {
+    shortPage('artists')
+    const view = panel('es', many)
+    await vi.waitFor(() => expect(page(view, 'artists').find('[data-more]').exists()).toBe(true))
+    const more = page(view, 'artists').get('[data-more]')
+
+    expect(inSight(view)).toBe(2)
+    expect(more.text()).toBe('Ver 10 más')
+    expect(flat(tab(view, 'artists').text())).toBe('12Artistas')
+    expect(page(view, 'review').find('[data-more]').exists()).toBe(false)
+
+    await more.trigger('click')
+    await flushPromises()
+    expect(dialog().text()).toContain('Quién suena')
+    expect(dialog().findAll('[data-artist]')).toHaveLength(12)
+    await dialog().get('button[aria-label="Cerrar"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('says it in English and shows them all once they fit', async () => {
+    shortPage('artists')
+    const view = panel('en', many)
+    await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(true))
+    expect(view.get('[data-more]').text()).toBe('See 10 more')
+
+    await view.setProps({ phases: [{ ...many[0]!, entries: many[0]!.entries.slice(0, 3) }] })
 
     await vi.waitFor(() => expect(view.find('[data-more]').exists()).toBe(false))
     expect(inSight(view)).toBe(3)
