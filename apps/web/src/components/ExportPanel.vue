@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useSessionStore } from '../stores/session'
 import { useSetsStore, type ExportFailure } from '../stores/sets'
 import AppDialog from './AppDialog.vue'
+import AcceptTerms from './AcceptTerms.vue'
 import AppNotice from './AppNotice.vue'
 import SetLine from './SetLine.vue'
 import SpotifyLogo from './SpotifyLogo.vue'
@@ -293,6 +294,7 @@ defineExpose({ actions, sending, checked, perform })
         <SetLine v-else-if="notice === 'gone'" :title="t('set.export.gone.title')" :text="t('set.export.gone.text')" />
         <AppNotice v-else-if="notice === 'permission'" kind="error" :title="t('set.export.permission.title')" :text="withIncomplete(t('set.export.permission.text'))">
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
+          <AcceptTerms new-tab />
           <p v-if="loginFailure" role="alert" class="text-13 text-danger">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>
         <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text">

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { Addition } from '../additions'
 import { vEnter } from '../enter'
 import { useArtistsStore } from '../stores/artists'
+import AcceptTerms from './AcceptTerms.vue'
 import AppNotice from './AppNotice.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
 import SpotifyLogo from './SpotifyLogo.vue'
@@ -139,6 +140,7 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
           :text="t('artists.failures.permission.text')"
         >
           <div><button type="button" class="btn" @click="signInAgain">{{ t('access.enter') }}</button></div>
+          <AcceptTerms new-tab />
           <p v-if="loginFailed" class="text-13 text-danger">{{ t('access.states.no-disponible.text') }}</p>
         </AppNotice>
 

@@ -4,6 +4,7 @@ import { useSessionStore } from './stores/session'
 import AccessView from './views/AccessView.vue'
 import AccountView from './views/AccountView.vue'
 import InvitationsView from './views/InvitationsView.vue'
+import LegalView from './views/LegalView.vue'
 import CreateView from './views/CreateView.vue'
 import SessionsView from './views/SessionsView.vue'
 import SetView from './views/SetView.vue'
@@ -26,13 +27,16 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       // Never shown: the guard keeps the code and moves on.
       { path: '/invitacion', component: AccessView },
       { path: '/entrar', component: AccessView, meta: { title: 'access.tab', bare: true } },
-      { path: '/estado', component: StatusView, meta: { title: 'status.title' } },
+      { path: '/estado', component: StatusView, meta: { title: 'status.title', public: true } },
+      { path: '/privacidad', component: LegalView, props: { doc: 'privacy' }, meta: { title: 'legal.privacy.title', public: true } },
+      { path: '/condiciones', component: LegalView, props: { doc: 'terms' }, meta: { title: 'legal.terms.title', public: true } },
       { path: '/:path(.*)*', redirect: '/' },
     ],
   })
 
   router.beforeEach(async (to, from) => {
-    if (to.path === '/estado') return true
+    // Read by anyone: the session is not even asked for.
+    if (to.meta.public) return true
     // The code leaves the address at once; the access screen takes it from there.
     if (to.path === '/invitacion') {
       const query = keepInvitation(to.hash.slice(1)) ? {} : { estado: 'invalido' }
