@@ -378,6 +378,7 @@ describe('exporting a set', () => {
     await page.submit()
     expect(page.status().text()).toContain('Tu sesión sigue guardada')
     expect(page.view.text()).toContain('Same title')
+    expect(page.status().findAll('[data-accept-terms] a[target="_blank"]').map((a) => a.attributes('href'))).toEqual(['/condiciones', '/privacidad'])
 
     await page.click('[data-sign-in]')
 

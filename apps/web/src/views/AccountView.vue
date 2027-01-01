@@ -84,6 +84,12 @@ async function deleteData() {
       <button type="button" class="btn btn-danger" @click="openDialog">{{ t('account.data.open') }}</button>
     </section>
 
+    <section class="glass-card items-start">
+      <h2 class="text-17 font-strong tracking-title">{{ t('legal.card') }}</h2>
+      <RouterLink to="/privacidad" class="inline-flex min-h-11 items-center font-strong underline">{{ t('legal.privacy.title') }}</RouterLink>
+      <RouterLink to="/condiciones" class="inline-flex min-h-11 items-center font-strong underline">{{ t('legal.terms.title') }}</RouterLink>
+    </section>
+
     <AppDialog ref="dialog" :title="t('account.dialog.title')" :busy="deleting">
       <p>{{ t('account.dialog.text') }}</p>
       <p class="text-13 text-muted">{{ t('account.dialog.kept') }}</p>

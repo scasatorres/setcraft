@@ -39,7 +39,7 @@
     "enter": "Entrar con Spotify",
     "other": "Entrar con otra cuenta",
     "retry": "Intentar otra vez",
-    "privacy": "setcraft guarda tu identificador de Spotify, no tu nombre ni tu correo. Si cambias la apariencia, también la guarda.",
+    "privacy": "setcraft guarda tu identificador de Spotify, no tu nombre ni tu correo, y pide permiso para crear y leer tus listas privadas. De tus datos responde quien lleva esta instalación, no Spotify.",
     "states": {
       "sin-invitacion": {
         "title": "Necesitas una invitación",
@@ -969,5 +969,171 @@
     "known": "Recon.",
     "peak": "Pico",
     "close": "Cierre"
+  },
+  "legal": {
+    "updated": "Última actualización: 1 de enero de 2027",
+    "accept": "Al continuar aceptas las {terms} y la {privacy}.",
+    "termsLink": "condiciones de uso",
+    "privacyLink": "política de privacidad",
+    "card": "Privacidad y condiciones",
+    "newTab": "(se abre en otra pestaña)",
+    "privacy": {
+      "title": "Política de privacidad",
+      "sections": [
+        {
+          "title": "Quién responde de tus datos",
+          "text": [
+            "setcraft es una app personal, sin fines comerciales, para quien lleva esta instalación y las personas que invita. Quien lleva esta instalación, y no Spotify, responde del tratamiento de tus datos.",
+            "La recogida y el uso de tus datos se rigen por esta política. Para cualquier duda o petición sobre ellos, habla con la persona que te invitó."
+          ]
+        },
+        {
+          "title": "Qué pedimos a Spotify",
+          "text": [
+            "Al entrar, Spotify te pide permiso para crear y cambiar tus listas privadas y para leer tus listas privadas. setcraft lo usa para identificarte, buscar artistas y canciones, y crear, renombrar, actualizar y comprobar las listas que exportas.",
+            "De tu perfil de Spotify solo se usa y se guarda tu identificador: no se guardan tu nombre, tu correo ni tu foto."
+          ]
+        },
+        {
+          "title": "Qué guardamos",
+          "text": [],
+          "items": [
+            "Tu identificador de Spotify, si eres el propietario o una persona invitada, y tu elección de apariencia.",
+            "El permiso de Spotify (dos claves, guardadas cifradas), los permisos concedidos y sus fechas.",
+            "Tus accesos web: una huella del identificador de la cookie y su fecha de caducidad.",
+            "Tus sesiones: nombre, ajustes, fases, canciones y artistas elegidos.",
+            "Tus artistas de referencia, vetos y correcciones de BPM y tonalidad.",
+            "De cada exportación, el identificador de la lista, las canciones escritas en ella, su estado y sus fechas.",
+            "Tu invitación: el apodo que te puso quien te invitó, una huella del enlace y las fechas en que se creó, caduca, se usó, se anuló o Spotify rechazó tu cuenta.",
+            "Para limitar abusos, contadores de intentos ligados a una huella de tu dirección IP o a tu usuario."
+          ]
+        },
+        {
+          "title": "Catálogo de canciones",
+          "text": [
+            "Aparte de tus datos hay un catálogo común a todas las personas, con identificadores de Spotify, ISRC, títulos, artistas, duración, BPM, tonalidad, energía y popularidad. No dice quién pidió cada canción.",
+            "Las canciones de más de 30 días que no usa ninguna sesión, veto ni corrección se borran; las que se usan se vuelven a pedir al abrirlas."
+          ]
+        },
+        {
+          "title": "Con quién se comparte",
+          "text": [
+            "No se venden datos, no hay publicidad ni analítica y no se envían datos a modelos de inteligencia artificial."
+          ],
+          "items": [
+            "Spotify recibe, con tu permiso, el texto que buscas, los identificadores de las canciones que consultas y, al exportar, el nombre de la lista y los identificadores de sus canciones. setcraft también lee tus listas para saber si sigue existiendo la que exportó; no guarda las demás.",
+            "ReccoBeats, que da los datos de las canciones, recibe desde nuestro servidor identificadores de artistas y canciones (de Spotify y los suyos) y, a veces, el ISRC de una canción. No recibe tu identificador, tu dirección IP ni lo que escribes.",
+            "Vercel aloja la web y la API (funciones en Fráncfort). Trata tu dirección IP y las peticiones que haces, incluidas sus direcciones web, que pueden llevar el texto que buscas, y guarda sus propios registros técnicos.",
+            "Neon aloja la base de datos en Fráncfort.",
+            "Quien lleva esta instalación tiene acceso técnico a la base de datos y a los registros. En la app ve el apodo, el estado y las fechas de cada invitación."
+          ]
+        },
+        {
+          "title": "Registros",
+          "text": [
+            "Los registros que escribe setcraft describen los fallos; no están pensados para contener tus datos ni las claves de Spotify. Los registros del alojamiento dependen de Vercel."
+          ]
+        },
+        {
+          "title": "Cookies y almacenamiento del navegador",
+          "text": [
+            "setcraft solo usa cookies propias y necesarias. No permite que terceros pongan cookies en sus páginas para seguir tu navegación. Spotify usa las suyas cuando visitas sus páginas."
+          ],
+          "items": [
+            "Cookie setcraft_session: mantiene tu acceso. Dura hasta 90 días; el acceso caduca tras 30 días sin usarlo.",
+            "Cookie setcraft_oauth: protege el paso por Spotify al entrar. Dura 10 minutos.",
+            "Almacenamiento local: el idioma y, mientras tienes la sesión iniciada, la apariencia.",
+            "Almacenamiento de la pestaña: el código de una invitación pendiente y, si eres el propietario, los accesos que estás retirando."
+          ]
+        },
+        {
+          "title": "Cómo gestionarlas",
+          "text": [
+            "Puedes borrar o bloquear las cookies y el almacenamiento desde los ajustes de tu navegador. Sin las cookies no se puede entrar. «Salir en este dispositivo», en Cuenta, borra el acceso de ese dispositivo."
+          ]
+        },
+        {
+          "title": "Cuánto tiempo se guardan",
+          "text": [
+            "Tus datos se guardan hasta que los borras o el propietario retira tu acceso. No se borran solos por no usar la app.",
+            "Los accesos web caducados y los contadores antiguos se eliminan más tarde, cuando la app vuelve a hacer limpieza. La base de datos permite recuperar su estado de las últimas 6 horas, así que lo borrado puede seguir ahí durante ese tiempo."
+          ]
+        },
+        {
+          "title": "Cómo borrar tus datos",
+          "text": [
+            "En Cuenta, «Desconectar y borrar mis datos» borra al momento tu usuario, el permiso de Spotify, tus accesos, sesiones, artistas de referencia, vetos, correcciones y exportaciones.",
+            "No se borran: la invitación con tu apodo, hasta que el propietario la quite de su lista; el catálogo común; los contadores de intentos, hasta la siguiente limpieza; el idioma guardado en tu navegador; ni las listas que exportaste, que siguen en tu Spotify."
+          ]
+        },
+        {
+          "title": "Cómo retirar el permiso en Spotify",
+          "text": [
+            "Puedes quitar el acceso de setcraft en la página de aplicaciones de tu cuenta de Spotify. Eso no borra lo que setcraft guarda: para borrarlo, usa también «Desconectar y borrar mis datos» en Cuenta, o pídeselo a la persona que te invitó."
+          ],
+          "link": "spotify.com/account/apps"
+        },
+        {
+          "title": "Seguridad",
+          "text": [
+            "En producción la conexión va cifrada con HTTPS. Las claves de Spotify se guardan cifradas, y los códigos de acceso e invitación, solo como huellas."
+          ]
+        }
+      ]
+    },
+    "terms": {
+      "title": "Condiciones de uso",
+      "sections": [
+        {
+          "title": "Qué es setcraft",
+          "text": [
+            "setcraft es una app personal, sin fines comerciales, para preparar sesiones de DJ y llevarlas a una lista privada de Spotify. Solo pueden usarla quien lleva esta instalación y las personas que invita.",
+            "Al continuar para entrar aceptas estas condiciones, que son el acuerdo entre tú y quien lleva esta instalación. Si no las aceptas, no uses setcraft."
+          ]
+        },
+        {
+          "title": "Uso permitido",
+          "text": [
+            "Úsala solo para tu uso personal y privado, con tu propia cuenta de Spotify y respetando las condiciones de Spotify. No compartas tu acceso."
+          ],
+          "items": [
+            "No modifiques la plataforma, el servicio ni el contenido de Spotify, ni crees obras derivadas de ellos.",
+            "No descompiles, apliques ingeniería inversa, desensambles ni reduzcas de otro modo la plataforma, el servicio o el contenido de Spotify a código fuente u otra forma legible, en toda la medida en que la ley permita prohibirlo."
+          ]
+        },
+        {
+          "title": "Sin garantías",
+          "text": [
+            "setcraft se ofrece tal como está y según disponibilidad. Los títulos, artistas, BPM, tonalidades y demás datos vienen de terceros y pueden faltar o estar mal.",
+            "Quien lleva esta instalación no da ninguna garantía ni hace ninguna declaración en nombre de Spotify, y excluye expresamente todas las garantías implícitas sobre la plataforma de Spotify, el servicio de Spotify y el contenido de Spotify, incluidas las de comerciabilidad, idoneidad para un fin concreto y no infracción."
+          ]
+        },
+        {
+          "title": "Responsabilidad",
+          "text": [
+            "Quien lleva esta instalación es responsable de setcraft. Los terceros, como Spotify, no tienen ninguna responsabilidad por ella.",
+            "Nada de esto limita los derechos que la ley te reconozca y no permita excluir."
+          ]
+        },
+        {
+          "title": "Spotify como tercero beneficiario",
+          "text": [
+            "Spotify es tercero beneficiario de este acuerdo y puede exigir directamente su cumplimiento."
+          ]
+        },
+        {
+          "title": "Terminar",
+          "text": [
+            "Puedes dejar de usar setcraft cuando quieras y borrar tus datos desde Cuenta. El propietario puede retirar tu acceso, y la app puede cambiar o dejar de funcionar sin aviso."
+          ]
+        },
+        {
+          "title": "Contacto",
+          "text": [
+            "Para cualquier duda, habla con la persona que te invitó."
+          ]
+        }
+      ]
+    }
   }
 }

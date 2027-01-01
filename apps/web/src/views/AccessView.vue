@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import AcceptTerms from '../components/AcceptTerms.vue'
 import AppNotice from '../components/AppNotice.vue'
 import PhaseStrip from '../components/PhaseStrip.vue'
 import { samplePhases } from '../phases'
@@ -55,11 +56,6 @@ const action = computed(() => {
   if (state.value === 'denegado' || state.value === 'no-disponible') return 'access.retry'
   return 'access.enter'
 })
-
-// The mockup drops the privacy note where it has nothing to add.
-const withPrivacy = computed(
-  () => !['intentos', 'borrado', 'sin-alta'].includes(state.value ?? '') && !deadLinks.includes(state.value),
-)
 
 const notice = computed(() => ({
   title: t(`access.states.${state.value}.title`),
@@ -147,7 +143,8 @@ onUnmounted(() => window.removeEventListener('pageshow', restore))
       >
         {{ t(action) }}
       </button>
-      <p v-if="withPrivacy" class="text-13">{{ t('access.privacy') }}</p>
+      <AcceptTerms />
+      <p class="text-13">{{ t('access.privacy') }}</p>
     </template>
   </main>
 </template>
