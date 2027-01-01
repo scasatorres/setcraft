@@ -9,6 +9,7 @@ import { useTransitionText } from '../useTransitionText'
 import AppDialog from './AppDialog.vue'
 import ArtistList from './ArtistList.vue'
 import ReviewList, { type Reviewed } from './ReviewList.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 import { summaryItem, summaryMark } from './summaryItem'
 import { useFitCount } from './useFitCount'
 
@@ -398,6 +399,7 @@ const facts = computed(() => {
          stops being modal: it stays out of it. -->
     <Teleport to="body">
       <AppDialog v-if="listing" ref="allDialog" :title="t(`set.tabs.${listing}.title`)" @close="closeListed">
+        <SpotifyLogo />
         <ReviewList v-if="listing === 'review'" :entries="reviewed" @open="openListed" />
         <ArtistList v-else :artists="data.artists" :top="top" />
       </AppDialog>

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useSetsStore } from '../stores/sets'
 import AppDialog from './AppDialog.vue'
 import AppNotice from './AppNotice.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 /** The position asked about. Without title, a gap. */
 export interface AlternativesTarget {
@@ -182,7 +183,10 @@ function use(alternative: Alternative) {
             {{ t('set.alternatives.more') }}
           </button>
           <p v-if="!found.more" id="no-more-alternatives" class="text-13 text-muted">{{ t('set.alternatives.noMore') }}</p>
-          <p class="text-13 text-muted">{{ t('set.attribution') }}</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <SpotifyLogo />
+            <p class="text-13 text-muted">{{ t('set.attribution') }}</p>
+          </div>
         </template>
       </div>
     </template>

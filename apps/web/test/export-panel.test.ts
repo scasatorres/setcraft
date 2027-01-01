@@ -401,6 +401,28 @@ describe('exporting a set', () => {
   })
 })
 
+describe('the Spotify logo', () => {
+  const logos = (element: Element) => element.querySelectorAll('[data-spotify-logo]').length
+
+  it('is once in the foot of the set, in the menu of its actions and in each export dialog', async () => {
+    const page = await open([], [detail({ export: { state: 'done', url: playlist } })])
+    const foot = page.view.findAll('p').find((p) => p.text() === 'Títulos y artistas de Spotify, a través de ReccoBeats.')!
+    expect(logos(foot.element.parentElement!)).toBe(1)
+    // The menu and the two dialogs of the export.
+    const holding = (selector: string) => page.view.findAll('dialog').find((d) => d.find(selector).exists())!.element
+    expect(logos(holding('[data-set-action="update"]'))).toBe(1)
+    expect(logos(holding('[data-export-form]'))).toBe(1)
+    expect(logos(page.view.findAll('dialog').find((d) => d.text().includes('Actualizar la lista'))!.element)).toBe(1)
+  })
+
+  it('is not in a menu with nothing for Spotify', async () => {
+    const page = await open([])
+    const menu = page.view.findAll('dialog').find((d) => d.find('[data-set-action="rename"]').exists())!
+    // Wide, the only Spotify action is in the row.
+    expect(logos(menu.element)).toBe(0)
+  })
+})
+
 describe('one place for each action of a set', () => {
   /** The row shows its main action from 64rem only. */
   function narrow() {

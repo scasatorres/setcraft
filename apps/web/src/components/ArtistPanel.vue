@@ -7,6 +7,7 @@ import { vEnter } from '../enter'
 import { useArtistsStore } from '../stores/artists'
 import AppNotice from './AppNotice.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 import { useSpotifySearch } from './useSpotifySearch'
 
 /** The reference artists of a profile. `artists` is null until they are read. */
@@ -219,8 +220,11 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
           :text="t(count < ARTIST_LIMITS.min ? 'artists.tooFew.text' : 'artists.tooMany.text', ARTIST_LIMITS)"
         />
       </div>
-      <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
-        <p class="text-12 text-muted">{{ t('artists.attribution') }}</p>
+      <div class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div class="flex flex-wrap items-center gap-3">
+          <SpotifyLogo />
+          <p class="text-12 text-muted">{{ t('artists.attribution') }}</p>
+        </div>
         <button type="button" class="btn btn-line" :aria-disabled="unchanged" @click="unchanged || emit('restore')">
           {{ t('artists.restore') }}
         </button>

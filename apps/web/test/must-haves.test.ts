@@ -77,6 +77,8 @@ describe('choosing tracks that must be in the set', () => {
 
     await search(view)
     expect(panel(view).get('a').attributes('href')).toBe(`https://open.spotify.com/track/${FOUND[0]!.id}`)
+    expect(panel(view).findAll('li a').length).toBeGreaterThan(1)
+    expect(panel(view).findAll('[data-spotify-logo]')).toHaveLength(1)
     await add(view, 0)
     expect(token(view)).toBe('1 imprescindible')
     await add(view, 1)

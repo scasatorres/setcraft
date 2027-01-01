@@ -7,6 +7,7 @@ import { useSetsStore, type ExportFailure } from '../stores/sets'
 import AppDialog from './AppDialog.vue'
 import AppNotice from './AppNotice.vue'
 import SetLine from './SetLine.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 import { useToastsStore } from '../stores/toasts'
 import type { SetMenuItem } from './setMenu'
 
@@ -307,6 +308,7 @@ defineExpose({ actions, sending, checked, perform })
 
     <AppDialog ref="exportDialog" :title="t('set.export.open')">
       <form class="flex flex-col gap-4" novalidate data-export-form @submit.prevent="create">
+        <SpotifyLogo />
         <p>{{ [t('set.export.creates', tracks), gapsText].filter(Boolean).join(' ') }}</p>
         <div class="flex flex-col gap-1">
           <label for="playlist-name" class="font-strong">{{ t('set.export.name') }}</label>
@@ -330,6 +332,7 @@ defineExpose({ actions, sending, checked, perform })
     </AppDialog>
 
     <AppDialog ref="updateDialog" :title="t('set.export.updateTitle')">
+      <SpotifyLogo />
       <p class="wrap-anywhere">{{ [t('set.export.replaces', { name, n: tracks }, tracks), gapsText].filter(Boolean).join(' ') }}</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn btn-primary" data-confirm @click="update">{{ t('set.export.updateConfirm') }}</button>

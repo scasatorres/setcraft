@@ -81,6 +81,7 @@ describe('the artists of a new set', () => {
     expect(page.sent.map((request) => request.path)).not.toContain('/api/sets')
     expect(page.text()).toContain('1 resultado')
     expect(page.text()).toContain('Artistas de Spotify.')
+    expect(page.view.get('#artist-search').element.closest('[role="group"]')!.querySelectorAll('[data-spotify-logo]')).toHaveLength(1)
     expect(page.view.find(`a[href="https://open.spotify.com/artist/${id('n')}"]`).text()).toBe('Abrir en Spotify')
 
     await page.press('Añadir a Nuevo')

@@ -632,6 +632,7 @@ describe('editing a set', () => {
   const fromMenu = async (view: View, title: string, item: string) => {
     await openTrack(view, title)
     await click(control(view, `Más acciones para ${title}`))
+    expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
     await click(view.get('dialog[open]').findAll('button').find((b) => b.text() === item)!)
   }
   const remove = (view: View, title: string) => fromMenu(view, title, 'Quitar de esta sesión')
@@ -868,6 +869,7 @@ describe('editing a set', () => {
     expect(detail.findAll('dd').map((dd) => dd.text())).toEqual(['126', '8A', '5'])
     expect(detail.get('[data-from]').text()).toBe('Desde «First»Transición sin comprobar: faltan datos')
     expect(detail.get('a').attributes('href')).toBe('https://open.spotify.com/track/t1')
+    expect(detail.findAll('[data-spotify-logo]')).toHaveLength(1)
     expect(detail.findAll('button').map((b) => b.attributes('aria-label') ?? b.text())).toEqual([
       'Más acciones para Second',
       'Cerrar la canción',
@@ -1119,6 +1121,7 @@ describe('editing a set', () => {
       await openTrack(view, 'First')
       await click(control(view, 'Más acciones para First'))
       await click(button(view, 'Mover a otra fase'))
+      expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
       await undo()
       const dialog = view.get('dialog[open]')
       await dialog.get('select').setValue('end')
@@ -1397,6 +1400,7 @@ describe('editing a set', () => {
     await alternatives(view, 'First')
     expect(dialog(heading).textContent).toContain('Option a')
     expect(dialog(heading).textContent).toContain('Faltan candidatas de: FISHER.')
+    expect(dialog(heading).querySelectorAll('[data-spotify-logo]')).toHaveLength(1)
     await tap(inDialog(heading, 'Ver otras tres'))
     expect(dialog(heading).textContent).toContain('Option b')
     expect(inDialog(heading, 'Ver otras tres').getAttribute('aria-disabled')).toBe('true')
@@ -1640,6 +1644,7 @@ describe('banning', () => {
       'Todo lo de One',
       'Todo lo de Two',
     ])
+    expect(openDialog().querySelectorAll('[data-spotify-logo]')).toHaveLength(1)
     const radio = openDialog().querySelectorAll('input')[option]!
     radio.checked = true
     radio.dispatchEvent(new Event('change'))
@@ -1682,6 +1687,8 @@ describe('the bans of the account', () => {
       return new Response(null, { status: 204 })
     })
     expect(lifts(view)).toHaveLength(2)
+    // Empty, the corrections card has none.
+    expect(view.findAll('[data-spotify-logo]')).toHaveLength(1)
 
     await click(lifts(view)[0]!)
 
@@ -1780,6 +1787,7 @@ describe('correcting a track', () => {
 
     await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
     await view.get('button[data-correct]').trigger('click')
+    expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
     expect((view.get('input[name="bpm"]').element as HTMLInputElement).value).toBe('124,5')
     await view.get('button[data-restore]').trigger('click')
     await flushPromises()
@@ -1819,6 +1827,7 @@ describe('the corrections of the account', () => {
   it('undoes one of two that look alike, moving the focus to the other', async () => {
     const { view, restored } = await account(() => new Response(null, { status: 204 }))
     expect(view.text()).toContain('124,5 BPM')
+    expect(view.findAll('[data-spotify-logo]')).toHaveLength(1)
 
     await view.findAll('[data-restore]')[0]!.trigger('click')
     await flushPromises()

@@ -3,6 +3,7 @@ import { CAMELOT_KEYS, TRACK_BPM, type CorrectEntry, type SetEntry } from '@setc
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppDialog from './AppDialog.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 export type Written = Pick<CorrectEntry, 'bpm' | 'camelot'>
 type Track = Extract<SetEntry, { type: 'track' }>
@@ -65,6 +66,7 @@ async function save() {
 <template>
   <AppDialog ref="dialog" :title="t('set.correct.open')">
     <form v-if="track" class="flex flex-col gap-4" novalidate @submit.prevent="save">
+      <SpotifyLogo />
       <p class="text-13 text-muted wrap-anywhere">
         {{ t('set.correct.text', { title: track.title, artists: track.artists.join(', ') }) }}
       </p>

@@ -3,6 +3,7 @@ import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
 import AppDialog from './AppDialog.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 /** Banning a track or one of its artists. Whoever uses it closes it on confirm. */
 const emit = defineEmits<{ confirm: [track: TrackEntry, artistId: string] }>()
@@ -26,6 +27,7 @@ defineExpose({ open, close: () => dialog.value?.close() })
 <template>
   <AppDialog ref="dialog" :title="t('set.ban.title')">
     <template v-if="banning">
+      <SpotifyLogo />
       <p>{{ t('set.ban.text') }}</p>
       <fieldset class="flex flex-col gap-1">
         <legend class="sr-only">{{ t('set.ban.what') }}</legend>

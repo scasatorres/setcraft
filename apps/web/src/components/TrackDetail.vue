@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
 import { useToastsStore } from '../stores/toasts'
 import { useTransitionText } from '../useTransitionText'
+import SpotifyLogo from './SpotifyLogo.vue'
 import SwitchControl from './SwitchControl.vue'
 
 /** An opened track: what it is, where it comes from and what can be done with it. */
@@ -214,14 +215,12 @@ function onKey(event: KeyboardEvent) {
       >
         {{ t('set.detail.alternatives') }}
       </button>
-      <a
-        :href="entry.url"
-        rel="noreferrer"
-        class="btn btn-line basis-full [@media(width>=64rem)_and_(34rem<=height<52rem)]:basis-auto"
-        :aria-label="t('set.openOf', { title: entry.title })"
-      >
-        {{ t('set.open') }}
-      </a>
+      <div class="flex basis-full items-center gap-3 [@media(width>=64rem)_and_(34rem<=height<52rem)]:basis-auto">
+        <a :href="entry.url" rel="noreferrer" class="btn btn-line flex-1" :aria-label="t('set.openOf', { title: entry.title })">
+          {{ t('set.open') }}
+        </a>
+        <SpotifyLogo />
+      </div>
     </div>
   </article>
 </template>
