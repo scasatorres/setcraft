@@ -474,18 +474,21 @@ let fromRow = false
 const spotify = computed<SetMenuItem[]>(() => exportPanel.value?.actions ?? [])
 const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
 
+/** One change at a time, and none while the set is being copied. */
+const locked = computed(() => editing.value || store.duplicating)
+
 const menuItems = computed<SetMenuItem[]>(() => [
   // In the row on wide screens; here, first and filled.
   ...(wide.value ? spotify.value.slice(1) : spotify.value.map((item, index) => ({ ...item, main: index === 0 }))),
-  { id: 'must-have', label: t('set.mustHave.open'), disabled: editing.value },
-  { id: 'rename', label: t('set.rename.open'), disabled: editing.value },
+  { id: 'must-have', label: t('set.mustHave.open'), disabled: locked.value },
+  { id: 'rename', label: t('set.rename.open'), disabled: locked.value },
   {
     id: 'regenerate',
     label: t('set.regenerate.open'),
     hint: free.value ? undefined : t(nothingFree()),
-    disabled: editing.value || !free.value,
+    disabled: locked.value || !free.value,
   },
-  { id: 'duplicate', label: t('set.duplicate.open'), hint: t('set.duplicate.hint'), disabled: editing.value || store.duplicating },
+  { id: 'duplicate', label: t('set.duplicate.open'), hint: t('set.duplicate.hint'), disabled: locked.value },
   { id: 'delete', label: t('set.delete.open'), danger: true },
 ])
 
@@ -510,6 +513,8 @@ function choose(id: string) {
 async function duplicate() {
   const { id, name } = set.value!
   const result = await store.duplicate(id)
+  // Whoever is back on the list read it before the copy was there.
+  if (!here && (typeof result === 'object' || result === 'unconfirmed')) void store.refresh()
   if (typeof result === 'object') {
     const to = `/sesiones/${result.id}`
     const action = here ? undefined : { label: t('set.duplicate.see'), to }

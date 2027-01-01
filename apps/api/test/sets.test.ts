@@ -409,6 +409,14 @@ describe('duplicating a set', () => {
     set.phases.map((phase) => ({ ...phase, entries: phase.entries.map((entry) => ({ ...entry, id: '', position: 0 })) }))
   const idsOf = (set: SetDetail) => set.phases.flatMap((phase) => phase.entries).map((entry) => entry.id)
 
+  it('does not cut an emoji in half to make room for the number', async () => {
+    const cookie = await signIn()
+    // Sixty UTF-16 units: the cut for « (2)» falls inside the emoji.
+    const { id } = (await create(cookie, { name: `${'x'.repeat(55)}🎧xxx` })).body
+
+    expect((await copy(cookie, id)).name).toBe(`${'x'.repeat(55)} (2)`)
+  })
+
   it('has the same songs, order, phases, marks, gaps and duration, under a numbered name', async () => {
     const [missing] = referenceArtists.house
     unknown = [missing!.id]

@@ -601,6 +601,36 @@ describe('duplicating a set', () => {
     expect(view.text()).not.toContain('Same title')
   })
 
+  it('lets nothing of the original change while it is copied', async () => {
+    const { view, calls, press } = await ask(() => new Promise<Response>(() => {}))
+
+    await press()
+
+    for (const action of ['must-have', 'rename', 'regenerate']) {
+      expect(view.get(`[data-set-action="${action}"]`).attributes('aria-disabled'), action).toBe('true')
+    }
+    expect(calls).toHaveLength(1)
+  })
+
+  it('reads the list again for whoever is back on it when the copy is made', async () => {
+    let respond!: (response: Response) => void
+    const made = [summary, { ...summary, id: copyId, name: copy.name }].map((set) => ({ ...set, phases: [{ key: 'warm', minutes: 60 }] }))
+    let done = false
+    const { view, router } = await open(`/sesiones/${id}`, (path, method) => {
+      if (method !== 'GET') return new Promise<Response>((resolve) => (respond = resolve))
+      return Response.json(path === '/api/sets' ? { sets: made.slice(0, done ? 2 : 1) } : detail)
+    })
+    await view.get('[data-set-action="duplicate"]').trigger('click')
+    await router.push('/')
+    await flushPromises()
+    done = true
+
+    respond(Response.json({ id: copyId }, { status: 201 }))
+    await flushPromises()
+
+    expect(view.findAll('h2').map((h) => h.text())).toContain(copy.name)
+  })
+
   it('does not ask twice, nor move whoever left, who is led to the copy', async () => {
     let respond!: (response: Response) => void
     const { router, calls, press, entry } = await ask(() => new Promise<Response>((resolve) => (respond = resolve)))

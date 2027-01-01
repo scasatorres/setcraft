@@ -151,7 +151,8 @@ function freeName(base: string, taken: string[]) {
   let name = base
   for (let n = 2; taken.includes(name); n++) {
     const suffix = ` (${n})`
-    name = `${base.slice(0, 60 - suffix.length)}${suffix}`
+    // The cut may fall in the middle of an emoji: its first half is dropped.
+    name = `${base.slice(0, 60 - suffix.length).replace(/[\uD800-\uDBFF]$/, '')}${suffix}`
   }
   return name
 }

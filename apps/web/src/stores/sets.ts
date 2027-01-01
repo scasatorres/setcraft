@@ -108,6 +108,16 @@ export const useSetsStore = defineStore('sets', () => {
   /** A copy that was asked for and not answered yet: here, as its screen may be left meanwhile. */
   const duplicating = ref(false)
 
+  /** Reads the list again behind the back of whoever is looking at it. */
+  async function refresh() {
+    try {
+      const response = await send('')
+      if (response.ok) list.value = setListSchema.parse(await response.json()).sets
+    } catch {
+      // What was there stays.
+    }
+  }
+
   /** `unconfirmed`: no answer came, so the copy may or may not have been made. */
   async function duplicate(id: string): Promise<{ id: string } | 'missing' | 'expired' | 'limit' | 'failed' | 'unconfirmed'> {
     duplicating.value = true
@@ -277,5 +287,5 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { exportSet, status, list, removed, load, get, hand, take, create, rename, duplicating, duplicate, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
+  return { exportSet, status, list, removed, load, get, hand, take, create, rename, duplicating, duplicate, refresh, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
 })

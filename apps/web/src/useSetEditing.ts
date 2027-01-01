@@ -218,7 +218,8 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     return done
   }
 
-  const busy = () => editing.value || grabbed.value
+  // Not while it is being copied either: the copy would leave behind what changes now.
+  const busy = () => editing.value || grabbed.value || store.duplicating
 
   async function pin(id: string, pinned: boolean) {
     if (busy()) return
