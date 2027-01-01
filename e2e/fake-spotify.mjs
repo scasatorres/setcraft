@@ -3,6 +3,11 @@
 // `refreshStatus` how renewing the access fails and
 // `searchStatus` how the search answers.
 //
+// Renewing, by account (each refresh token says whose it is): `removed` lists those who took the
+// permission away, `failing: { id: status }` those whose renewal fails, `hanging` those never
+// answered and `slow` the milliseconds every renewal takes. `rotate` sends a new refresh token.
+// GET /_refreshes lists the refresh tokens received; POST empties the list.
+//
 // Playlists: `scope` is what the next logins are granted (without it, what was asked for);
 // `createStatus`, `itemsStatus` (the first batch, PUT) and `addStatus` (the next ones, POST)
 // make them fail; `limited: { times, retryAfter, quota }` answers 429 to the next `times`
@@ -11,13 +16,14 @@
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 
-const defaults = { user: 'owner-id', deny: false, profileStatus: 200, expiresIn: 3600, revoked: false, refreshStatus: 200, searchStatus: 200, scope: null, createStatus: 0, itemsStatus: 0, addStatus: 0, limited: null }
+const defaults = { user: 'owner-id', deny: false, profileStatus: 200, expiresIn: 3600, revoked: false, refreshStatus: 200, searchStatus: 200, scope: null, createStatus: 0, itemsStatus: 0, addStatus: 0, limited: null, removed: [], failing: {}, hanging: [], slow: 0, rotate: false }
 let mode = defaults
 const PORT = Number(process.env.FAKE_SPOTIFY_PORT ?? 4180)
 
 // Playlists last as long as the process: changing the mode does not delete them.
 const playlists = new Map()
 const requests = []
+const refreshes = []
 /** What the last login asked for, and what it got. */
 let asked = 'playlist-modify-private playlist-read-private'
 let granted = asked
@@ -32,6 +38,10 @@ createServer((request, response) => {
     if (url.pathname === '/_mode') {
       if (request.method === 'POST') mode = { ...defaults, ...JSON.parse(body || '{}') }
       return json(200, mode)
+    }
+    if (url.pathname === '/_refreshes') {
+      if (request.method === 'POST') refreshes.length = 0
+      return json(200, refreshes)
     }
     if (url.pathname === '/_playlists') return json(200, { playlists: [...playlists.values()], requests })
     if (url.pathname === '/_playlists/delete') {
@@ -51,16 +61,26 @@ createServer((request, response) => {
       // A code of the form `user:<id>` picks the account of that one login, for simultaneous ones.
       const grant = new URLSearchParams(body)
       if (grant.get('grant_type') === 'refresh_token') {
-        if (mode.revoked) return json(400, { error: 'invalid_grant' })
-        if (mode.refreshStatus !== 200) return json(mode.refreshStatus, {})
-        return json(200, { access_token: 'fake-access-token', token_type: 'Bearer', expires_in: 3600, scope: granted })
+        const token = grant.get('refresh_token') ?? ''
+        const who = token.split(':')[1]?.replace(/\++$/, '')
+        refreshes.push(token)
+        // Decided on arrival: what happens while a slow answer is on its way does not change it.
+        const { revoked, removed, failing, refreshStatus, rotate } = mode
+        const answer = () => {
+          if (revoked || removed.includes(who)) return json(400, { error: 'invalid_grant' })
+          const status = failing[who] ?? refreshStatus
+          if (status !== 200) return json(status, {})
+          return json(200, { access_token: 'fake-access-token', token_type: 'Bearer', expires_in: 3600, scope: granted, ...(rotate && { refresh_token: `${token}+` }) })
+        }
+        if (mode.hanging.includes(who)) return
+        return mode.slow ? setTimeout(answer, mode.slow) : answer()
       }
       const [kind, user] = (grant.get('code') ?? '').split(':')
       granted = mode.scope ?? asked
       return json(200, {
         scope: granted,
         access_token: kind === 'user' ? `fake-access-token:${user}` : 'fake-access-token',
-        refresh_token: 'fake-refresh-token',
+        refresh_token: `fake-refresh-token:${kind === 'user' ? user : mode.user}`,
         token_type: 'Bearer',
         expires_in: mode.expiresIn,
       })

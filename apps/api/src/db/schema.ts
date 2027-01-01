@@ -34,6 +34,8 @@ export const users = pgTable('users', {
   /** Appearance chosen by the person. Null follows the system. */
   theme: text('theme', { enum: ['light', 'dark'] }),
   glass: boolean('glass'),
+  /** Since when Spotify refuses the permission. The daily task deletes the account a few days later. */
+  permissionLostAt: timestamp('permission_lost_at', { withTimezone: true }),
 })
 
 /** Both tokens are stored encrypted with AES-256-GCM. */
@@ -275,4 +277,11 @@ export const setExports = pgTable('exports', {
   exportedAt: timestamp('exported_at', { withTimezone: true }),
   /** What was last written whole to it, to tell whether the set changed. Null in older exports. */
   trackIds: text('track_ids').array(),
+})
+
+/** What each run of the daily task did: its date and counts, never whom. Only the last ones are kept. */
+export const cronRuns = pgTable('cron_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ranAt: timestamp('ran_at', { withTimezone: true }).notNull().defaultNow(),
+  counts: jsonb('counts').$type<Record<string, number>>().notNull(),
 })

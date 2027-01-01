@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { spotifyTokens } from '../../db/schema'
 import { createVault } from './crypto'
@@ -21,7 +21,13 @@ const PATIENCE = 12_000
  * Calls the provider as a user. The tokens never leave this module: an expired one
  * is renewed here.
  */
-function asUser(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 'refreshTokens'>) {
+function asUser(
+  db: NodePgDatabase,
+  auth: AuthConfig,
+  music: Pick<MusicService, 'refreshTokens'>,
+  /** Told which stored refresh token, as sealed, the provider says to be over. */
+  onRefused?: (sealed: string) => void,
+) {
   const vault = createVault(auth.appSecret)
   const ended = () => new MusicServiceError('revoked', 'No usable permission is stored')
 
@@ -32,36 +38,57 @@ function asUser(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 
     return token === rejected ? null : token
   }
 
-  async function accessToken(userId: string, rejected?: string) {
+  /** `renew` asks the provider for another one even if the stored token is still good. */
+  async function accessToken(userId: string, rejected?: string, renew = false) {
     const own = eq(spotifyTokens.userId, userId)
     for (const until = Date.now() + PATIENCE; Date.now() < until; ) {
       const [row] = await db.select().from(spotifyTokens).where(own)
       if (!row) throw ended()
-      const current = usable(userId, row, rejected)
+      const current = !renew && usable(userId, row, rejected)
       if (current) return current
 
       // One renewal at a time per user: the provider may replace the refresh token,
       // and using the old one twice ends the permission. Nobody waits on the lock,
-      // which would outlast the time limit of a query.
+      // which would outlast the time limit of a query. It is not a lock on the row,
+      // so that signing in and deleting the account do not wait for the provider.
       const renewed = await db.transaction(async (tx) => {
-        const [locked] = await tx.select().from(spotifyTokens).where(own).for('update', { skipLocked: true })
-        if (!locked) return null
-        const already = usable(userId, locked, rejected)
+        const lock = await tx.execute<{ taken: boolean }>(
+          sql`select pg_try_advisory_xact_lock(hashtext('spotify_tokens'), hashtext(${userId})) as taken`,
+        )
+        if (!lock.rows[0]?.taken) return null
+        const [stored] = await tx.select().from(spotifyTokens).where(own)
+        if (!stored) throw ended()
+        const already = !renew && usable(userId, stored, rejected)
         if (already) return already
-        const refreshToken = vault.open('token', locked.refreshToken, userId)
+        const refreshToken = vault.open('token', stored.refreshToken, userId)
         if (!refreshToken) throw ended()
-        const tokens = await music.refreshTokens(refreshToken)
+        // What the provider answers is only about this token: signing in may store
+        // another one meanwhile. The sealed text differs on every write.
+        const unchanged = and(own, eq(spotifyTokens.refreshToken, stored.refreshToken))
+        const tokens = await music.refreshTokens(refreshToken).catch(async (error) => {
+          if (!(error instanceof MusicServiceError) || error.reason !== 'revoked') throw error
+          const [same] = await tx.select({ id: spotifyTokens.userId }).from(spotifyTokens).where(unchanged)
+          if (!same) return null
+          onRefused?.(stored.refreshToken)
+          throw error
+        })
         // The date of the authorization stays: a renewal does not extend it.
-        await tx
-          .update(spotifyTokens)
-          .set({
-            accessToken: vault.seal('token', tokens.accessToken, userId),
-            accessExpiresAt: tokens.accessExpiresAt,
-            ...(tokens.refreshToken && { refreshToken: vault.seal('token', tokens.refreshToken, userId) }),
-            ...(tokens.scope !== undefined && { scope: tokens.scope }),
-          })
-          .where(own)
-        return tokens.accessToken
+        const saved =
+          tokens &&
+          (await tx
+            .update(spotifyTokens)
+            .set({
+              accessToken: vault.seal('token', tokens.accessToken, userId),
+              accessExpiresAt: tokens.accessExpiresAt,
+              ...(tokens.refreshToken && { refreshToken: vault.seal('token', tokens.refreshToken, userId) }),
+              ...(tokens.scope !== undefined && { scope: tokens.scope }),
+            })
+            .where(unchanged)
+            .returning({ id: spotifyTokens.userId }))
+        if (saved?.length) return tokens!.accessToken
+        // Replaced or gone: what is stored now, if anything, is the one to use.
+        renew = false
+        return null
       })
       if (renewed) return renewed
       await new Promise((resolve) => setTimeout(resolve, 200))
@@ -69,7 +96,7 @@ function asUser(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 
     throw new MusicServiceError('unavailable', 'The renewal of the token is taking too long')
   }
 
-  return async function run<T>(userId: string, call: (accessToken: string) => Promise<T>): Promise<T> {
+  async function run<T>(userId: string, call: (accessToken: string) => Promise<T>): Promise<T> {
     const token = await accessToken(userId)
     try {
       return await call(token)
@@ -83,6 +110,28 @@ function asUser(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 
         throw new MusicServiceError(failure.reason, failure.message, { ...failure.details, added: error.details.added })
       })
       return call(renewed)
+    }
+  }
+
+  return Object.assign(run, { renew: (userId: string) => accessToken(userId, undefined, true) })
+}
+
+/**
+ * Renews the permission of a user, to find out whether they still give it. Returns null
+ * if they do; if the provider itself says it is over, the refresh token it refused, as
+ * stored. Any other failure throws.
+ */
+export function permissionCheck(db: NodePgDatabase, auth: AuthConfig, music: Pick<MusicService, 'refreshTokens'>) {
+  return async (userId: string): Promise<string | null> => {
+    // A token that cannot be read is also told as `revoked`, and says nothing of the permission.
+    let refused: string | undefined
+    const run = asUser(db, auth, music, (sealed) => (refused = sealed))
+    try {
+      await run.renew(userId)
+      return null
+    } catch (error) {
+      if (refused) return refused
+      throw error
     }
   }
 }

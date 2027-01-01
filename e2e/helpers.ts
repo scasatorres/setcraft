@@ -36,6 +36,11 @@ export async function spotifyMode(mode: {
   itemsStatus?: number
   addStatus?: number
   limited?: { times: number; retryAfter?: number; quota?: boolean }
+  removed?: string[]
+  failing?: Record<string, number>
+  hanging?: string[]
+  slow?: number
+  rotate?: boolean
 } = {}) {
   const response = await fetch(`${SPOTIFY}/_mode`, { method: 'POST', body: JSON.stringify(mode) })
   expect(response.ok).toBe(true)
@@ -139,7 +144,7 @@ export const test = base.extend<{ clean: void }>({
     // Playwright reads the fixtures a test needs from this pattern, also when it needs none.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      await sql('delete from invitations; delete from users; delete from usage_counters')
+      await sql('delete from invitations; delete from users; delete from usage_counters; delete from cron_runs')
       // The catalog outlives its users and is cached for 30 days: no test may find another's.
       await sql('delete from tracks; delete from artists')
       await spotifyMode()

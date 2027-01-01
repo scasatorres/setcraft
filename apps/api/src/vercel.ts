@@ -15,5 +15,6 @@ const clientIp = process.env.VERCEL
 export default createApp(createPool(config.DATABASE_URL), {
   auth: config.auth,
   clientIp,
+  cronSecret: config.cronSecret,
   reccoBeatsUrl: config.RECCOBEATS_URL,
 })

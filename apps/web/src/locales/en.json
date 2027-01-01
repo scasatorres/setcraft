@@ -999,7 +999,7 @@
           "text": [],
           "items": [
             "Your Spotify identifier, whether you are the owner or an invited person, and your choice of appearance.",
-            "The Spotify permission (two keys, stored encrypted), the permissions granted and their dates.",
+            "The Spotify permission (two keys, stored encrypted), the permissions granted and their dates, including, if Spotify refuses it, since when.",
             "Your web sign-ins: a fingerprint of the identifier in the cookie and its expiry date.",
             "Your sets: name, settings, phases, tracks and chosen artists.",
             "Your reference artists, bans and BPM and key corrections.",
@@ -1012,7 +1012,7 @@
           "title": "Track catalog",
           "text": [
             "Apart from your data there is a catalog shared by everyone, with Spotify identifiers, ISRC, titles, artists, duration, BPM, key, energy and popularity. It does not say who asked for each track.",
-            "Tracks older than 30 days that no set, ban or correction uses are deleted as the app is used; those in use are fetched again when opened."
+            "Tracks older than 30 days that no set, ban or correction uses are deleted by a daily task and as the app is used; those in use are fetched again when opened."
           ]
         },
         {
@@ -1021,7 +1021,7 @@
             "No data is sold, there is no advertising or analytics, and no data is sent to artificial intelligence models."
           ],
           "items": [
-            "Spotify receives, with your permission, the text you search for, the identifiers of the tracks you look up and, when exporting, the name of the playlist and the identifiers of its tracks. setcraft also reads your playlists to know whether the one it exported still exists; it does not store the others.",
+            "Spotify receives, with your permission, the text you search for, the identifiers of the tracks you look up and, when exporting, the name of the playlist and the identifiers of its tracks. setcraft also reads your playlists to know whether the one it exported still exists; it does not store the others. Also, once a day it renews your permission to know whether you still give it.",
             "ReccoBeats, which provides the track data, receives from our server identifiers of artists and tracks (Spotify's and its own) and, sometimes, the ISRC of a track. It does not receive your identifier, your IP address or what you type.",
             "Vercel hosts the web and the API (functions in Frankfurt). It processes your IP address and the requests you make, including their web addresses, which may carry the text you search for, and keeps its own technical logs.",
             "Neon hosts the database in Frankfurt.",
@@ -1055,7 +1055,7 @@
         {
           "title": "How long data is kept",
           "text": [
-            "Your data is kept until you delete it or the owner withdraws your access. It is not deleted on its own for not using the app.",
+            "Your data is kept until you delete it, the owner withdraws your access or you remove the permission in Spotify. It is not deleted on its own for not using the app.",
             "Expired web sign-ins and old counters are removed later, when the app cleans up again. The database can be restored to its state of the last 6 hours, so what was deleted may remain there for that long."
           ]
         },
@@ -1069,7 +1069,7 @@
         {
           "title": "How to revoke the permission in Spotify",
           "text": [
-            "You can remove setcraft's access on the apps page of your Spotify account. That does not delete what setcraft stores: to delete it, also use “Disconnect and delete my data” in Account, or ask the person who invited you."
+            "You can remove setcraft's access on the apps page of your Spotify account. If you do, your account and data are deleted automatically within 5 days, as with “Disconnect and delete my data”, unless you sign in again before that. To delete them immediately, use that button in Account.", "The account of whoever runs this installation is not deleted automatically. Nothing is deleted either when the permission expires (Spotify ends it after six months), or if you remove it in the last week before it expires, as the two cannot be told apart: in that case use the button or ask the person who invited you. If on a given day no permission can be renewed and several are refused, a fault is suspected and nothing is deleted until renewals work again."
           ],
           "link": "spotify.com/account/apps"
         },

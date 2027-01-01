@@ -999,7 +999,7 @@
           "text": [],
           "items": [
             "Tu identificador de Spotify, si eres el propietario o una persona invitada, y tu elección de apariencia.",
-            "El permiso de Spotify (dos claves, guardadas cifradas), los permisos concedidos y sus fechas.",
+            "El permiso de Spotify (dos claves, guardadas cifradas), los permisos concedidos y sus fechas, incluida, si Spotify lo rechaza, desde cuándo.",
             "Tus accesos web: una huella del identificador de la cookie y su fecha de caducidad.",
             "Tus sesiones: nombre, ajustes, fases, canciones y artistas elegidos.",
             "Tus artistas de referencia, vetos y correcciones de BPM y tonalidad.",
@@ -1012,7 +1012,7 @@
           "title": "Catálogo de canciones",
           "text": [
             "Aparte de tus datos hay un catálogo común a todas las personas, con identificadores de Spotify, ISRC, títulos, artistas, duración, BPM, tonalidad, energía y popularidad. No dice quién pidió cada canción.",
-            "Las canciones de más de 30 días que no usa ninguna sesión, veto ni corrección se borran al usar la app; las que se usan se vuelven a pedir al abrirlas."
+            "Las canciones de más de 30 días que no usa ninguna sesión, veto ni corrección se borran con una tarea diaria y al usar la app; las que se usan se vuelven a pedir al abrirlas."
           ]
         },
         {
@@ -1021,7 +1021,7 @@
             "No se venden datos, no hay publicidad ni analítica y no se envían datos a modelos de inteligencia artificial."
           ],
           "items": [
-            "Spotify recibe, con tu permiso, el texto que buscas, los identificadores de las canciones que consultas y, al exportar, el nombre de la lista y los identificadores de sus canciones. setcraft también lee tus listas para saber si sigue existiendo la que exportó; no guarda las demás.",
+            "Spotify recibe, con tu permiso, el texto que buscas, los identificadores de las canciones que consultas y, al exportar, el nombre de la lista y los identificadores de sus canciones. setcraft también lee tus listas para saber si sigue existiendo la que exportó; no guarda las demás. Además, una vez al día renueva tu permiso para saber si lo sigues dando.",
             "ReccoBeats, que da los datos de las canciones, recibe desde nuestro servidor identificadores de artistas y canciones (de Spotify y los suyos) y, a veces, el ISRC de una canción. No recibe tu identificador, tu dirección IP ni lo que escribes.",
             "Vercel aloja la web y la API (funciones en Fráncfort). Trata tu dirección IP y las peticiones que haces, incluidas sus direcciones web, que pueden llevar el texto que buscas, y guarda sus propios registros técnicos.",
             "Neon aloja la base de datos en Fráncfort.",
@@ -1055,7 +1055,7 @@
         {
           "title": "Cuánto tiempo se guardan",
           "text": [
-            "Tus datos se guardan hasta que los borras o el propietario retira tu acceso. No se borran solos por no usar la app.",
+            "Tus datos se guardan hasta que los borras, el propietario retira tu acceso o quitas el permiso en Spotify. No se borran solos por no usar la app.",
             "Los accesos web caducados y los contadores antiguos se eliminan más tarde, cuando la app vuelve a hacer limpieza. La base de datos permite recuperar su estado de las últimas 6 horas, así que lo borrado puede seguir ahí durante ese tiempo."
           ]
         },
@@ -1069,7 +1069,7 @@
         {
           "title": "Cómo retirar el permiso en Spotify",
           "text": [
-            "Puedes quitar el acceso de setcraft en la página de aplicaciones de tu cuenta de Spotify. Eso no borra lo que setcraft guarda: para borrarlo, usa también «Desconectar y borrar mis datos» en Cuenta, o pídeselo a la persona que te invitó."
+            "Puedes quitar el acceso de setcraft en la página de aplicaciones de tu cuenta de Spotify. Si lo haces, tu cuenta y tus datos se borran solos en un plazo de 5 días, igual que con «Desconectar y borrar mis datos», salvo que vuelvas a entrar antes. Para borrarlos al momento, usa ese botón en Cuenta.", "La cuenta de quien lleva esta instalación no se borra sola. Tampoco se borra nada cuando el permiso caduca (Spotify lo termina a los seis meses), ni si lo quitas en la última semana antes de caducar, porque no se distingue: en ese caso usa el botón o pídeselo a la persona que te invitó. Si un día no se puede renovar ningún permiso y fallan varios, se sospecha una avería y no se borra ninguno hasta que vuelva a funcionar."
           ],
           "link": "spotify.com/account/apps"
         },
