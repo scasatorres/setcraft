@@ -79,6 +79,19 @@ async function checkLogo(page: Page, logo: Locator, theme: Theme, what: string) 
           }
           // Text, controls and drawings that share room with the logo.
           const root = img.closest('dialog') ?? document.querySelector('main')!
+          // What a scrolling ancestor cuts off is not there to be overlapped.
+          const seen = (el: Element, r: DOMRect) => {
+            let { left, right, top, bottom } = r
+            for (let up: Element | null = el; up && up !== root; up = up.parentElement) {
+              if (getComputedStyle(up).overflowY === 'visible') continue
+              const clip = up.getBoundingClientRect()
+              left = Math.max(left, clip.left)
+              right = Math.min(right, clip.right)
+              top = Math.max(top, clip.top)
+              bottom = Math.min(bottom, clip.bottom)
+            }
+            return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+          }
           const meets = (r: DOMRect) =>
             r.width > 1 && r.height > 1 && r.left < box.right - 0.5 && r.right > box.left + 0.5 && r.top < box.bottom - 0.5 && r.bottom > box.top + 0.5
           const over: string[] = []
@@ -89,13 +102,13 @@ async function checkLogo(page: Page, logo: Locator, theme: Theme, what: string) 
             if (parent.closest('.sr-only, [inert]')) continue
             const range = document.createRange()
             range.selectNodeContents(text)
-            if ([...range.getClientRects()].some(meets)) over.push(`text «${text.textContent!.trim().slice(0, 30)}»`)
+            if ([...range.getClientRects()].some((r) => meets(seen(parent, r)))) over.push(`text «${text.textContent!.trim().slice(0, 30)}»`)
           }
           for (const el of root.querySelectorAll('button, a, input, img, svg')) {
             // Transparent ones are the deck's keyboard buttons, drawn only when focused: tested apart.
             if (el === img || el.contains(img) || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
             if (el.closest('.sr-only, [inert]')) continue
-            if (meets(el.getBoundingClientRect())) over.push(`${el.tagName} ${el.getAttribute('aria-label') ?? ''}`)
+            if (meets(seen(el.parentElement!, el.getBoundingClientRect()))) over.push(`${el.tagName} ${el.getAttribute('aria-label') ?? ''}`)
           }
           // What is painted on top of it, at its corners and centre.
           const covered = [
