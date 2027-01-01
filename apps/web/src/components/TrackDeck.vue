@@ -50,7 +50,7 @@ onMounted(() => {
 })
 
 const step =
-  'btn btn-primary pointer-events-none absolute bottom-2 z-1 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100'
+  'btn btn-primary pointer-events-none absolute bottom-2 z-1 opacity-0 disabled:opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100'
 </script>
 
 <template>
