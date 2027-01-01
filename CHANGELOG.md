@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Móvil: al abrir un menú o una hoja ya no aparece la etiqueta «Cerrar» sobre la X, y en la primera o la última canción de la sesión no se ve el botón de «Canción anterior» o «Canción siguiente» detrás de la ficha.
 - Crear: el BPM y la popularidad que cambies en una fase se pueden devolver a lo que da el perfil con «Restablecer», junto a cada campo.
 - Sesión: si la exportación falla antes de crear la lista, «Cambiar el nombre de la lista», en el aviso, deja reintentar con otro nombre.
 - Sesión: al deshacer una retirada cuando la canción ya ha vuelto, el aviso ya no dice que está «en otra edición» y deja de ofrecer «Deshacer».

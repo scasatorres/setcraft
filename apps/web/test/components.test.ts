@@ -160,6 +160,22 @@ describe('tooltip', () => {
     expect(tip()).toBe('')
   })
 
+  // A sheet focuses its cross when it opens, and a finger tap must not label it.
+  it('says nothing for a focus that follows a tap, and speaks again after a key', async () => {
+    const { tip, icon } = setup()
+    vi.spyOn(icon, 'matches').mockReturnValue(true)
+
+    document.documentElement.setAttribute('data-pointer', '')
+    icon.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await flushPromises()
+    expect(tip()).toBe('')
+
+    document.documentElement.removeAttribute('data-pointer')
+    icon.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await flushPromises()
+    expect(tip()).toBe('Quitar')
+  })
+
   // happy-dom lays nothing out: the places are given by hand.
   const at = (element: Element, top: () => number) =>
     vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(100, top(), 44, 44))
