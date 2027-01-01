@@ -241,7 +241,7 @@ describe('POST /api/sets/:id/export', () => {
     expect(second.body).toEqual({ url: first.url, total: 1, created: false })
     expect(await playlistOf(first.url)).toMatchObject({ name: 'Renamed', uris: [`spotify:track:${trackId(2)}`] })
     expect(await since(from)).toEqual([
-      'GET /v1/me/library/contains',
+      'GET /v1/me/playlists',
       'PUT /v1/playlists/:id',
       'PUT /v1/playlists/:id/items',
     ])
@@ -271,7 +271,7 @@ describe('POST /api/sets/:id/export', () => {
       uris: Array.from({ length: 120 }, (_, n) => `spotify:track:${trackId(n)}`),
     })
     expect(await since(from)).toEqual([
-      'GET /v1/me/library/contains',
+      'GET /v1/me/playlists',
       'PUT /v1/playlists/:id/items',
       'POST /v1/playlists/:id/items',
     ])
@@ -288,7 +288,7 @@ describe('POST /api/sets/:id/export', () => {
     const response = await exportSet(id, { name: 'From a stale screen', createNew: true })
 
     expect([response.status, response.body]).toEqual([409, { error: 'confirm_update' }])
-    expect(await since(from)).toEqual(['GET /v1/me/library/contains'])
+    expect(await since(from)).toEqual(['GET /v1/me/playlists'])
     expect(await stored(id)).toEqual(before)
     expect((await playlistOf(url)).uris).toHaveLength(2)
   })
@@ -350,6 +350,19 @@ describe('POST /api/sets/:id/export', () => {
     const again = await exportSet(id, { createNew: true, confirmUpdate: true })
     expect(again.body).toMatchObject({ url: another.body.url, created: false })
   })
+
+  it('finds a playlist past the first page of the library', async () => {
+    const id = await makeSet([1])
+    const { url } = (await exportSet(id)).body
+    // Fifty newer ones push it to the second page.
+    for (let n = 0; n < 50; n++) await exportSet(await makeSet([1]))
+    const from = await received()
+
+    const again = await exportSet(id, { confirmUpdate: true })
+
+    expect(again.body).toMatchObject({ url, created: false })
+    expect((await since(from)).filter((call) => call === 'GET /v1/me/playlists')).toHaveLength(2)
+  }, 30_000)
 
   it('creates one playlist for two simultaneous requests', async () => {
     const id = await makeSet([1, 2])
