@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import express from 'express'
 import helmet from 'helmet'
 import type { Pool } from 'pg'
+import { cronRouter } from './cron'
 import { errorHandler, notFound } from './errors'
 import { createCatalog, reccoBeats, RECCOBEATS_URL } from './modules/catalog'
 import { exportRouter } from './modules/export'
@@ -24,6 +25,8 @@ const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
 export interface AppOptions extends IdentityOptions {
   reccoBeatsUrl?: string
+  /** What the caller of the daily task must show. Without it, nobody may run it. */
+  cronSecret?: string
   /** Replaces Spotify in the search of single tracks, in tests. */
   musicTracks?: MusicTracks & Pick<MusicService, 'refreshTokens'>
 }
@@ -57,6 +60,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
       .json(body)
   })
 
+  app.use('/api/cron', cronRouter(pool, options))
   app.use('/api', identityRouter(pool, options))
 
   const { auth } = options

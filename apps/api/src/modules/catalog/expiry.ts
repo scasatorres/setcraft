@@ -96,6 +96,14 @@ export function purge(db: NodePgDatabase) {
   })
 }
 
+/** Purges batch after batch, at least one, until nothing is left or the time is up. Says whether it finished. */
+export async function purgeAll(db: NodePgDatabase, until: number) {
+  do {
+    if (!(await purge(db))) return true
+  } while (Date.now() < until)
+  return false
+}
+
 /** Of these, the expired ones this request must fetch again: no other gets them for a day. */
 export function claimExpired(db: NodePgDatabase, ids: string[]) {
   const due = db

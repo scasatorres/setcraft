@@ -5,6 +5,8 @@ export const API_AHEAD = 'http://127.0.0.1:3102'
 export const SPOTIFY = 'http://127.0.0.1:4180'
 export const RECCOBEATS = 'http://127.0.0.1:4181'
 
+export const CRON_SECRET = 'fictitious-cron-secret-only-for-tests'
+
 // Its own database: the tests empty it, and the development one may hold a user.
 export function testDatabaseUrl() {
   const url = new URL(process.env.DATABASE_URL ?? 'postgres://setcraft@127.0.0.1:5432/setcraft')

@@ -48,6 +48,12 @@ variable "app_secret_version" {
   type = number
 }
 
+variable "cron_secret" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 variable "public_url" {
   type = string
 }
@@ -139,6 +145,16 @@ resource "vercel_project_environment_variable" "app_secret" {
   key              = "APP_SECRET"
   value_wo         = var.app_secret
   value_wo_version = var.app_secret_version
+  target           = ["production"]
+  sensitive        = true
+}
+
+resource "vercel_project_environment_variable" "cron_secret" {
+  project_id = vercel_project.this.id
+  key        = "CRON_SECRET"
+  value_wo   = var.cron_secret
+  # Raise it to send a new one.
+  value_wo_version = 1
   target           = ["production"]
   sensitive        = true
 }

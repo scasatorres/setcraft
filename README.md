@@ -4,7 +4,7 @@ Generador de sesiones de DJ para preparar en casa una sesión de una duración d
 
 **Estado:** en construcción. Hoy funciona lo que sigue, en español e inglés, en escritorio y en móvil.
 
-- **Acceso:** el propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso; cada persona puede salir del dispositivo y borrar sus datos. La política de privacidad (`/privacidad`) y las condiciones de uso (`/condiciones`) son públicas, se aceptan al entrar y se enlazan desde «Cuenta».
+- **Acceso:** el propietario entra con Spotify, invita con enlaces de un solo uso y puede retirar el acceso; cada persona puede salir del dispositivo y borrar sus datos, y si quita el permiso en Spotify se borran solos en un plazo de 5 días. La política de privacidad (`/privacidad`) y las condiciones de uso (`/condiciones`) son públicas, se aceptan al entrar y se enlazan desde «Cuenta».
 - **Crear:** la sesión es una frase («…una sesión de 60 minutos de house a 126 BPM…») en la que cada dato es un botón que abre su control: al lado en escritorio, en una hoja inferior en el móvil. Eliges perfil (house y tech house, o techno), duración, BPM, popularidad (baja, media o alta), minutos por canción y si vuelven canciones de tus otras sesiones; quitas fases y cambias la parte, el BPM y la popularidad de cada una; y cambias los artistas de referencia de cada perfil (entre 3 y 20), que son de donde salen las canciones, buscándolos en Spotify. Puedes elegir hasta 20 canciones imprescindibles, que entran sí o sí. Recibes una propuesta repartida en fases, que queda guardada.
 - **Sesión:** la gráfica de energía y BPM de toda la sesión, que se recorre y abre sus canciones; las fases en tarjetas, una abierta cada vez, y la ficha de cada canción. Un panel de cinco pestañas (Revisar, Tempo, Tonos, Artistas y Exportar) reúne lo que hay que mirar, los cambios de BPM, las tonalidades, los artistas y lo que irá a la lista. En escritorio cabe sin desplazar la página; en el móvil tiene dos páginas, «Fases y canciones» y «Análisis», y las canciones se pasan deslizando.
 - **Cambiarla:** fijas canciones, las quitas (o quitas un hueco) con «Deshacer» y las mueves arrastrando, con el teclado o desde «Más acciones»; lo que mueves queda fijado y las transiciones y la gráfica se recalculan. Cambias una canción, o rellenas un hueco, por una de tres alternativas de los artistas de la sesión (con «Ver otras tres»), y regeneras lo no fijado (las imprescindibles tampoco cambian). Puedes añadir una imprescindible a una sesión ya creada (desde los tres puntos o desde un hueco): rellena un hueco o alarga la sesión, sin quitar nada. La sesión se puede renombrar y borrar; al borrarla, sus canciones quedan libres para las siguientes.
@@ -22,6 +22,7 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 - **Integración con una API que limita:** ReccoBeats validada con Zod, dos peticiones a la vez, respeto de `Retry-After`, plazo total con resultado parcial y catálogo que caduca a los 30 días, compartido entre usuarios.
 - **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify. El token caducado se renueva en el servidor, una sola vez aunque lleguen peticiones a la vez; si Spotify da el permiso por terminado, se pide entrar de nuevo sin perder las sesiones.
 - **Exportación que se puede repetir:** el identificador de la lista se guarda nada más crearla, así que reintentar tras un fallo a medias completa la misma, y dos peticiones a la vez no crean dos. Ante un 429 espera `Retry-After` si es corto, y si se ha agotado el cupo no insiste.
+- **Tarea diaria que borra con cuidado:** Spotify no avisa cuando alguien retira el permiso, así que un cron de Vercel renueva cada uno y borra la cuenta tras tres días de rechazo. No toca al propietario ni las autorizaciones caducadas, no borra nada si varias fallan y ninguna funciona, y se puede repetir o solapar sin efectos.
 - **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
 - **Datos protegidos:** tokens cifrados con AES-256-GCM, una clave derivada por uso, sesión web en cookie `HttpOnly` y guardada solo como HMAC, borrado completo desde la app.
 - **Defensas de la API:** comprobación de `Origin` en las escrituras, límites de intentos de acceso y, por persona, de sesiones, búsquedas y artistas añadidos en PostgreSQL (las funciones serverless no comparten memoria), CSP estricta y registros sin tokens ni datos personales. En producción, el firewall de Vercel admite 100 peticiones por minuto a `/api` desde cada IP y responde 429 a las que sobran; la web estática no cuenta.
@@ -67,7 +68,20 @@ Exportar pide los permisos `playlist-modify-private` y `playlist-read-private` (
 
 Crear sesiones usa la API pública de [ReccoBeats](https://reccobeats.com), sin clave. La primera de cada perfil carga su catálogo y tarda unos segundos, y añadir un artista carga el suyo. Buscar artistas o canciones usa Spotify, así que necesita la entrada configurada.
 
-Los datos del catálogo caducan a los 30 días. No hay tarea programada: las peticiones a `/api/sets` borran, por lotes y como mucho una vez por hora en cada instancia, las canciones caducadas que no usa ninguna sesión, veto ni corrección; las usadas se vuelven a pedir al abrir la sesión, los vetos o las correcciones. Si nadie usa la app, no se borra ni se actualiza nada hasta la siguiente visita.
+Los datos del catálogo caducan a los 30 días. Las peticiones a `/api/sets` borran, por lotes y como mucho una vez por hora en cada instancia, las canciones caducadas que no usa ninguna sesión, veto ni corrección; las usadas se vuelven a pedir al abrir la sesión, los vetos o las correcciones. En producción, además, la tarea diaria borra las caducadas sin uso.
+
+### Tarea diaria
+
+`GET /api/cron/daily`, a las 04:00 UTC (Vercel puede retrasarla dentro de esa hora), solo en producción y con `Authorization: Bearer $CRON_SECRET`; sin ese secreto responde 401.
+
+1. Renueva el permiso de Spotify de cada persona. Si Spotify lo da por terminado (`invalid_grant`), lo anota; si sigue así tres días después, borra la cuenta. Volver a entrar o una renovación correcta quitan la marca.
+2. No borra al propietario ni las autorizaciones que han caducado o caducan en una semana. Si dos o más cuentas nuevas fallan y ninguna se renueva, no marca ni borra nada.
+3. Borra las canciones caducadas sin uso.
+4. Guarda en `cron_runs` la fecha y los recuentos de las últimas 30 ejecuciones. Los registros de Vercel solo duran una hora.
+
+Si cambias `APP_SECRET`, los permisos guardados no se pueden leer: quien no vuelva a entrar no se borra solo. Si cambias `SPOTIFY_CLIENT_ID`, todos los permisos anteriores dejan de valer: que todos vuelvan a entrar antes de tres días, o sus cuentas se borrarán.
+
+En local no hace falta: para probarla, define `CRON_SECRET` (16 caracteres o más) en `.env`.
 
 Para usar otra base de datos, copia `.env.example` a `.env` y define `DATABASE_URL`. Los tests no la usan.
 
@@ -156,6 +170,7 @@ Para cambiar una clave (por ejemplo, cuando caduque el token de Vercel): `--olvi
 - El estado de Terraform está en el esquema `setcraft` del proyecto de Neon aparte, con bloqueo. No guarda la contraseña de la base: la cadena de conexión pasa de Neon a Vercel sin escribirse. Si pierdes ese proyecto hay que importar los recursos; conserva el archivo local como copia.
 - Si cambias la contraseña del rol `setcraft` en Neon, cambia también la de `setcraft_app`: sube la variable `DATABASE_URL_VERSION` (por defecto 2) antes de publicar nada más, lanza `Deploy` y conserva ese valor. La web ya publicada se queda sin base de datos entre el cambio del rol y la publicación. Sin subir la variable, se queda así también después.
 - Terraform genera `APP_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `APP_SECRET_VERSION` (por defecto 1), lanza `Deploy` y conserva ese valor.
+- Terraform genera `CRON_SECRET` y lo envía a Vercel sin guardarlo en el estado. Para cambiarlo, sube `value_wo_version` en `infra/modules/hosting` y fusiona.
 - El límite de peticiones está en `infra/modules/hosting`. Vercel lleva la cuenta por separado en cada región, y quienes comparten IP comparten el límite. El plan gratuito admite una sola regla, y Terraform sustituye toda la configuración del firewall del proyecto: las reglas creadas a mano en el panel se pierden.
 - Quien controle `main` o tu cuenta de GitHub controla Neon y Vercel.
 - A mano, en Vercel: acceso de su app de GitHub al repositorio y exclusión del uso de datos para entrenar IA.

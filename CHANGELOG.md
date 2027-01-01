@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Si quitas el acceso de setcraft en Spotify, tu cuenta y tus datos se borran solos en un plazo de 5 días. Una tarea diaria renueva cada permiso para saberlo; no borra la cuenta del propietario, ni las de permisos caducados a los seis meses, ni nada si varias fallan a la vez y ninguna funciona. Volver a entrar a tiempo lo evita.
+- La tarea diaria borra también las canciones caducadas que nadie usa, aunque nadie abra la app.
 - Política de privacidad (`/privacidad`) y condiciones de uso (`/condiciones`), en español e inglés y sin necesidad de entrar. Junto a cada botón de entrar con Spotify se avisa de que continuar las acepta, y «Cuenta» las enlaza. El aviso de datos del acceso dice ahora qué permiso se pide y quién responde de tus datos.
 - Catálogo: los datos de una canción caducan a los 30 días. Los de las canciones de tus sesiones, vetadas o corregidas se vuelven a pedir a ReccoBeats al abrir la sesión o la lista de Cuenta (el orden, el BPM, la tonalidad y las marcas de la sesión no cambian; si ReccoBeats no responde, se muestra lo que había); las que nadie usa se borran con los artistas que se quedan sin canciones.
 - Sesión: actualizar en Spotify una lista ya exportada fallaba con «Entra otra vez en Spotify»; ahora la actualiza y, si la borraste, ofrece crear otra.

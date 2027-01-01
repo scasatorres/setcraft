@@ -52,4 +52,6 @@ json(`${output}/config.json`, {
     { handle: 'filesystem' },
     { src: '/.*', dest: '/index.html' },
   ],
+  // Once a day, the most the free plan allows. Vercel sends CRON_SECRET with it.
+  crons: [{ path: '/api/cron/daily', schedule: '0 4 * * *' }],
 })

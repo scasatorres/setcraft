@@ -193,14 +193,17 @@ export function identityRouter(pool: Pool, options: IdentityOptions) {
         const [user] = await tx
           .insert(users)
           .values({ spotifyId, role: 'owner' })
-          .onConflictDoUpdate({ target: users.spotifyId, set: { role: 'owner' } })
+          .onConflictDoUpdate({ target: users.spotifyId, set: { role: 'owner', permissionLostAt: null } })
           .returning({ id: users.id })
         userId = user!.id
       } else {
+        // Signing in gives the permission again. The write also keeps the daily task from
+        // deleting the account while this goes on.
         const [member] = await tx
-          .select({ id: users.id })
-          .from(users)
+          .update(users)
+          .set({ permissionLostAt: null })
           .where(and(sameAccount, eq(users.role, 'member')))
+          .returning({ id: users.id })
         if (member) {
           userId = member.id
         } else {

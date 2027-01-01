@@ -52,6 +52,14 @@ function loadAuth(env: NodeJS.ProcessEnv): AuthConfig | undefined {
   return undefined
 }
 
+/** Vercel asks for 16 characters at least. Without a valid one the daily task stays closed. */
+function loadCronSecret({ CRON_SECRET: secret }: NodeJS.ProcessEnv) {
+  if (!secret) return undefined
+  if (secret.length >= 16) return secret
+  console.warn('Daily task unavailable, missing or invalid variables: CRON_SECRET')
+  return undefined
+}
+
 /** Validates the environment. The error names the variables, never their values. */
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const result = envSchema.safeParse(env)
@@ -59,5 +67,5 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     const names = [...new Set(result.error.issues.map((issue) => issue.path.join('.')))]
     throw new Error(`Invalid or missing environment variables: ${names.join(', ')}`)
   }
-  return { ...result.data, auth: loadAuth(env) }
+  return { ...result.data, auth: loadAuth(env), cronSecret: loadCronSecret(env) }
 }

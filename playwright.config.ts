@@ -3,6 +3,7 @@ import {
   API_AHEAD,
   APP_DATABASE_PASSWORD,
   appDatabaseUrl,
+  CRON_SECRET,
   RECCOBEATS,
   SPOTIFY,
   testDatabaseUrl,
@@ -22,6 +23,7 @@ const spotify = {
   PUBLIC_URL: WEB,
   SPOTIFY_ACCOUNTS_URL: SPOTIFY,
   SPOTIFY_API_URL: SPOTIFY,
+  CRON_SECRET,
 }
 const unset = Object.fromEntries(Object.keys(spotify).map((name) => [name, '']))
 const api = (port: string, settings: Record<string, string>) => ({
