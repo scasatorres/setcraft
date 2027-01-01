@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import AppDialog from './AppDialog.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 import type { SetMenuItem } from './setMenu'
 
 /**
@@ -54,6 +55,8 @@ defineExpose({ open })
     :style="place"
     :class="anchor && 'lg:right-auto lg:bottom-auto lg:left-auto lg:m-0 lg:w-80 lg:backdrop:bg-transparent lg:motion-safe:open:animate-none lg:[&>div]:max-h-[inherit] lg:[&>div]:rounded-card lg:[&>div]:p-3 lg:[&_h2]:text-15'"
   >
+    <!-- Once for all that goes to Spotify, which comes first. -->
+    <SpotifyLogo v-if="items.some((item) => item.spotify)" />
     <ul class="flex flex-col gap-1.5">
       <li v-for="item in items" :key="item.id" :class="item.danger && 'mt-1.5 border-t border-hair pt-3'">
         <component

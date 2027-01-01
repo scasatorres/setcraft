@@ -6,6 +6,7 @@ import type { TrackAddition } from '../additions'
 import { vEnter } from '../enter'
 import { useTracksStore } from '../stores/tracks'
 import AppNotice from './AppNotice.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 import { useSpotifySearch } from './useSpotifySearch'
 
 /**
@@ -179,6 +180,9 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
       :title="t('mustHaves.over.title')"
       :text="t('mustHaves.over.text', { n: chosen.length, ...over }, chosen.length)"
     />
-    <p class="mt-auto text-12 text-muted">{{ t('mustHaves.attribution') }}</p>
+    <div class="mt-auto flex flex-wrap items-center gap-3 pt-1">
+      <SpotifyLogo />
+      <p class="text-12 text-muted">{{ t('mustHaves.attribution') }}</p>
+    </div>
   </div>
 </template>

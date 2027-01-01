@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- El logotipo oficial de Spotify, negro en claro y blanco en oscuro, junto a lo que viene de Spotify o lleva a él: buscadores de artistas y de imprescindibles, pie y ficha de canción de la sesión, «Alternativas», acciones de exportar en los tres puntos y diálogos de exportar y actualizar la lista.
 - Sesión: «Añadir imprescindible», en el menú de tres puntos y en cada hueco. Rellena un hueco que encaje o, si no hay, entra en su fase y la sesión dura más; no quita nada. Si la canción ya estaba, queda marcada en su sitio. Se deshace desde la notificación. No cuenta como generación.
 - Sesión: una lista exportada dice si la sesión ha cambiado desde entonces (canciones u orden) y ofrece primero «Actualizar en Spotify». Las exportaciones anteriores a este cambio se siguen mostrando sin cambios.
 - Sesión: en la ficha de una imprescindible no hay interruptor «Fijar», sino «No cambia al regenerar». La confirmación de regenerar cuenta aparte las fijadas y las imprescindibles. Mover una imprescindible no la fija, y «Deshacer» la devuelve a su sitio. Al usar una alternativa pierde la marca. Quitarla y deshacer funciona aunque estuviera vetada antes de elegirla.

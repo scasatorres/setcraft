@@ -868,6 +868,7 @@ describe('editing a set', () => {
     expect(detail.findAll('dd').map((dd) => dd.text())).toEqual(['126', '8A', '5'])
     expect(detail.get('[data-from]').text()).toBe('Desde «First»Transición sin comprobar: faltan datos')
     expect(detail.get('a').attributes('href')).toBe('https://open.spotify.com/track/t1')
+    expect(detail.findAll('[data-spotify-logo]')).toHaveLength(1)
     expect(detail.findAll('button').map((b) => b.attributes('aria-label') ?? b.text())).toEqual([
       'Más acciones para Second',
       'Cerrar la canción',
@@ -1397,6 +1398,7 @@ describe('editing a set', () => {
     await alternatives(view, 'First')
     expect(dialog(heading).textContent).toContain('Option a')
     expect(dialog(heading).textContent).toContain('Faltan candidatas de: FISHER.')
+    expect(dialog(heading).querySelectorAll('[data-spotify-logo]')).toHaveLength(1)
     await tap(inDialog(heading, 'Ver otras tres'))
     expect(dialog(heading).textContent).toContain('Option b')
     expect(inDialog(heading, 'Ver otras tres').getAttribute('aria-disabled')).toBe('true')

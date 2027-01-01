@@ -9,6 +9,7 @@ import BanDialog from '../components/BanDialog.vue'
 import CorrectionDialog from '../components/CorrectionDialog.vue'
 import DeleteDialog from '../components/DeleteDialog.vue'
 import ExportPanel from '../components/ExportPanel.vue'
+import SpotifyLogo from '../components/SpotifyLogo.vue'
 import GapCard from '../components/GapCard.vue'
 import MoveDialog from '../components/MoveDialog.vue'
 import MustHaveDialog from '../components/MustHaveDialog.vue'
@@ -799,7 +800,10 @@ onMounted(async () => {
         </section>
         <div v-show="wide || page === 'analisis'" ref="summarySlot" data-only="analisis" class="min-w-0 empty:hidden" />
       </div>
-      <p class="text-13">{{ t('set.attribution') }}</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <SpotifyLogo />
+        <p class="text-13">{{ t('set.attribution') }}</p>
+      </div>
       <template v-if="!wide">
         <button
           v-if="page === 'fases' && history.fromAnalysis.value"
