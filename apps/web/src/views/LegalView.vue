@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /** The privacy policy or the terms of use: public, its texts in the locales. */
@@ -16,6 +16,12 @@ interface Section {
 const sections = computed(() => tm(`legal.${props.doc}.sections`) as Section[])
 const other = computed(() => (props.doc === 'privacy' ? 'terms' : 'privacy'))
 const paths = { privacy: '/privacidad', terms: '/condiciones' }
+
+// A page opens from its top: one links to the other at its end. Done here and not in the
+// router, which would take the scroll restoration of every other screen with it.
+const toTop = () => window.scrollTo(0, 0)
+onMounted(toTop)
+watch(() => props.doc, toTop, { flush: 'post' })
 </script>
 
 <template>

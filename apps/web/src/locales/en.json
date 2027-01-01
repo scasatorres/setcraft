@@ -1011,8 +1011,7 @@
         {
           "title": "Track catalog",
           "text": [
-            "Apart from your data there is a catalog shared by everyone, with Spotify identifiers, ISRC, titles, artists, duration, BPM, key, energy and popularity. It does not say who asked for each track.",
-            "Tracks older than 30 days that no saved set uses are deleted, and those a set uses are refreshed."
+            "Apart from your data there is a catalog shared by everyone, with Spotify identifiers, ISRC, titles, artists, duration, BPM, key, energy and popularity. It does not say who asked for each track."
           ]
         },
         {

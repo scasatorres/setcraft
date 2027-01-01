@@ -13,8 +13,6 @@ import StatusView from './views/StatusView.vue'
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
-    // A legal page opens from its top: one links to the other at its end.
-    scrollBehavior: (to, _from, saved) => (to.meta.public ? (saved ?? { top: 0 }) : undefined),
     routes: [
       // `wide`: uses the whole width. `fit` and `still`: on a desktop it takes the height of the window; `fit` also fills a phone. `nav`: the section marked in the navigation.
       { path: '/', component: SessionsView, meta: { signedIn: true, title: 'sessions.title', wide: true, nav: 'sessions' } },

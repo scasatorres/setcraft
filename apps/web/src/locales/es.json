@@ -1011,8 +1011,7 @@
         {
           "title": "Catálogo de canciones",
           "text": [
-            "Aparte de tus datos hay un catálogo común a todas las personas, con identificadores de Spotify, ISRC, títulos, artistas, duración, BPM, tonalidad, energía y popularidad. No dice quién pidió cada canción.",
-            "Las canciones de más de 30 días que ninguna sesión guardada usa se borran, y las que usa alguna se actualizan."
+            "Aparte de tus datos hay un catálogo común a todas las personas, con identificadores de Spotify, ISRC, títulos, artistas, duración, BPM, tonalidad, energía y popularidad. No dice quién pidió cada canción."
           ]
         },
         {
