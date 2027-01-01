@@ -104,8 +104,9 @@ async function create() {
     return nameField.value?.focus()
   }
   exportDialog.value?.close()
-  // With the playlist deleted in Spotify, another one has to be asked for.
-  await run(notice.value === 'gone' ? { ...asked, name: input.data, createNew: true } : { name: input.data }, 'export')
+  // With the playlist deleted in Spotify, another one has to be asked for, also after that fails.
+  const another = notice.value === 'gone' || asked.createNew
+  await run(another ? { ...asked, name: input.data, createNew: true } : { name: input.data }, 'export')
 }
 
 async function update() {
@@ -221,7 +222,9 @@ const retryable = computed(
 /** It failed before there was a playlist: trying again can be with another name. */
 const renamable = computed(() => {
   const last = outcome.value
-  return !!last && retryable.value && !url.value && !('added' in last && last.added !== undefined)
+  // A lost answer may have left a playlist. With `createNew`, the address is of the deleted one.
+  if (!last || last.reason === 'unconfirmed' || !retryable.value) return false
+  return (!url.value || !!asked.createNew) && !('added' in last && last.added !== undefined)
 })
 
 function action(id: ActionId): SetMenuItem {
