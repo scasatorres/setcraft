@@ -88,6 +88,75 @@ describe('popularity', () => {
   })
 })
 
+describe('reverting what a phase overrides', () => {
+  const value = (view: View, selector: string) => (view.get(selector).element as HTMLInputElement).value
+  const reset = (view: View, field: string) => view.find(`[data-reset="${field}-warm"]`)
+
+  it('is offered only once the phase has an override', async () => {
+    const view = await open()
+
+    expect(view.find('[data-reset]').exists()).toBe(false)
+    await view.get('#bpm-warm').setValue('100 a 110')
+
+    expect(reset(view, 'bpm').text()).toBe('Restablecer')
+    expect(reset(view, 'bpm').attributes('aria-label')).toBe('Restablecer el BPM de Calentamiento')
+    expect(reset(view, 'popularity').exists()).toBe(false)
+    expect(view.find('[data-reset="bpm-rise"]').exists()).toBe(false)
+  })
+
+  it('gives the BPM back to the profile, to follow the central one again', async () => {
+    const view = await open()
+    await view.get('#bpm-warm').setValue('100 a 110')
+    await view.get('#popularity-warm').setValue('80')
+
+    await reset(view, 'bpm').trigger('click')
+    await flushPromises()
+
+    expect(value(view, '#bpm-warm')).toBe('121 a 123')
+    expect(document.activeElement).toBe(view.get('#bpm-warm').element)
+    expect(reset(view, 'bpm').exists()).toBe(false)
+    expect(value(view, '#popularity-warm')).toBe('80')
+    await view.get('#bpm').setValue('130')
+    expect(value(view, '#bpm-warm')).toBe('125 a 127')
+  })
+
+  it('gives the popularity back, and sends nothing of it', async () => {
+    const view = await open()
+    await view.get('#popularity').setValue('70')
+    await view.get('#popularity-warm').setValue('90')
+
+    await reset(view, 'popularity').trigger('click')
+    await flushPromises()
+
+    // 20 of the profile, moved by the 20 asked for the whole set.
+    expect(value(view, '#popularity-warm')).toBe('40')
+    expect(document.activeElement).toBe(view.get('#popularity-warm').element)
+    await submit(view)
+    expect(sent[0]).not.toHaveProperty('phases')
+  })
+
+  it('on a phone leaves the focus on the phase, not on a field that brings the keyboard up', async () => {
+    resize(375)
+    const view = await open()
+    await view.get('#bpm-warm').setValue('100 a 110')
+
+    await reset(view, 'bpm').trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(view.get('#phase-warm').element)
+    resize(1280)
+  })
+
+  it('also what came with the settings of another set', async () => {
+    const settings = JSON.stringify({ phases: ['warm', 'rise', 'known', 'peak', 'close'].map((key) => ({ key, popularity: 80 })) })
+    const view = await open(`/crear?settings=${encodeURIComponent(settings)}`)
+
+    await reset(view, 'popularity').trigger('click')
+
+    expect(value(view, '#popularity-warm')).toBe('20')
+  })
+})
+
 describe('the sentence', () => {
   it.each([
     ['es', 'Una sesión de 60 min de house a 126 BPM con 3 artistas', 'Popularidad: media'],

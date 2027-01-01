@@ -2071,6 +2071,41 @@ describe('adding a must-have to a saved set', () => {
     expect(sent).toEqual([])
   })
 
+  it('stops offering to undo a removal once the same track is back', async () => {
+    const warm = detail.phases[0]!
+    const before = { ...detail, phases: [{ ...warm, entries: [track(0, { title: 'Gone' }), warm.entries[1]!] }, detail.phases[1]!] }
+    const without = { ...before, revision: 1, phases: [{ ...warm, entries: [warm.entries[1]!] }, detail.phases[1]!] }
+    // The add is saved and its answer lost: the track is back, under another entry.
+    const again = track(7, { title: 'Gone', mustHave: true })
+    const back = { ...without, revision: 2, phases: [{ ...warm, entries: [warm.entries[1]!, again] }, detail.phases[1]!] }
+    let now: object = before
+    const sent: unknown[] = []
+    const { view } = await open(`/sesiones/${id}`, (path, method, body) => {
+      if (path.startsWith('/api/tracks?')) return Response.json({ tracks: [found] })
+      if (path === '/api/tracks') return Response.json(found)
+      if (method === 'GET') return Response.json(now)
+      sent.push(JSON.parse(body!))
+      if (method === 'PATCH') {
+        if (!JSON.parse(body!).removed) return Response.json({ error: 'already_must_have' }, { status: 409 })
+        return Response.json((now = without))
+      }
+      now = back
+      return Response.json({}, { status: 500 })
+    })
+    await press(view.get('[aria-label="Ver la ficha de Gone"]'))
+    await press(view.get('[aria-label="Más acciones para Gone"]'))
+    await press(view.get('dialog[open]').findAll('button').find((b) => b.text() === 'Quitar de esta sesión')!)
+    await fromMenu(view)
+
+    undoButton().click()
+    await flushPromises()
+
+    expect(sent.at(-1)).toEqual({ revision: 2, removed: false })
+    expect(toast()).toContain('Esa canción ya está en la sesión como imprescindible.')
+    expect(toast()).not.toContain('otra edición')
+    expect(undoButton()).toBeUndefined()
+  })
+
   it.each([
     ['stale_revision', 'La sesión había cambiado'],
     ['too_many_must_haves', 'Ya tienes 20 imprescindibles'],

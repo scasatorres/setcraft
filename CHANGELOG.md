@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- Crear: el BPM y la popularidad que cambies en una fase se pueden devolver a lo que da el perfil con «Restablecer», junto a cada campo.
+- Sesión: si la exportación falla antes de crear la lista, «Cambiar el nombre de la lista», en el aviso, deja reintentar con otro nombre.
+- Sesión: al deshacer una retirada cuando la canción ya ha vuelto, el aviso ya no dice que está «en otra edición» y deja de ofrecer «Deshacer».
 - Sesión: «Añadir imprescindible», en el menú de tres puntos y en cada hueco. Rellena un hueco que encaje o, si no hay, entra en su fase y la sesión dura más; no quita nada. Si la canción ya estaba, queda marcada en su sitio. Se deshace desde la notificación. No cuenta como generación.
 - Sesión: una lista exportada dice si la sesión ha cambiado desde entonces (canciones u orden) y ofrece primero «Actualizar en Spotify». Las exportaciones anteriores a este cambio se siguen mostrando sin cambios.
 - Sesión: en la ficha de una imprescindible no hay interruptor «Fijar», sino «No cambia al regenerar». La confirmación de regenerar cuenta aparte las fijadas y las imprescindibles. Mover una imprescindible no la fija, y «Deshacer» la devuelve a su sitio. Al usar una alternativa pierde la marca. Quitarla y deshacer funciona aunque estuviera vetada antes de elegirla.

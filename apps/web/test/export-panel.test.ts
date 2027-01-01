@@ -212,6 +212,47 @@ describe('exporting a set', () => {
     expect(page.toast().text()).toContain('Lista actualizada en Spotify')
   })
 
+  it.each([
+    [502, { error: 'spotify_unavailable' }],
+    [502, { error: 'create_unconfirmed' }],
+    [429, { error: 'spotify_limit', quota: false }],
+  ])('lets the name change before trying again when no playlist was created: %i %j', async (status, body) => {
+    const page = await open([refuse(status, body, { 'retry-after': '60' }), ok(true)])
+    await page.click('[data-set-action="export"]')
+    await page.view.find('#playlist-name').setValue('At home')
+    await page.submit()
+
+    await page.click('[data-change-name]')
+    const input = page.view.find('#playlist-name')
+    expect((input.element as HTMLInputElement).value).toBe('At home')
+    await input.setValue('Another')
+    await page.submit()
+
+    expect(page.sent).toEqual([{ name: 'At home' }, { name: 'Another' }])
+    expect(page.toast().text()).toContain('«Another», privada')
+  })
+
+  it.each([
+    [{ error: 'export_partial', added: 0, total: 2 }, 502],
+    [{ error: 'spotify_limit', quota: false, added: 0, total: 2 }, 429],
+  ])('does not offer another name once there is a playlist: %j', async (body, status) => {
+    const page = await open([refuse(status, body, { 'retry-after': '60' })])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
+  it('does not offer another name when updating a playlist fails', async () => {
+    const page = await open([refuse(502, { error: 'spotify_unavailable' })], [detail({ export: { state: 'done', url: playlist } })])
+    await page.click('[data-set-action="update"]')
+    await page.view.findAll('dialog [data-confirm]').find((b) => b.text() === 'Actualizar la lista')!.trigger('click')
+    await flushPromises()
+
+    expect(page.status().text()).toContain('No se ha podido exportar')
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
   it('shows a half export left from before', async () => {
     const page = await open([ok(false)], [detail({ export: { state: 'partial', url: playlist } })])
 

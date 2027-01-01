@@ -85,7 +85,12 @@ function perform(id: string) {
   if (props.busy || sending.value || !props.tracks) return
   if (id === 'update') return updateDialog.value?.open()
   if (id !== 'export') return
-  playlistName.value = (notice.value === 'gone' && asked.name) || props.name
+  askName((notice.value === 'gone' && asked.name) || props.name)
+}
+
+function askName(name: string) {
+  if (props.busy || sending.value || !props.tracks) return
+  playlistName.value = name
   invalidName.value = false
   exportDialog.value?.open()
 }
@@ -213,6 +218,12 @@ const retryable = computed(
       ['limit', 'quota', 'partial', 'unconfirmed', 'createUnconfirmed', 'failed'].includes(outcome.value?.reason ?? '')),
 )
 
+/** It failed before there was a playlist: trying again can be with another name. */
+const renamable = computed(() => {
+  const last = outcome.value
+  return !!last && retryable.value && !url.value && !('added' in last && last.added !== undefined)
+})
+
 function action(id: ActionId): SetMenuItem {
   const base = { id, spotify: true }
   if (id === 'open') return { ...base, label: t('set.export.openList'), href: url.value! }
@@ -272,7 +283,13 @@ defineExpose({ actions, sending, checked, perform })
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
           <p v-if="loginFailure" role="alert" class="text-13 text-danger">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>
-        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text" />
+        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text">
+          <div v-if="renamable">
+            <button type="button" class="btn btn-line" data-change-name :aria-disabled="busy" @click="askName(asked.name ?? name)">
+              {{ t('set.export.changeName') }}
+            </button>
+          </div>
+        </AppNotice>
       </template>
     </div>
     <p v-if="!tracks" id="nothing-to-export" class="text-13 text-muted">{{ t('set.export.empty.text') }}</p>
