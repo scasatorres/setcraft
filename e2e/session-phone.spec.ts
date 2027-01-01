@@ -118,6 +118,10 @@ test('the hidden step buttons stay out of sight at both ends of the deck', async
   await openDetail(page, t[0]!)
   await expect(page.locator('[data-deck-step="-1"]')).toBeDisabled()
   await expect(page.locator('[data-deck-step="-1"]')).toHaveCSS('opacity', '0')
+  await page.keyboard.press('Escape')
+  await openDetail(page, t.at(-1)!)
+  await expect(page.locator('[data-deck-step="1"]')).toBeDisabled()
+  await expect(page.locator('[data-deck-step="1"]')).toHaveCSS('opacity', '0')
 })
 
 test('a song opened from a warning offers «Volver a Análisis», and system back returns there', async ({ page }) => {
