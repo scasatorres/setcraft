@@ -106,13 +106,19 @@ createServer((request, response) => {
     const forbidden = () => error(403, 'Insufficient client scope')
     const input = body ? JSON.parse(body) : {}
 
-    if (url.pathname === '/v1/me/library/contains' && request.method === 'GET') {
+    // As the real one did: refused with the permissions the app asks for.
+    if (url.pathname === '/v1/me/library/contains') return forbidden()
+    if (url.pathname === '/v1/me/playlists' && request.method === 'GET') {
       if (!allowed('playlist-read-private')) return forbidden()
-      const uris = (url.searchParams.get('uris') ?? '').split(',')
-      return json(200, uris.map((uri) => {
-        const playlist = playlists.get(uri.replace('spotify:playlist:', ''))
-        return !!playlist && playlist.followed && playlist.owner === user
-      }))
+      const limit = Number(url.searchParams.get('limit') ?? 20)
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      if (limit > 50) return error(400, 'Invalid limit')
+      // The newest first, and only those still followed.
+      const mine = [...playlists.values()].filter((playlist) => playlist.followed && playlist.owner === user).reverse()
+      return json(200, {
+        items: mine.slice(offset, offset + limit).map(({ id, name }) => ({ id, name })),
+        next: offset + limit < mine.length ? 'more' : null,
+      })
     }
     if (url.pathname === '/v1/me/playlists' && request.method === 'POST') {
       // The real default is public, which needs another permission.
