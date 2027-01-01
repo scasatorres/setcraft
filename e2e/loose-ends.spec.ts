@@ -67,7 +67,7 @@ async function startExport(page: Page, locale: Locale = 'es') {
 }
 
 const failures = [
-  ['Spotify refuses to create it', { createStatus: 500 }],
+  ['Spotify refuses to create it', { createStatus: 400 }],
   ['Spotify limits the requests', { limited: { times: 20, retryAfter: 1 } }],
 ] as const
 
@@ -125,7 +125,7 @@ test('1: after a missing permission, signing in again leads back to a name that 
 test('1: by keyboard, in English; cancelling keeps the way back, and a second failure offers it again', async ({ page }) => {
   const playlists = await tracker()
   await openSetPage(page, 'en')
-  await spotifyMode({ createStatus: 500 })
+  await spotifyMode({ createStatus: 400 })
   await startExport(page, 'en')
 
   const change = button(page, L.en.change)
@@ -172,6 +172,14 @@ test('1: with a half-made playlist there is no renaming, and retrying completes 
   await setAction(page, 'Reintentar exportación')
   await expect(page.getByText('Lista actualizada en Spotify', { exact: true })).toBeVisible()
   expect((await playlists()).map((p) => p.name)).toEqual(['Viernes en casa'])
+})
+
+test('1: when the playlist may have been created, no other name is offered', async ({ page }) => {
+  await openSetPage(page)
+  await spotifyMode({ createStatus: 500 })
+  await startExport(page)
+  await expect(page.getByText(/podrías acabar con dos/).first()).toBeVisible()
+  await expect(button(page, L.es.change)).toHaveCount(0)
 })
 
 test('1: a failed update of an existing playlist offers no renaming', async ({ page }) => {

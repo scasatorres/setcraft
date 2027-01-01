@@ -130,6 +130,8 @@ async function run(request: ExportRequest, id: ActionId) {
   const result = await store.exportSet(props.setId, request)
   if (!here) return
   sending.value = false
+  // The replacement of a deleted playlist exists now: the address is no longer of the old one.
+  if ('added' in result && result.added !== undefined) asked = { ...asked, createNew: undefined }
   if ('url' in result) {
     const kind = result.created ? 'created' : 'updated'
     const said = { name: request.name ?? props.name, n: result.total }
@@ -222,8 +224,8 @@ const retryable = computed(
 /** It failed before there was a playlist: trying again can be with another name. */
 const renamable = computed(() => {
   const last = outcome.value
-  // A lost answer may have left a playlist. With `createNew`, the address is of the deleted one.
-  if (!last || last.reason === 'unconfirmed' || !retryable.value) return false
+  // A lost or unconfirmed answer may have left a playlist. With `createNew`, the address is of the deleted one.
+  if (!last || last.reason === 'unconfirmed' || last.reason === 'createUnconfirmed' || !retryable.value) return false
   return (!url.value || !!asked.createNew) && !('added' in last && last.added !== undefined)
 })
 
