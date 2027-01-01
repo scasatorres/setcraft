@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- «Duplicar», en los tres puntos de una sesión, crea una copia con sus canciones, fases, fijadas, imprescindibles y huecos, sin lo quitado ni la lista de Spotify, y la abre. No cuenta como una de las 20 sesiones del día; hay un límite de 30 copias cada 10 minutos.
 - Si quitas el acceso de setcraft en Spotify, tu cuenta y tus datos se borran solos en un plazo de 5 días. Una tarea diaria renueva cada permiso para saberlo; no borra la cuenta del propietario, ni las de permisos caducados a los seis meses, ni nada si varias fallan a la vez y ninguna funciona. Volver a entrar a tiempo lo evita.
 - La tarea diaria borra también las canciones caducadas que nadie usa, aunque nadie abra la app.
 - Política de privacidad (`/privacidad`) y condiciones de uso (`/condiciones`), en español e inglés y sin necesidad de entrar. Junto a cada botón de entrar con Spotify se avisa de que continuar las acepta, y «Cuenta» las enlaza. El aviso de datos del acceso dice ahora qué permiso se pide y quién responde de tus datos.

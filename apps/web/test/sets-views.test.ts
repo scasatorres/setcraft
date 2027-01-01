@@ -539,6 +539,89 @@ describe('deleting a set', () => {
   })
 })
 
+describe('duplicating a set', () => {
+  const copyId = '00000000-0000-4000-8000-000000000003'
+  const copy = { ...detail, id: copyId, name: 'House, 25 dic (2)' }
+
+  async function ask(answer: () => Response | Promise<Response>) {
+    const calls: string[] = []
+    const opened = await open(`/sesiones/${id}`, (path, method) => {
+      if (method !== 'GET') {
+        calls.push(`${method} ${path}`)
+        return answer()
+      }
+      return Response.json(path === `/api/sets/${copyId}` ? copy : detail)
+    })
+    // Its name goes with its help line.
+    const entry = () => opened.view.get('[data-set-action="duplicate"]')
+    const press = async () => {
+      await entry().trigger('click')
+      await flushPromises()
+    }
+    return { ...opened, calls, press, entry }
+  }
+
+  it('says in the menu what it does', async () => {
+    const { entry } = await ask(vi.fn())
+
+    expect(entry().text()).toContain('Duplicar')
+    expect(entry().text()).toContain('Crea una copia para editar aparte')
+  })
+
+  it('opens the copy, on its name', async () => {
+    const { router, calls, press } = await ask(() => Response.json({ id: copyId }, { status: 201 }))
+
+    await press()
+
+    expect(calls).toEqual([`POST /api/sets/${id}/duplicate`])
+    expect(router.currentRoute.value.path).toBe(`/sesiones/${copyId}`)
+    expect(document.querySelector('h1')!.textContent?.trim()).toBe('House, 25 dic (2)')
+    expect(document.activeElement).toBe(document.querySelector('h1'))
+    expect(toast()).toContain('Copia creada. Estás en ella.')
+  })
+
+  it.each([
+    [() => Response.json({ error: 'too_many_copies' }, { status: 429 }), 'Demasiadas copias seguidas'],
+    [() => new Response('no', { status: 429 }), 'No se ha podido duplicar'],
+    [() => Promise.reject(new TypeError('network')), 'No se ha confirmado la copia'],
+  ])('stays and says why when it is not done', async (answer, said) => {
+    const { router, press } = await ask(answer)
+
+    await press()
+
+    expect(router.currentRoute.value.path).toBe(`/sesiones/${id}`)
+    expect(toast()).toContain(said)
+  })
+
+  it('says a set that is gone is not there', async () => {
+    const { view, press } = await ask(() => new Response('{"error":"not_found"}', { status: 404 }))
+
+    await press()
+
+    expect(view.text()).not.toContain('Same title')
+  })
+
+  it('does not ask twice, nor move whoever left, who is led to the copy', async () => {
+    let respond!: (response: Response) => void
+    const { router, calls, press, entry } = await ask(() => new Promise<Response>((resolve) => (respond = resolve)))
+    await press()
+    await press()
+    await router.push('/cuenta')
+    await router.push(`/sesiones/${id}`)
+    await flushPromises()
+    expect(entry().attributes('aria-disabled')).toBe('true')
+    await router.push('/cuenta')
+
+    respond(Response.json({ id: copyId }, { status: 201 }))
+    await flushPromises()
+
+    expect(calls).toHaveLength(1)
+    expect(router.currentRoute.value.path).toBe('/cuenta')
+    expect(toast()).toContain('Copia de «House, 25 dic» creada')
+    expect(toast()).toContain('Ver copia')
+  })
+})
+
 describe('the list of sets', () => {
   it('shows each one, also with the same name', async () => {
     const sets = [summary, { ...summary, id: '00000000-0000-4000-8000-000000000002' }].map((set) => ({

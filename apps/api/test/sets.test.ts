@@ -391,6 +391,129 @@ describe('tuning a set', () => {
   })
 })
 
+describe('duplicating a set', () => {
+  const duplicate = (cookie: string, id: string) => call(`/api/sets/${id}/duplicate`, { method: 'POST', cookie })
+  const copy = async (cookie: string, id: string) => {
+    const response = await duplicate(cookie, id)
+    expect(response.status).toBe(201)
+    return read(cookie, response.body.id)
+  }
+  const edit = async (cookie: string, set: SetDetail, entryId: string, change: object) => {
+    const json = { revision: set.revision, ...change }
+    const response = await call(`/api/sets/${set.id}/entries/${entryId}`, { method: 'PATCH', cookie, json })
+    expect(response.status).toBe(200)
+    return setDetailSchema.parse(response.body)
+  }
+  const withoutIds = (set: SetDetail) =>
+    // Positions too: the copy leaves no room for what was removed.
+    set.phases.map((phase) => ({ ...phase, entries: phase.entries.map((entry) => ({ ...entry, id: '', position: 0 })) }))
+  const idsOf = (set: SetDetail) => set.phases.flatMap((phase) => phase.entries).map((entry) => entry.id)
+
+  it('has the same songs, order, phases, marks, gaps and duration, under a numbered name', async () => {
+    const [missing] = referenceArtists.house
+    unknown = [missing!.id]
+    const cookie = await signIn()
+    const { id } = (await create(cookie, { trackMinutes: 5, popularity: 80 })).body
+    let source = await read(cookie, id)
+    const [pinned, , moved] = source.phases[0]!.entries
+    source = await edit(cookie, source, pinned!.id, { pinned: true })
+    source = await edit(cookie, source, moved!.id, { move: { phase: 1, index: 0 } })
+    source = await edit(cookie, source, source.phases[2]!.entries[0]!.id, { removed: true })
+    const [marked, gap] = source.phases[3]!.entries
+    await pool.query('update set_tracks set must_have = true where id = $1', [marked!.id])
+    await pool.query(
+      "update set_tracks set track_id = null, bpm = null, camelot = null, gap_reason = 'used', gap_bpm_from = 124, gap_bpm_to = 128 where id = $1",
+      [gap!.id],
+    )
+    await pool.query("insert into exports (set_id, playlist_id, state) values ($1, 'playlist', 'done')", [id])
+    source = await read(cookie, id)
+
+    const made = await copy(cookie, id)
+
+    expect(withoutIds(made)).toEqual(withoutIds(source))
+    expect(made.phases.map((p) => p.minutes)).toEqual(source.phases.map((p) => p.minutes))
+    expect(made).toMatchObject({
+      name: 'House, 25 dic (2)',
+      revision: 0,
+      // One song of 5 minutes was removed.
+      duration: 55,
+      askedDuration: 60,
+      trackMinutes: 5,
+      settings: source.settings,
+      missingArtists: [missing!.name],
+      referenceArtists: source.referenceArtists,
+      export: null,
+    })
+    expect(idsOf(made).filter((entry) => idsOf(source).includes(entry))).toEqual([])
+    expect(await count('set_tracks where removed')).toBe(1)
+    const list = setListSchema.parse((await call('/api/sets', { cookie })).body)
+    expect(list.sets.map((set) => set.duration)).toEqual([55, 55])
+    expect((await copy(cookie, id)).name).toBe('House, 25 dic (3)')
+  })
+
+  it('makes a set of its own', async () => {
+    const cookie = await signIn()
+    const source = await read(cookie, (await create(cookie)).body.id)
+    const made = await copy(cookie, source.id)
+
+    await edit(cookie, made, made.phases[0]!.entries[0]!.id, { removed: true })
+
+    expect(await read(cookie, source.id)).toEqual(source)
+    expect((await call(`/api/sets/${source.id}`, { method: 'DELETE', cookie })).status).toBe(204)
+    expect(tracksOf(await read(cookie, made.id))).toHaveLength(14)
+  })
+
+  it('also copies a set with everything removed', async () => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+    await pool.query('update set_tracks set removed = true')
+
+    const made = await copy(cookie, id)
+
+    expect(made.duration).toBe(0)
+    expect(idsOf(made)).toEqual([])
+  })
+
+  it('does not count as a generation', async () => {
+    const cookie = await signIn()
+    const { id } = (await create(cookie)).body
+
+    await copy(cookie, id)
+
+    expect(await count("usage_counters where key like 'generation:%'")).toBe(1)
+  })
+
+  it("is not for another person's set, nor without signing in", async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id } = (await create(owner)).body
+
+    expect((await duplicate(friend, id)).status).toBe(404)
+    expect((await duplicate(owner, 'not-an-id')).status).toBe(404)
+    expect((await duplicate('', id)).status).toBe(401)
+    expect(await count('sets')).toBe(1)
+  })
+
+  it('allows 30 in 10 minutes to each user', async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { id } = (await create(owner, { duration: 20 })).body
+    const other = (await create(friend, { duration: 20 })).body.id
+    for (let i = 0; i < 30; i++) expect((await duplicate(owner, id)).status).toBe(201)
+
+    const refused = await duplicate(owner, id)
+
+    expect(refused.status).toBe(429)
+    expect(refused.body).toEqual({ error: 'too_many_copies' })
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(9 * 60)
+    expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(600)
+    expect(await count('sets')).toBe(32)
+    expect((await duplicate(friend, other)).status).toBe(201)
+    await pool.query("update usage_counters set window_start = window_start - interval '11 minutes'")
+    expect((await duplicate(owner, id)).status).toBe(201)
+  }, 20_000)
+})
+
 describe('whose a set is', () => {
   it("hides another person's", async () => {
     const owner = await signIn()

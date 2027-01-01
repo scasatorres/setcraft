@@ -61,6 +61,8 @@ export interface SetsDependencies {
   /** Leaves the user in `response.locals.userId`, or answers 401. */
   requireUser: RequestHandler
   generations: UsageLimit
+  /** Counts a copy of a user: 0 if admitted, or the seconds to wait. */
+  copyLimit: (userId: string) => Promise<number>
 }
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
@@ -207,7 +209,7 @@ async function stretch(tx: Transaction, setId: string, phase: number, minutes: n
     .where(and(eq(setPhases.setId, setId), eq(setPhases.position, phase)))
 }
 
-export function setsRouter({ db, catalog, requireUser, generations }: SetsDependencies) {
+export function setsRouter({ db, catalog, requireUser, generations, copyLimit }: SetsDependencies) {
   const router = Router()
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store')
@@ -568,6 +570,54 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     }
     response.json(await detail(set))
   }
+
+  /**
+   * A new set of `userId` with what `source` has in sight: neither what was removed nor its
+   * export. Returns its ID.
+   */
+  async function copySet(tx: Transaction, source: typeof sets.$inferSelect, userId: string) {
+    const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, source.id)).orderBy(setPhases.position)
+    const rows = await tx.select().from(setTracks).where(eq(setTracks.setId, source.id)).orderBy(setTracks.position)
+    // What was removed shortened the set: the copy stays that long.
+    const minutes = remaining(source, phases, rows)
+    const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
+    const name = freeName(source.name, names.map((row) => row.name))
+    // What is left undefined takes its default: a copy is a new row, made now and never edited.
+    const fresh = { id: undefined, createdAt: undefined, revision: 0 }
+    const [created] = await tx.insert(sets).values({ ...source, ...fresh, userId, name }).returning({ id: sets.id })
+    const setId = created!.id
+    await tx.insert(setPhases).values(phases.map((phase, i) => ({ ...phase, setId, minutes: minutes[i]! })))
+    const entries = rows
+      .filter((row) => !row.removed)
+      // New IDs; and no phase to go back to, as the minutes already count where each one is.
+      .map((row, position) => ({ ...row, id: undefined, homePhase: null, setId, position }))
+    if (entries.length) await tx.insert(setTracks).values(entries)
+    return setId
+  }
+
+  // Makes nothing new: it does not count as a generation.
+  router.post('/:id/duplicate', async (request, response) => {
+    const userId: string = response.locals.userId
+    const wait = await copyLimit(userId)
+    if (wait) {
+      response.status(429).set('Retry-After', String(wait)).json({ error: 'too_many_copies' })
+      return
+    }
+    const where = own(request.params.id, userId)
+    const id =
+      where &&
+      (await db.transaction(async (tx) => {
+        await lockUser(tx, userId)
+        // Held: an edit meanwhile would leave the copy with half of it.
+        const [source] = await tx.select().from(sets).where(where).for('share')
+        return source && copySet(tx, source, userId)
+      }))
+    if (!id) {
+      notFound(response)
+      return
+    }
+    response.status(201).json({ id })
+  })
 
   // Takes nothing out and does not count as a generation.
   router.post('/:id/must-haves', express.json({ limit: '1kb' }), async (request, response) => {

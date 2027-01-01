@@ -587,6 +587,29 @@
         "text": "Check your connection and try again."
       }
     },
+    "duplicate": {
+      "open": "Duplicate",
+      "hint": "Makes a copy to edit on its own",
+      "done": "Copy created. You are in it.",
+      "made": "Copy of “{name}” created",
+      "see": "View copy",
+      "missing": {
+        "title": "Not duplicated",
+        "text": "“{name}” no longer exists."
+      },
+      "limit": {
+        "title": "Too many copies in a row",
+        "text": "You can make 30 every 10 minutes. Try again in a while."
+      },
+      "failed": {
+        "title": "Could not duplicate",
+        "text": "Check your connection."
+      },
+      "unconfirmed": {
+        "title": "The copy was not confirmed",
+        "text": "Check your connection. Look in “My sets” before trying again."
+      }
+    },
     "delete": {
       "open": "Delete set",
       "title": "Delete “{name}”?",

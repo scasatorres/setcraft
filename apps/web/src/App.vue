@@ -30,7 +30,10 @@ watchEffect(() => {
     <AppToast />
     <div class="mx-auto flex w-full flex-col px-2 pb-12 xs:px-4" :class="[width, { 'max-lg:flex-1 max-lg:pb-0': fit, 'fit:min-h-0 fit:flex-1 fit:pb-3': fit || still }]">
       <div class="flex flex-col" :class="[fit ? 'max-lg:flex-1 max-lg:pt-1 lg:pt-6' : 'pt-6', { 'fit:min-h-0 fit:flex-1 fit:pt-3': fit || still, 'border-t border-line': !route.meta.bare }]">
-        <RouterView />
+        <!-- Going from a set to another, as to its copy, starts its screen again. -->
+        <RouterView v-slot="{ Component, route: shown }">
+          <component :is="Component" :key="shown.params.id" />
+        </RouterView>
       </div>
     </div>
   </div>
