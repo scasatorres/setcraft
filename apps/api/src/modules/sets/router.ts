@@ -53,7 +53,7 @@ import {
   type ProposedPhase,
   type SongRef,
 } from './engine'
-import { currentArtists, initialIds, keepArtists, named } from './reference'
+import { chosenIds, currentArtists, initialIds, keepArtists, named } from './reference'
 
 export interface SetsDependencies {
   db: NodePgDatabase
@@ -214,6 +214,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     next()
   })
   router.use(requireUser)
+  // There is no scheduler: ordinary requests purge what has expired.
+  router.use(async (_request, _response, next) => {
+    await catalog.purgeExpired()
+    next()
+  })
 
   router.post('/', express.json({ limit: '4kb' }), async (request, response) => {
     const input = createSetSchema.safeParse(request.body)
@@ -237,15 +242,17 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
     const chosen = input.data.artistIds
     if (chosen) {
       // Only those checked when they were added: this does not load whatever is asked.
+      // Those already chosen were, though their tracks may have expired since.
       const loaded = await catalog.loadedNames(chosen)
-      const initial = initialIds(profile)
-      if (!chosen.every((id) => loaded.has(id) || initial.includes(id))) {
+      const known = [...initialIds(profile), ...(await chosenIds(db, userId))]
+      if (!chosen.every((id) => loaded.has(id) || known.includes(id))) {
         response.status(400).json({ error: 'unknown_artist' })
         return
       }
     }
     const mustHaveIds = input.data.mustHaveIds ?? []
     // Only those checked when they were added, as with the artists.
+    await catalog.hold(mustHaveIds)
     const asked = await catalog.tracks(mustHaveIds)
     if (asked.length !== mustHaveIds.length) {
       response.status(400).json({ error: 'unknown_track' })
@@ -268,7 +275,11 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const used = allowRepeated ? [] : await usedSongs(tx, userId)
       const isBanned = await bannedBy(tx, userId)
       const corrections = await correctionsOf(tx, userId)
-      const candidates = correctTracks(loaded.tracks.filter((track) => !isBanned(track)), corrections)
+      // A purge may have taken some since they were read.
+      const there = await catalog.keep(tx, loaded.tracks)
+      const kept = await catalog.keep(tx, asked)
+      if (kept.length !== asked.length) return { gone: true as const }
+      const candidates = correctTracks(there.filter((track) => !isBanned(track)), corrections)
       // Choosing by hand wins: neither bans nor other sets leave one out.
       const mustHaves = correctTracks(asked, corrections)
       const shape = { ...settings, profile, duration, bpm, candidates }
@@ -285,6 +296,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       await generations.record(userId, tx)
       return { id }
     })
+    if ('gone' in result) {
+      response.status(400).json({ error: 'unknown_track' })
+      return
+    }
     if ('wait' in result) {
       refuse(result.wait!)
       return
@@ -431,7 +446,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       .filter((row) => !row.set_tracks.removed)
       .map((row) => ({ phase: row.set_tracks.phasePosition, entry: toEntry(row) }))
 
-    const names = await catalog.loadedNames([...set.missingArtistIds, ...set.artistIds])
+    const names = await catalog.names([...set.missingArtistIds, ...set.artistIds])
     return {
       ...summary(set),
       duration: minutes.reduce((a, b) => a + b, 0),
@@ -459,6 +474,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       notFound(response)
       return
     }
+    const rows = await db.select({ id: setTracks.trackId }).from(setTracks).where(eq(setTracks.setId, set.id))
+    await catalog.refreshTracks(rows.flatMap((row) => row.id ?? []))
     response.json(await detail(set))
   })
 
@@ -520,7 +537,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       previous: neighbour(inSight[at - 1]),
       next: neighbour(inSight[at + 1]),
       others: inSight.flatMap((row) => (row !== entry && row.trackId ? [songs.get(row.trackId)!] : [])),
-      candidates: correctTracks(candidates.filter((track) => !isBanned(track)), corrections),
+      // A purge may have taken some since they were read.
+      candidates: correctTracks((await catalog.keep(tx, candidates)).filter((track) => !isBanned(track)), corrections),
       // What was removed too: it can still be brought back, unless a ban took it out.
       used: [...others, ...rows.flatMap((row) => (row.trackId && !row.banned ? [songs.get(row.trackId)!] : []))],
     })
@@ -566,6 +584,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       // Read before the transaction: the revision tells whether the entries are still these.
       const inSet = await db.select({ id: setTracks.trackId }).from(setTracks).where(eq(setTracks.setId, found.id))
       // Only one checked when it was added, as when the set is made.
+      await catalog.hold([trackId])
       const loaded = await catalog.tracks([...new Set([trackId, ...inSet.flatMap((row) => row.id ?? [])])])
       const track = loaded.find((t) => t.id === trackId)
       if (!track) throw new Refused(400, 'unknown_track')
@@ -593,7 +612,9 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         }
 
         const corrections = await correctionsOf(tx, userId)
-        const sounding = correctTracks(loaded, corrections)
+        const kept = await catalog.keep(tx, loaded)
+        if (!kept.some((t) => t.id === trackId)) throw new Refused(400, 'unknown_track')
+        const sounding = correctTracks(kept, corrections)
         const phases = await tx.select().from(setPhases).where(eq(setPhases.setId, set.id)).orderBy(setPhases.position)
         const place = placeInSet({
           profile: set.profile,
@@ -691,7 +712,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const ranked = await db.transaction((tx) => alternativesOf(tx, set, request.params.entryId, loaded.tracks))
       const from = page * ALTERNATIVES_PER_PAGE
       const byId = new Map(loaded.tracks.map((track) => [track.id, track]))
-      const names = await catalog.loadedNames(loaded.missing)
+      const names = await catalog.names(loaded.missing)
       const body: Alternatives = {
         alternatives: ranked.slice(from, from + ALTERNATIVES_PER_PAGE).map(({ trackId, ...found }) => ({
           ...found,
@@ -749,13 +770,14 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         // A pinned or asked for track stays even if banned from another set: keeping is not proposing.
         const isBanned = await bannedBy(tx, userId)
         const corrections = await correctionsOf(tx, userId)
+        const there = await catalog.keep(tx, loaded.tracks)
         const made = generateSet({
           ...settings,
           profile: set.profile,
           duration: set.duration,
           bpm: set.bpm,
           seed,
-          candidates: correctTracks(loaded.tracks.filter((track) => !isBanned(track)), corrections),
+          candidates: correctTracks(there.filter((track) => !isBanned(track)), corrections),
           used: [...others, ...songsOf(rows.filter((row) => row.removed && !row.banned))],
           avoid: songsOf(inSight.filter((row) => !keeps(row))),
           slots: slots.map((list) =>

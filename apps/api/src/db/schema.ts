@@ -88,21 +88,29 @@ export const artists = pgTable('artists', {
   loadedAt: timestamp('loaded_at', { withTimezone: true }),
 })
 
-export const tracks = pgTable('tracks', {
-  spotifyId: text('spotify_id').primaryKey(),
-  isrc: text('isrc'),
-  title: text('title').notNull(),
-  /** Title without what tells versions of a song apart. */
-  titleKey: text('title_key').notNull(),
-  durationMs: integer('duration_ms'),
-  bpm: real('bpm'),
-  /** Pitch class (0 is C) and mode (1 is major). */
-  key: integer('key'),
-  mode: integer('mode'),
-  energy: real('energy'),
-  popularity: integer('popularity').notNull(),
-  source: text('source', { enum: ['reccobeats'] }).notNull(),
-})
+export const tracks = pgTable(
+  'tracks',
+  {
+    spotifyId: text('spotify_id').primaryKey(),
+    isrc: text('isrc'),
+    title: text('title').notNull(),
+    /** Title without what tells versions of a song apart. */
+    titleKey: text('title_key').notNull(),
+    durationMs: integer('duration_ms'),
+    bpm: real('bpm'),
+    /** Pitch class (0 is C) and mode (1 is major). */
+    key: integer('key'),
+    mode: integer('mode'),
+    energy: real('energy'),
+    popularity: integer('popularity').notNull(),
+    source: text('source', { enum: ['reccobeats'] }).notNull(),
+    /** When the source last gave its data. It expires 30 days later. */
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Last time it was asked for again, or held for a set, once expired. */
+    triedAt: timestamp('tried_at', { withTimezone: true }),
+  },
+  (table) => [index('tracks_fetched_at_index').on(table.fetchedAt)],
+)
 
 export const trackArtists = pgTable(
   'track_artists',
@@ -247,7 +255,10 @@ export const setTracks = pgTable(
     gapBpmFrom: integer('gap_bpm_from'),
     gapBpmTo: integer('gap_bpm_to'),
   },
-  (table) => [primaryKey({ columns: [table.setId, table.position] })],
+  (table) => [
+    primaryKey({ columns: [table.setId, table.position] }),
+    index('set_tracks_track_id_index').on(table.trackId),
+  ],
 )
 
 /** The Spotify playlist of a set. Of Spotify, only its identifier. */

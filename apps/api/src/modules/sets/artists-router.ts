@@ -82,7 +82,7 @@ export function artistsRouter({ db, catalog, requireUser, search, searchLimit, a
     }
     const current = await currentArtists(db, response.locals.userId, profile.data)
     const initial = initialIds(profile.data)
-    const names = await catalog.loadedNames([...current, ...initial])
+    const names = await catalog.names([...current, ...initial])
     const body: ReferenceArtists = {
       artists: named(current, profile.data, names),
       initial: named(initial, profile.data, names),

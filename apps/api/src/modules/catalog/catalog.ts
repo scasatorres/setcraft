@@ -6,11 +6,13 @@ import type {
   CandidateSource,
   Deadline,
   Features,
+  FoundSourceTrack,
   SourceArtist,
   SourceTrack,
   TrackFeatures,
   TrackLookup,
 } from './ports'
+import { claimExpired, hold, keep, purge, release } from './expiry'
 import { titleKey } from './title'
 
 /** After this the set is made with the artists already there. */
@@ -18,6 +20,10 @@ export const LOAD_DEADLINE = 45_000
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000
 const MAX_TRACKS = 100
 const ARTISTS_AT_ONCE = 2
+/** How long opening a set may wait for its expired tracks. */
+const REFRESH_DEADLINE = 2000
+const PURGE_EVERY = 60 * 60 * 1000
+const LOOKUP_BATCH = 40
 
 export interface CatalogTrack {
   id: string
@@ -68,12 +74,14 @@ export function createCatalog(
 
   /**
    * Stores tracks, their data and whom they credit. `loaded` is the artist whose tracks they
-   * are, when it is a load of one: they count as theirs and the artist as loaded.
+   * are, when it is a load of one: they count as theirs and the artist as loaded. `renaming`
+   * takes the names of the credits for artists without a recent load.
    */
   async function write(
     credited: SourceTrack[],
     features: Map<string, Features>,
     loaded?: { spotifyId: string; name: string },
+    renaming = false,
   ) {
     const rows = byId(
       [
@@ -85,14 +93,15 @@ export function createCatalog(
 
     await db.transaction(async (tx) => {
       // Every artist in one statement and in order: two loads that credit each other cannot deadlock.
+      const recent = sql`coalesce(${artists.loadedAt} > now() - interval '30 days', false)`
       await tx
         .insert(artists)
         .values(sorted(rows, (a) => a.spotifyId))
         .onConflictDoUpdate({
           target: artists.spotifyId,
-          // A credit neither loads an artist nor renames one.
+          // A credit does not load an artist, and renames one only when refreshing.
           set: {
-            name: sql`case when excluded.loaded_at is null then ${artists.name} else excluded.name end`,
+            name: sql`case when excluded.loaded_at is null and (${!renaming}::boolean or ${recent}) then ${artists.name} else excluded.name end`,
             loadedAt: sql`coalesce(excluded.loaded_at, ${artists.loadedAt})`,
           },
         })
@@ -114,11 +123,13 @@ export function createCatalog(
         .onConflictDoUpdate({
           target: tracks.spotifyId,
           set: {
-            isrc: excluded('isrc'),
+            isrc: sql`coalesce(excluded.isrc, ${tracks.isrc})`,
             title: excluded('title'),
             titleKey: excluded('title_key'),
             durationMs: excluded('duration_ms'),
             popularity: excluded('popularity'),
+            fetchedAt: sql`now()`,
+            triedAt: null,
             // A reload that omits them keeps what was known.
             bpm: sql`coalesce(excluded.bpm, ${tracks.bpm})`,
             key: sql`coalesce(excluded.key, ${tracks.key})`,
@@ -194,6 +205,75 @@ export function createCatalog(
     await Promise.all(Array.from({ length: ARTISTS_AT_ONCE }, worker))
   }
 
+  /** Fetches again and stores, under the same IDs, what the source still knows of them. */
+  async function fetchAgain(due: { id: string; isrc: string | null }[], until: Deadline, asked: Set<string>) {
+    const save = async (found: FoundSourceTrack[]) => {
+      // A set cannot hold a track without artists.
+      const list = sorted(byId(found, (t) => t.spotifyId).filter((t) => t.artists.length), (t) => t.spotifyId)
+      if (!list.length) return
+      await write(
+        list.map((track) => ({ ...track, artists: byId(track.artists, (a) => a.spotifyId) })),
+        new Map(list.flatMap((t) => (t.features ? [[t.spotifyId, t.features] as const] : []))),
+        undefined,
+        true,
+      )
+    }
+    const unknown: typeof due = []
+    for (let from = 0; from < due.length; from += LOOKUP_BATCH) {
+      const batch = due.slice(from, from + LOOKUP_BATCH)
+      until.signal.throwIfAborted()
+      for (const { id } of batch) asked.add(id)
+      const found = await source.lookup(batch.map((t) => t.id), until)
+      await save(found)
+      unknown.push(...batch.filter((t) => !found.some((f) => f.spotifyId === t.id)))
+    }
+    // One found by its ISRC when added is not known by its Spotify ID.
+    for (const { id, isrc } of unknown) {
+      if (!isrc) continue
+      const found = await source.track(isrc, until)
+      if (found) await save([{ ...found, spotifyId: id }])
+    }
+  }
+
+  /**
+   * Fetches again those of these tracks that have expired. It never fails and does not
+   * wait long: what could not be had stays as it was, and is not asked for again in a day.
+   */
+  async function refreshTracks(ids: string[]) {
+    if (!ids.length) return
+    let due: { id: string; isrc: string | null }[] = []
+    const asked = new Set<string>()
+    try {
+      due = await claimExpired(db, ids)
+      if (!due.length) return
+      const time = Math.min(deadline, REFRESH_DEADLINE)
+      const until = { signal: AbortSignal.timeout(time), at: Date.now() + time }
+      const late = new Promise<never>((_, reject) =>
+        until.signal.addEventListener('abort', () => reject(until.signal.reason), { once: true }),
+      )
+      // The source may be busy with a load, whose queue does not watch the signal.
+      await Promise.race([fetchAgain(due, until, asked), late])
+    } catch (error) {
+      console.error('Catalog refresh failed:', describeError(error))
+      // Those never asked for have not had their try of the day.
+      const unasked = due.flatMap((track) => (asked.has(track.id) ? [] : [track.id]))
+      await release(db, unasked).catch((failure) => console.error('Catalog release failed:', describeError(failure)))
+    }
+  }
+
+  let nextPurge = 0
+  /** Deletes a batch of what expired unused, once in a while. It never fails. */
+  async function purgeExpired() {
+    if (Date.now() < nextPurge) return
+    nextPurge = Date.now() + PURGE_EVERY
+    try {
+      // More left: the next request goes on.
+      if (await purge(db)) nextPurge = 0
+    } catch (error) {
+      console.error('Catalog purge failed:', describeError(error))
+    }
+  }
+
   /** The tracks that match, with their artists in the order they are credited. */
   async function read(where: SQL): Promise<CatalogTrack[]> {
     const rows = await db
@@ -227,6 +307,9 @@ export function createCatalog(
    * data is taken too.
    */
   async function addTrack(id: string, isrcOf: () => Promise<string | null>): Promise<CatalogTrack | null> {
+    // An expired one is fetched again, and held either way: it is about to be chosen.
+    await refreshTracks([id])
+    await hold(db, [id])
     const [known] = await byIds([id])
     if (known) return known
     const until = timeLimit()
@@ -260,6 +343,15 @@ export function createCatalog(
     addTrack,
     tracks: byIds,
     loadedNames,
+    /** The names of those there is a row of, loaded or not, by Spotify ID. */
+    async names(ids: string[]) {
+      const found = await db.select().from(artists).where(inArray(artists.spotifyId, ids))
+      return new Map(found.map((a) => [a.spotifyId, a.name]))
+    },
+    refreshTracks,
+    purgeExpired,
+    hold: (ids: string[]) => hold(db, ids),
+    keep,
     /** Tracks of those artists, and which of them could not be had. */
     async load(artistIds: string[]) {
       await refresh(artistIds)

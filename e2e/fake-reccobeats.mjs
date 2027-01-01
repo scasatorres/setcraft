@@ -1,12 +1,15 @@
 // Fake ReccoBeats for the browser tests: any artist exists, with 30 tracks, but for
 // those whose ID starts with `Empty`, which have none.
-// POST /_mode with {"down":true} makes it fail; any other body brings it back.
+// POST /_mode with {"down":true} makes it fail; any other body brings it back. Only for
+// the lookup of tracks by ID: `renamed` gives them new titles and another tempo, `lost` does
+// not know them and `hang` never answers. GET /_mode also counts those lookups.
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 
 let mode = { down: false }
 /** Number of each track served, from which its features come. */
 const numbers = new Map()
+let lookups = 0
 const trackId = (artist, n) => createHash('sha1').update(`${artist}:${n}`).digest('hex').slice(0, 22)
 const link = (kind, id) => `https://open.spotify.com/${kind}/${id}`
 const artist = (id) => ({ id, name: `Artista ${id.slice(0, 4)}`, href: link('artist', id) })
@@ -27,7 +30,7 @@ createServer((request, response) => {
   request.on('end', () => {
     if (url.pathname === '/_mode') {
       if (request.method === 'POST') mode = { down: false, ...JSON.parse(body || '{}') }
-      return json(200, mode)
+      return json(200, { ...mode, lookups })
     }
     if (mode.down) return json(500, {})
     if (url.pathname === '/v1/artist') {
@@ -35,18 +38,22 @@ createServer((request, response) => {
     }
     // Any track asked for by its Spotify ID exists, at 126 BPM; an ISRC finds nothing.
     if (url.pathname === '/v1/track') {
-      const ref = url.searchParams.get('ids')
-      if (!/^[0-9A-Za-z]{22}$/.test(ref)) return json(200, { content: [] })
-      numbers.set(ref, 8)
+      lookups++
+      if (mode.hang) return
+      const refs = url.searchParams.get('ids').split(',')
+      if (mode.lost || !refs.every((ref) => /^[0-9A-Za-z]{22}$/.test(ref))) return json(200, { content: [] })
       return json(200, {
-        content: [{
-          trackTitle: `Pedida ${ref.slice(0, 4)}`,
-          href: link('track', ref),
-          artists: [artist(trackId(ref, 'author'))],
-          isrc: null,
-          durationMs: 240000,
-          popularity: 50,
-        }],
+        content: refs.map((ref) => {
+          numbers.set(ref, mode.renamed ? 2 : 8)
+          return {
+            trackTitle: `${mode.renamed ? 'Nuevo' : 'Pedida'} ${ref.slice(0, mode.renamed ? 8 : 4)}`,
+            href: link('track', ref),
+            artists: [artist(trackId(ref, 'author'))],
+            isrc: null,
+            durationMs: 240000,
+            popularity: 50,
+          }
+        }),
       })
     }
     if (url.pathname === '/v1/audio-features') {

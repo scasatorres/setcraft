@@ -16,6 +16,12 @@ export async function currentArtists(db: Database, userId: string, profile: Prof
   return rows.length ? rows.map((row) => row.artistId) : initialIds(profile)
 }
 
+/** Those the user has chosen, for any profile. */
+export async function chosenIds(db: Database, userId: string) {
+  const rows = await db.select({ id: table.artistId }).from(table).where(eq(table.userId, userId))
+  return rows.map((row) => row.id)
+}
+
 /**
  * Keeps the list of the profile. The initial one is not stored, so whoever has it
  * follows it if it changes. One at a time per user: call it inside their lock.

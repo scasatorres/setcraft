@@ -68,8 +68,8 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     const playlists = userPlaylists(db, auth)
     app.use('/api/sets/:id/export', exportRouter({ db, requireUser: signedIn, playlists }))
     app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
-    app.use('/api/bans', bansRouter({ db, requireUser: signedIn }))
-    app.use('/api/corrections', correctionsRouter({ db, requireUser: signedIn }))
+    app.use('/api/bans', bansRouter({ db, catalog, requireUser: signedIn }))
+    app.use('/api/corrections', correctionsRouter({ db, catalog, requireUser: signedIn }))
     const { search, isrc } = trackSearch(db, auth, options.musicTracks)
     app.use(
       '/api/tracks',
