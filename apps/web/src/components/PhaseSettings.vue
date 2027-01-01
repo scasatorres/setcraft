@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SET_LIMITS } from '@setcraft/shared'
-import { computed } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { phaseColor } from '../phases'
 import type { phaseForms } from '../tuning'
@@ -22,11 +22,23 @@ const emit = defineEmits<{
   share: [text: string]
   bpm: [text: string]
   popularity: [value: number]
+  /** Back to what the profile gives. */
+  reset: [field: 'bpm' | 'popularity']
   remove: []
 }>()
 
 const { t } = useI18n()
 const name = computed(() => t(`phases.${props.phase.key}`))
+
+const root = useTemplateRef<HTMLElement>('root')
+
+async function reset(field: 'bpm' | 'popularity') {
+  emit('reset', field)
+  await nextTick()
+  // The button goes away. On a phone, focusing the text field would bring the keyboard up.
+  const to = field === 'bpm' && props.phone ? 'phase' : field
+  root.value?.querySelector<HTMLElement>(`#${to}-${props.phase.key}`)?.focus()
+}
 
 const text = (event: Event) => (event.target as HTMLInputElement).value
 
@@ -39,6 +51,7 @@ function step(by: number) {
 <template>
   <li
     :id="`editor-${phase.key}`"
+    ref="root"
     :data-phase="phase.key"
     class="flex min-w-0 flex-col gap-3 lg:glass-card lg:border-l-3"
     :class="phaseColor[phase.key].edge"
@@ -47,7 +60,7 @@ function step(by: number) {
       <h2 :id="`phase-name-${phase.key}`" class="text-17 font-strong tracking-title max-lg:sr-only">{{ name }}</h2>
       <span class="text-13 text-muted tabular-nums">{{ t('minutes', { n: phase.minutes }) }}</span>
     </div>
-    <div role="group" :aria-labelledby="`phase-name-${phase.key}`" class="flex flex-col gap-3">
+    <div :id="`phase-${phase.key}`" role="group" tabindex="-1" :aria-labelledby="`phase-name-${phase.key}`" class="flex flex-col gap-3">
       <div class="flex flex-col gap-1">
         <label :for="`share-${phase.key}`" class="font-strong">{{ t('create.share') }}</label>
         <div class="flex items-center gap-2">
@@ -85,13 +98,35 @@ function step(by: number) {
         <span v-if="!phase.bpm" :id="`bpm-${phase.key}-error`" :class="fieldError">
           {{ t('create.phaseBpmError', SET_LIMITS.phaseBpm) }}
         </span>
+        <button
+          v-if="phase.bpmText !== null"
+          type="button"
+          class="btn btn-line self-start"
+          :data-reset="`bpm-${phase.key}`"
+          :aria-label="t('create.resetBpm', { phase: name })"
+          @click="reset('bpm')"
+        >
+          {{ t('create.reset') }}
+        </button>
       </div>
-      <PopularitySlider
-        :id="`popularity-${phase.key}`"
-        :label="t('create.phasePopularity')"
-        :model-value="phase.popularity"
-        @update:model-value="(value) => emit('popularity', value!)"
-      />
+      <div class="flex flex-col gap-1">
+        <PopularitySlider
+          :id="`popularity-${phase.key}`"
+          :label="t('create.phasePopularity')"
+          :model-value="phase.popularity"
+          @update:model-value="(value) => emit('popularity', value!)"
+        />
+        <button
+          v-if="phase.ownPopularity"
+          type="button"
+          class="btn btn-line self-start"
+          :data-reset="`popularity-${phase.key}`"
+          :aria-label="t('create.resetPopularity', { phase: name })"
+          @click="reset('popularity')"
+        >
+          {{ t('create.reset') }}
+        </button>
+      </div>
     </div>
     <p v-if="phone && last" :id="`last-${phase.key}`" class="text-13">{{ t('create.lastPhase') }}</p>
     <button

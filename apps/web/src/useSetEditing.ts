@@ -17,6 +17,8 @@ interface Undoable {
   move?: { from: Place; to: Place; pinned: boolean }
   /** What adding it as a must-have did. */
   added?: MustHaveDone
+  /** The song of a removed must-have: it may be added again from elsewhere. */
+  song?: string
   /** What its notification says. */
   toast: () => Omit<Toast, 'action'>
 }
@@ -109,9 +111,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   }
 
   /** Still done, as the set was last read: there is something to take back. */
-  function pending({ id, move, added }: Undoable) {
+  function pending({ id, move, added, song }: Undoable) {
     if (added) return tracks.value.some((track) => track.id === id && track.mustHave)
-    if (!move) return !entries.value.some((entry) => entry.id === id)
+    if (!move) return !entries.value.some((entry) => entry.id === id) && !tracks.value.some((track) => track.mustHave && track.url === song)
     if (!entries.value.some((entry) => entry.id === id)) return false
     const { phase, index } = placeOf(set.value!.phases, id)
     return phase === move.to.phase && index === move.to.index
@@ -207,10 +209,11 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     let discarded = false
     const done = await change(async (from) => {
       const result = await store.edit(from.id, entryId, { revision: from.revision, ...asked } as EditEntry)
-      discarded = result === 'gone'
+      // Only bringing one back is refused as already there.
+      discarded = result === 'gone' || result === 'already'
       return result
     })
-    // Discarded elsewhere, or banned: there is nothing left to bring back.
+    // Discarded elsewhere, back already, or banned: there is nothing left to bring back.
     if ((discarded || banned) && last.value?.id === entryId) forget()
     return done
   }
@@ -230,6 +233,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     last.value = {
       id: entry.id,
       title,
+      song: entry.type === 'track' && entry.mustHave ? entry.url : undefined,
       toast: () => ({
         kind: 'done',
         title: title === null ? t('set.edit.gapRemoved') : t('set.edit.removed', { title }),

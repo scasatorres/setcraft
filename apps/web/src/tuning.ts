@@ -80,6 +80,7 @@ export function phaseForms(profile: ProfileId, bpm: number, popularity: number, 
       bpmText: written ?? null,
       bpm: written === undefined ? { from: phase.bpmFrom, to: phase.bpmTo } : readRange(written),
       popularity: tuning.popularity[phase.key] ?? phase.popularity,
+      ownPopularity: tuning.popularity[phase.key] !== undefined,
     }
   })
 }

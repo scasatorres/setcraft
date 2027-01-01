@@ -366,6 +366,9 @@
     "range": "{from} to {to}",
     "phaseBpmError": "Write it as “121 to 123”, between {min} and {max}.",
     "phasePopularity": "Phase popularity",
+    "reset": "Reset",
+    "resetBpm": "Reset {phase} BPM",
+    "resetPopularity": "Reset {phase} popularity",
     "allowRepeated": "Allow repeated songs",
     "allowRepeatedHint": "Songs that are already in your other sets.",
     "midKnown": "Medium",
@@ -570,7 +573,7 @@
       },
       "already": {
         "title": "It was already a must-have",
-        "text": "That song is already in the set as a must-have, from another release."
+        "text": "That song is already in the set as a must-have."
       }
     },
     "rename": {
@@ -687,6 +690,7 @@
       "replaces": "The playlist content is replaced with the current set, {n} tracks, and it is renamed to “{name}”. Changes you made in Spotify are lost. | The playlist content is replaced with the current set, {n} track, and it is renamed to “{name}”. Changes you made in Spotify are lost. | The playlist content is replaced with the current set, {n} tracks, and it is renamed to “{name}”. Changes you made in Spotify are lost.",
       "name": "Playlist name",
       "confirm": "Create playlist",
+      "changeName": "Change the playlist name",
       "cancel": "Cancel",
       "sending": "Exporting {n} tracks… | Exporting {n} track… | Exporting {n} tracks…",
       "progress": "Export",

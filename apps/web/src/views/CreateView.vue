@@ -559,6 +559,7 @@ const shown = (id: typeof open.value) => (open.value === id ? '' : 'max-lg:hidde
               @share="(text) => setShare(phase.key, text)"
               @bpm="(text) => (tuning.bpm[phase.key] = text)"
               @popularity="(value) => (tuning.popularity[phase.key] = value)"
+              @reset="(field) => delete tuning[field][phase.key]"
               @remove="remove(phase.key)"
             />
           </ul>
