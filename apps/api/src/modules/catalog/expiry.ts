@@ -42,6 +42,27 @@ export function purge(db: NodePgDatabase) {
       .limit(PURGE_BATCH)
       .for('update', { skipLocked: true })
     if (victims.length) {
+      // An artist loaded long ago no longer has all their tracks here: load them anew, or say
+      // they cannot be had. One being written right now is skipped: that load brings them all.
+      const partial = await tx
+        .select({ id: artists.spotifyId })
+        .from(artists)
+        .where(
+          and(
+            lt(artists.loadedAt, sql`now() - interval '30 days'`),
+            inArray(
+              artists.spotifyId,
+              tx
+                .select({ id: trackArtists.artistId })
+                .from(trackArtists)
+                .where(inArray(trackArtists.trackId, victims.map((row) => row.id))),
+            ),
+          ),
+        )
+        .for('no key update', { skipLocked: true })
+      if (partial.length) {
+        await tx.update(artists).set({ loadedAt: null }).where(inArray(artists.spotifyId, partial.map((row) => row.id)))
+      }
       await tx.delete(tracks).where(and(inArray(tracks.spotifyId, victims.map((row) => row.id)), old))
     }
 
@@ -88,6 +109,12 @@ export function claimExpired(db: NodePgDatabase, ids: string[]) {
     .set({ triedAt: sql`now()` })
     .where(inArray(tracks.spotifyId, due))
     .returning({ id: tracks.spotifyId, isrc: tracks.isrc })
+}
+
+/** Gives back a claim that was not used. */
+export async function release(db: NodePgDatabase, ids: string[]) {
+  if (!ids.length) return
+  await db.update(tracks).set({ triedAt: null }).where(inArray(tracks.spotifyId, ids))
 }
 
 /** Keeps the purge away, for a day, from expired tracks someone is about to use. */

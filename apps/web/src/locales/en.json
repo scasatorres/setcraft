@@ -1012,7 +1012,7 @@
           "title": "Track catalog",
           "text": [
             "Apart from your data there is a catalog shared by everyone, with Spotify identifiers, ISRC, titles, artists, duration, BPM, key, energy and popularity. It does not say who asked for each track.",
-            "Tracks older than 30 days that no set, ban or correction uses are deleted; those in use are fetched again when opened."
+            "Tracks older than 30 days that no set, ban or correction uses are deleted as the app is used; those in use are fetched again when opened."
           ]
         },
         {

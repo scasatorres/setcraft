@@ -12,7 +12,7 @@ import type {
   TrackFeatures,
   TrackLookup,
 } from './ports'
-import { claimExpired, hold, keep, purge } from './expiry'
+import { claimExpired, hold, keep, purge, release } from './expiry'
 import { titleKey } from './title'
 
 /** After this the set is made with the artists already there. */
@@ -206,7 +206,7 @@ export function createCatalog(
   }
 
   /** Fetches again and stores, under the same IDs, what the source still knows of them. */
-  async function fetchAgain(due: { id: string; isrc: string | null }[], until: Deadline) {
+  async function fetchAgain(due: { id: string; isrc: string | null }[], until: Deadline, asked: Set<string>) {
     const save = async (found: FoundSourceTrack[]) => {
       // A set cannot hold a track without artists.
       const list = sorted(byId(found, (t) => t.spotifyId).filter((t) => t.artists.length), (t) => t.spotifyId)
@@ -221,6 +221,8 @@ export function createCatalog(
     const unknown: typeof due = []
     for (let from = 0; from < due.length; from += LOOKUP_BATCH) {
       const batch = due.slice(from, from + LOOKUP_BATCH)
+      until.signal.throwIfAborted()
+      for (const { id } of batch) asked.add(id)
       const found = await source.lookup(batch.map((t) => t.id), until)
       await save(found)
       unknown.push(...batch.filter((t) => !found.some((f) => f.spotifyId === t.id)))
@@ -239,8 +241,10 @@ export function createCatalog(
    */
   async function refreshTracks(ids: string[]) {
     if (!ids.length) return
+    let due: { id: string; isrc: string | null }[] = []
+    const asked = new Set<string>()
     try {
-      const due = await claimExpired(db, ids)
+      due = await claimExpired(db, ids)
       if (!due.length) return
       const time = Math.min(deadline, REFRESH_DEADLINE)
       const until = { signal: AbortSignal.timeout(time), at: Date.now() + time }
@@ -248,9 +252,12 @@ export function createCatalog(
         until.signal.addEventListener('abort', () => reject(until.signal.reason), { once: true }),
       )
       // The source may be busy with a load, whose queue does not watch the signal.
-      await Promise.race([fetchAgain(due, until), late])
+      await Promise.race([fetchAgain(due, until, asked), late])
     } catch (error) {
       console.error('Catalog refresh failed:', describeError(error))
+      // Those never asked for have not had their try of the day.
+      const unasked = due.flatMap((track) => (asked.has(track.id) ? [] : [track.id]))
+      await release(db, unasked).catch((failure) => console.error('Catalog release failed:', describeError(failure)))
     }
   }
 

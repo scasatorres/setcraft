@@ -4,7 +4,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runMigrations } from '../src/db/migrate'
 import { createPool } from '../src/db/pool'
-import { createCatalog, type FoundSourceTrack, type SourceTrack } from '../src/modules/catalog'
+import { CatalogUnavailableError, createCatalog, type FoundSourceTrack, type SourceTrack } from '../src/modules/catalog'
 
 // Its own database: these tests empty the catalog.
 const name = `setcraft_expiry_${randomBytes(4).toString('hex')}`
@@ -123,6 +123,23 @@ describe('purging the catalog', () => {
     expect((await catalog.load(['b'])).tracks).toHaveLength(2)
   })
 
+  it('does not take a purged artist for loaded while the source is down', async () => {
+    const up = source()
+    const catalog = catalogWith(up)
+    await catalog.load(['a'])
+    await setWith(['a-1'])
+    await age()
+    await pool.query("update artists set loaded_at = now() - interval '31 days'")
+
+    await catalog.purgeExpired()
+
+    expect(await artistRows()).toEqual([{ id: 'a', loaded: false }])
+    up.artists = async () => {
+      throw new Error('down')
+    }
+    await expect(catalog.load(['a'])).rejects.toThrow(CatalogUnavailableError)
+  })
+
   it('goes on in the next request while there is more than a batch, and then waits', async () => {
     const catalog = catalogWith()
     const insert = (from: number, to: number) =>
@@ -218,6 +235,21 @@ describe('fetching expired tracks again', () => {
     await pool.query("update tracks set tried_at = now() - interval '2 days'")
     await catalog.refreshTracks(['a-1'])
     expect(fake.lookup).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries again at once those it never got to ask for', async () => {
+    const ids = Array.from({ length: 41 }, (_, n) => `t${String(n).padStart(2, '0')}`)
+    await pool.query(
+      `insert into tracks (spotify_id, title, title_key, popularity, source, fetched_at)
+       select id, 't', 't', 0, 'reccobeats', now() - interval '31 days' from unnest($1::text[]) id`,
+      [ids],
+    )
+    const slow = source(() => new Promise(() => {}))
+
+    await catalogWith(slow, 50).refreshTracks(ids)
+
+    expect(slow.lookup).toHaveBeenCalledTimes(1)
+    expect(await column('select count(*)::int from tracks where tried_at is null')).toEqual([1])
   })
 
   it('asks for one found by its ISRC by that ISRC', async () => {
