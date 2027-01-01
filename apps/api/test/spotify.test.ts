@@ -175,3 +175,33 @@ describe('Spotify adapter', () => {
     await expect(down.currentUserId('at')).rejects.toMatchObject({ reason: 'unavailable' })
   })
 })
+
+describe('looking for a playlist among those of the user', () => {
+  const has = (id: string) => spotifyMusicService({ clientId: 'c', accountsUrl: base, apiUrl: base }).hasPlaylist('at', id)
+  const page = (items: unknown[], next: string | null) => ({ status: 200, body: JSON.stringify({ items, next }) })
+
+  it('says it is gone only after the last page', async () => {
+    reply = page([{ id: 'other' }], null)
+
+    await expect(has('mine')).resolves.toBe(false)
+  })
+
+  it('skips an entry it cannot read', async () => {
+    reply = page([null, { name: 'no identifier' }, { id: 'mine' }], null)
+
+    await expect(has('mine')).resolves.toBe(true)
+  })
+
+  it('takes one not seen in the pages it reads as still there', async () => {
+    reply = page([{ id: 'other' }], 'more')
+
+    await expect(has('mine')).resolves.toBe(true)
+    expect(received.url).toBe('/v1/me/playlists?limit=50&offset=950')
+  })
+
+  it('does not call it gone on an answer it cannot read', async () => {
+    reply = { status: 200, body: '{}' }
+
+    await expect(has('mine')).rejects.toMatchObject({ reason: 'unavailable' })
+  })
+})
