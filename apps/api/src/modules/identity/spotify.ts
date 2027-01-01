@@ -34,7 +34,14 @@ const isrcSchema = z.object({
 /** Spotify admits no more per request. */
 const SEARCH_LIMIT = '10'
 const playlistSchema = z.object({ id: z.string().regex(/^[0-9A-Za-z]+$/) })
-const containsSchema = z.tuple([z.boolean()])
+// A list may carry entries that cannot be read; only the identifiers matter.
+const playlistPageSchema = z.object({
+  items: z.array(z.object({ id: z.string() }).nullable().catch(null)),
+  next: z.string().nullable(),
+})
+const PLAYLIST_PAGE = 50
+/** Past these, one not seen is taken as still there: writing to it does no harm. */
+const PLAYLIST_PAGES = 20
 /** Spotify takes no more tracks per request. */
 const BATCH = 100
 /** A rate limit that asks for a short wait is waited out, a few times; a longer one is told to the user. */
@@ -214,13 +221,18 @@ export function spotifyMusicService(options: {
       }
     },
 
+    // Not `/me/library/contains`: Spotify refuses it with the permissions asked here.
     async hasPlaylist(accessToken, playlistId) {
-      const query = new URLSearchParams({ uris: `spotify:playlist:${playlistId}` })
-      const answer = await playlistCall('library check', accessToken, `${apiUrl}/v1/me/library/contains?${query}`, 'GET')
-      const found = containsSchema.safeParse(answer)
-      // Only a clear answer says it is gone.
-      if (!found.success) throw new MusicServiceError('unavailable', 'Spotify library check answer is incomplete')
-      return found.data[0]
+      for (let page = 0; page < PLAYLIST_PAGES; page++) {
+        const query = new URLSearchParams({ limit: String(PLAYLIST_PAGE), offset: String(page * PLAYLIST_PAGE) })
+        const answer = await playlistCall('library check', accessToken, `${apiUrl}/v1/me/playlists?${query}`, 'GET')
+        const found = playlistPageSchema.safeParse(answer)
+        // Only a clear answer says it is gone.
+        if (!found.success) throw new MusicServiceError('unavailable', 'Spotify library check answer is incomplete')
+        if (found.data.items.some((item) => item?.id === playlistId)) return true
+        if (!found.data.next) return false
+      }
+      return true
     },
 
     async searchArtists(accessToken, query) {
