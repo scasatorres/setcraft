@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Política de privacidad (`/privacidad`) y condiciones de uso (`/condiciones`), en español e inglés y sin necesidad de entrar. Junto a cada botón de entrar con Spotify se avisa de que continuar las acepta, y «Cuenta» las enlaza. El aviso de datos del acceso dice ahora qué permiso se pide y quién responde de tus datos.
 - Sesión: actualizar en Spotify una lista ya exportada fallaba con «Entra otra vez en Spotify»; ahora la actualiza y, si la borraste, ofrece crear otra.
 - Móvil: al abrir un menú o una hoja ya no aparece la etiqueta «Cerrar» sobre la X, y en la primera o la última canción de la sesión no se ve el botón de «Canción anterior» o «Canción siguiente» detrás de la ficha.
 - Crear: el BPM y la popularidad que cambies en una fase se pueden devolver a lo que da el perfil con «Restablecer», junto a cada campo.

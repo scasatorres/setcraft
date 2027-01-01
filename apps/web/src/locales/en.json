@@ -39,7 +39,7 @@
     "enter": "Sign in with Spotify",
     "other": "Sign in with another account",
     "retry": "Try again",
-    "privacy": "setcraft stores your Spotify identifier, not your name or your email. If you change the appearance, it stores that too.",
+    "privacy": "setcraft stores your Spotify identifier, not your name or email, and asks for permission to create and read your private playlists. Whoever runs this installation, not Spotify, is responsible for your data.",
     "states": {
       "sin-invitacion": {
         "title": "You need an invitation",
@@ -969,5 +969,171 @@
     "known": "Known",
     "peak": "Peak",
     "close": "Close"
+  },
+  "legal": {
+    "updated": "Last updated: 1 January 2027",
+    "accept": "By continuing you accept the {terms} and the {privacy}.",
+    "termsLink": "terms of use",
+    "privacyLink": "privacy policy",
+    "card": "Privacy and terms",
+    "newTab": "(opens in a new tab)",
+    "privacy": {
+      "title": "Privacy policy",
+      "sections": [
+        {
+          "title": "Who is responsible for your data",
+          "text": [
+            "setcraft is a personal, non-commercial app for whoever runs this installation and the people they invite. Whoever runs this installation, not Spotify, is responsible for the processing of your data.",
+            "The collection and use of your data is subject to this policy. For any question or request about it, talk to the person who invited you."
+          ]
+        },
+        {
+          "title": "What we ask Spotify for",
+          "text": [
+            "When you sign in, Spotify asks you for permission to create and change your private playlists and to read your private playlists. setcraft uses it to identify you, search artists and tracks, and create, rename, update and check the playlists you export.",
+            "Of your Spotify profile, only your identifier is used and stored: your name, email and picture are not stored."
+          ]
+        },
+        {
+          "title": "What we store",
+          "text": [],
+          "items": [
+            "Your Spotify identifier, whether you are the owner or an invited person, and your choice of appearance.",
+            "The Spotify permission (two keys, stored encrypted), the permissions granted and their dates.",
+            "Your web sign-ins: a fingerprint of the identifier in the cookie and its expiry date.",
+            "Your sets: name, settings, phases, tracks and chosen artists.",
+            "Your reference artists, bans and BPM and key corrections.",
+            "Of each export, the identifier of the playlist, the tracks written to it, its state and its dates.",
+            "Your invitation: the nickname given to you by whoever invited you, a fingerprint of the link and the dates on which it was created, expires, was used, was revoked or Spotify refused your account.",
+            "To limit abuse, attempt counters tied to a fingerprint of your IP address or to your user."
+          ]
+        },
+        {
+          "title": "Track catalog",
+          "text": [
+            "Apart from your data there is a catalog shared by everyone, with Spotify identifiers, ISRC, titles, artists, duration, BPM, key, energy and popularity. It does not say who asked for each track.",
+            "Tracks older than 30 days that no saved set uses are deleted, and those a set uses are refreshed."
+          ]
+        },
+        {
+          "title": "Who it is shared with",
+          "text": [
+            "No data is sold, there is no advertising or analytics, and no data is sent to artificial intelligence models."
+          ],
+          "items": [
+            "Spotify receives, with your permission, the text you search for, the identifiers of the tracks you look up and, when exporting, the name of the playlist and the identifiers of its tracks. setcraft also reads your playlists to know whether the one it exported still exists; it does not store the others.",
+            "ReccoBeats, which provides the track data, receives from our server identifiers of artists and tracks (Spotify's and its own) and, sometimes, the ISRC of a track. It does not receive your identifier, your IP address or what you type.",
+            "Vercel hosts the web and the API (functions in Frankfurt). It processes your IP address and the requests you make, including their web addresses, which may carry the text you search for, and keeps its own technical logs.",
+            "Neon hosts the database in Frankfurt.",
+            "Whoever runs this installation has technical access to the database and the logs. In the app they see the nickname, status and dates of each invitation."
+          ]
+        },
+        {
+          "title": "Logs",
+          "text": [
+            "The logs that setcraft writes describe failures; they are not meant to contain your data or the Spotify keys. The hosting logs depend on Vercel."
+          ]
+        },
+        {
+          "title": "Cookies and browser storage",
+          "text": [
+            "setcraft only uses its own, necessary cookies. It does not let third parties set cookies on its pages to track your browsing. Spotify uses its own when you visit its pages."
+          ],
+          "items": [
+            "Cookie setcraft_session: keeps you signed in. It lasts up to 90 days; the sign-in expires after 30 days without use.",
+            "Cookie setcraft_oauth: protects the trip through Spotify when signing in. It lasts 10 minutes.",
+            "Local storage: the language and, while you are signed in, the appearance.",
+            "Tab storage: the code of a pending invitation and, if you are the owner, the withdrawals you are making."
+          ]
+        },
+        {
+          "title": "How to manage them",
+          "text": [
+            "You can delete or block cookies and storage in your browser settings. Without the cookies you cannot sign in. “Sign out on this device”, in Account, removes the sign-in of that device."
+          ]
+        },
+        {
+          "title": "How long data is kept",
+          "text": [
+            "Your data is kept until you delete it or the owner withdraws your access. It is not deleted on its own for not using the app.",
+            "Expired web sign-ins and old counters are removed later, when the app cleans up again. The database can be restored to its state of the last 6 hours, so what was deleted may remain there for that long."
+          ]
+        },
+        {
+          "title": "How to delete your data",
+          "text": [
+            "In Account, “Disconnect and delete my data” immediately deletes your user, the Spotify permission, your sign-ins, sets, reference artists, bans, corrections and exports.",
+            "Not deleted: the invitation with your nickname, until the owner removes it from their list; the shared catalog; the attempt counters, until the next cleanup; the language kept in your browser; and the playlists you exported, which stay in your Spotify."
+          ]
+        },
+        {
+          "title": "How to revoke the permission in Spotify",
+          "text": [
+            "You can remove setcraft's access on the apps page of your Spotify account. That does not delete what setcraft stores: to delete it, also use “Disconnect and delete my data” in Account, or ask the person who invited you."
+          ],
+          "link": "spotify.com/account/apps"
+        },
+        {
+          "title": "Security",
+          "text": [
+            "In production the connection is encrypted with HTTPS. The Spotify keys are stored encrypted, and sign-in and invitation codes only as fingerprints."
+          ]
+        }
+      ]
+    },
+    "terms": {
+      "title": "Terms of use",
+      "sections": [
+        {
+          "title": "What setcraft is",
+          "text": [
+            "setcraft is a personal, non-commercial app to prepare DJ sets and take them to a private Spotify playlist. Only whoever runs this installation and the people they invite may use it.",
+            "By continuing to sign in you accept these terms, which are the agreement between you and whoever runs this installation. If you do not accept them, do not use setcraft."
+          ]
+        },
+        {
+          "title": "Permitted use",
+          "text": [
+            "Use it only for your personal, private use, with your own Spotify account and following Spotify's terms. Do not share your access."
+          ],
+          "items": [
+            "Do not modify or create derivative works based on the Spotify platform, service or content.",
+            "Do not decompile, reverse-engineer, disassemble or otherwise reduce the Spotify platform, service or content to source code or other human-perceivable form, to the full extent allowed by law."
+          ]
+        },
+        {
+          "title": "No warranties",
+          "text": [
+            "setcraft is provided as is and as available. Titles, artists, BPM, keys and other data come from third parties and may be missing or wrong.",
+            "Whoever runs this installation makes no warranties or representations on behalf of Spotify, and expressly disclaims all implied warranties with respect to the Spotify Platform, the Spotify Service and Spotify Content, including the implied warranties of merchantability, fitness for a particular purpose and non-infringement."
+          ]
+        },
+        {
+          "title": "Liability",
+          "text": [
+            "Whoever runs this installation is responsible for setcraft. Third parties, such as Spotify, have no liability for it.",
+            "None of this limits the rights the law grants you and does not allow to exclude."
+          ]
+        },
+        {
+          "title": "Spotify as third-party beneficiary",
+          "text": [
+            "Spotify is a third-party beneficiary of this agreement and is entitled to directly enforce it."
+          ]
+        },
+        {
+          "title": "Ending",
+          "text": [
+            "You can stop using setcraft whenever you like and delete your data from Account. The owner can withdraw your access, and the app may change or stop working without notice."
+          ]
+        },
+        {
+          "title": "Contact",
+          "text": [
+            "For any question, talk to the person who invited you."
+          ]
+        }
+      ]
+    }
   }
 }

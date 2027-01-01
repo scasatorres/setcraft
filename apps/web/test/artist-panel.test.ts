@@ -262,6 +262,7 @@ describe('the artists of a new set', () => {
 
     expect(page.text()).toContain('Spotify ha retirado el permiso')
     expect(page.router.currentRoute.value.path).toBe('/crear')
+    expect(page.view.findAll('[data-accept-terms] a[target="_blank"]').map((a) => a.attributes('href'))).toEqual(['/condiciones', '/privacidad'])
     await page.press('Entrar con Spotify')
     expect(page.sent.map((r) => r.path)).toContain('/api/auth/login')
     await page.create()

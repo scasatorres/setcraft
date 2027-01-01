@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { TrackAddition } from '../additions'
 import { vEnter } from '../enter'
 import { useTracksStore } from '../stores/tracks'
+import AcceptTerms from './AcceptTerms.vue'
 import AppNotice from './AppNotice.vue'
 import SpotifyLogo from './SpotifyLogo.vue'
 import { useSpotifySearch } from './useSpotifySearch'
@@ -111,6 +112,7 @@ const link = 'inline-flex min-h-11 items-center text-13 text-muted underline und
     </AppNotice>
     <AppNotice v-if="permission" kind="warning" :title="t('artists.failures.permission.title')" :text="t('mustHaves.permission')">
       <div><button type="button" class="btn" @click="signInAgain">{{ t('access.enter') }}</button></div>
+      <AcceptTerms new-tab />
       <p v-if="loginFailed" class="text-13 text-danger">{{ t('access.states.no-disponible.text') }}</p>
     </AppNotice>
     <AppNotice

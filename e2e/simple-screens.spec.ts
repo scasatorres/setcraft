@@ -224,7 +224,7 @@ test('access: normal and every state of a login, with shape and text', async ({ 
     if (action) await expect(button).toHaveText(action)
     await fits(page, state)
     await shots(page, `acceso-${state}`)
-    await tabbed(page, 1)
+    await tabbed(page, 3)
   }
 })
 
@@ -359,8 +359,8 @@ test('account: empty, maximum data with long names, lift and restore by keyboard
   await expect(page.getByText('No has corregido nada.')).toBeVisible()
   await fits(page, 'account empty')
   await shots(page, 'cuenta-vacia')
-  // 2 languages (one stop), theme (one stop), switch, logout and delete.
-  await tabbed(page, 5)
+  // 2 languages (one stop), theme (one stop), switch, logout, delete and the two legal pages.
+  await tabbed(page, 7)
 
   await seedAccount()
   await page.reload()
@@ -373,7 +373,7 @@ test('account: empty, maximum data with long names, lift and restore by keyboard
   await expect(bans.getByText(/^Canción de /)).toHaveCount(15)
   await fits(page, 'account full')
   await shots(page, 'cuenta-datos')
-  await tabbed(page, 65)
+  await tabbed(page, 67)
 
   await bans.getByRole('button').first().press('Enter')
   await expect(bans.locator('li')).toHaveCount(29)
