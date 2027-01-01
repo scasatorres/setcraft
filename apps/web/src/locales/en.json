@@ -1069,7 +1069,7 @@
         {
           "title": "How to revoke the permission in Spotify",
           "text": [
-            "You can remove setcraft's access on the apps page of your Spotify account. If you do, your account and data are deleted automatically within 5 days, as with “Disconnect and delete my data”, unless you sign in again before that. To delete them immediately, use that button in Account.", "The account of whoever runs this installation is not deleted automatically. Nothing is deleted either when the permission expires (Spotify ends it after six months), or if you remove it in the last week before it expires, as the two cannot be told apart: in that case use the button or ask the person who invited you."
+            "You can remove setcraft's access on the apps page of your Spotify account. If you do, your account and data are deleted automatically within 5 days, as with “Disconnect and delete my data”, unless you sign in again before that. To delete them immediately, use that button in Account.", "The account of whoever runs this installation is not deleted automatically. Nothing is deleted either when the permission expires (Spotify ends it after six months), or if you remove it in the last week before it expires, as the two cannot be told apart: in that case use the button or ask the person who invited you. If on a given day no permission can be renewed and several are refused, a fault is suspected and nothing is deleted until renewals work again."
           ],
           "link": "spotify.com/account/apps"
         },

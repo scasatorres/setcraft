@@ -1069,7 +1069,7 @@
         {
           "title": "Cómo retirar el permiso en Spotify",
           "text": [
-            "Puedes quitar el acceso de setcraft en la página de aplicaciones de tu cuenta de Spotify. Si lo haces, tu cuenta y tus datos se borran solos en un plazo de 5 días, igual que con «Desconectar y borrar mis datos», salvo que vuelvas a entrar antes. Para borrarlos al momento, usa ese botón en Cuenta.", "La cuenta de quien lleva esta instalación no se borra sola. Tampoco se borra nada cuando el permiso caduca (Spotify lo termina a los seis meses), ni si lo quitas en la última semana antes de caducar, porque no se distingue: en ese caso usa el botón o pídeselo a la persona que te invitó."
+            "Puedes quitar el acceso de setcraft en la página de aplicaciones de tu cuenta de Spotify. Si lo haces, tu cuenta y tus datos se borran solos en un plazo de 5 días, igual que con «Desconectar y borrar mis datos», salvo que vuelvas a entrar antes. Para borrarlos al momento, usa ese botón en Cuenta.", "La cuenta de quien lleva esta instalación no se borra sola. Tampoco se borra nada cuando el permiso caduca (Spotify lo termina a los seis meses), ni si lo quitas en la última semana antes de caducar, porque no se distingue: en ese caso usa el botón o pídeselo a la persona que te invitó. Si un día no se puede renovar ningún permiso y fallan varios, se sospecha una avería y no se borra ninguno hasta que vuelva a funcionar."
           ],
           "link": "spotify.com/account/apps"
         },

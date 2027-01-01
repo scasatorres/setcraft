@@ -883,7 +883,8 @@ describe('alternatives and making again', () => {
     expect((await ask(cookie, id, tracksOf(await read(cookie, id))[0]!.id, revision)).status).toBe(200)
     expect((await read(cookie, id)).revision).toBe(19)
     expect(set.revision).toBe(0)
-  })
+    // Twenty sets made in a row: more than the default 5 s with the whole suite running.
+  }, 20_000)
 
   it('refuses when everything is pinned, without counting', async () => {
     const { cookie, id, set } = await made()

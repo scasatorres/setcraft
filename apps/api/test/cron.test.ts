@@ -288,6 +288,15 @@ describe('daily task: removed permissions', () => {
     expect(await accounts()).toEqual(['ana', 'bea', 'eva', 'owner-id'])
   })
 
+  it('does not count the owner, never deleted, to hold a run', async () => {
+    await signIn('owner-id')
+    await signIn('ana')
+    answers = { ana: 'invalid_grant', 'owner-id': 'invalid_grant' }
+
+    expect((await daily()).body).toMatchObject({ refused: 2, held: 0 })
+    expect(await marked()).toContain('ana')
+  })
+
   it('deletes two who leave the same day while another permission works', async () => {
     await signIn('ana')
     await signIn('bea')
