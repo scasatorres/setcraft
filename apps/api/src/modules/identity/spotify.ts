@@ -40,7 +40,10 @@ const playlistPageSchema = z.object({
   next: z.string().nullable(),
 })
 const PLAYLIST_PAGE = 50
-/** Past these, one not seen is taken as still there: writing to it does no harm. */
+/**
+ * Past these, one not seen is taken as still there, so as not to duplicate it: a user
+ * with more lists than this is never told that one was deleted.
+ */
 const PLAYLIST_PAGES = 20
 /** Spotify takes no more tracks per request. */
 const BATCH = 100
