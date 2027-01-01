@@ -228,6 +228,7 @@ describe('a review that does not fit', () => {
 
     await more.trigger('click')
     await flushPromises()
+    expect(dialog().findAll('[data-spotify-logo]')).toHaveLength(1)
     const listed = dialog().findAll('[data-review]')
     expect(listed).toHaveLength(12)
     await listed[11]!.trigger('click')

@@ -7,6 +7,7 @@ import { useCorrectionsStore } from '../stores/corrections'
 import { useToastsStore } from '../stores/toasts'
 import AppNotice from './AppNotice.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -104,7 +105,10 @@ onMounted(load)
           </div>
         </li>
       </ul>
-      <p class="text-11 text-muted">{{ t('set.attribution') }}</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <SpotifyLogo />
+        <p class="text-11 text-muted">{{ t('set.attribution') }}</p>
+      </div>
     </template>
     <p v-else-if="store.status === 'ready'" class="text-13 text-muted">{{ t('account.corrections.empty') }}</p>
   </section>

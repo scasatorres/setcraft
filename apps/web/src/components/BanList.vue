@@ -7,6 +7,7 @@ import { useBansStore } from '../stores/bans'
 import { useToastsStore } from '../stores/toasts'
 import AppNotice from './AppNotice.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -74,32 +75,35 @@ onMounted(load)
       <span class="sr-only">{{ t('account.bans.loading') }}</span>
       <SkeletonBlock v-for="n in 2" :key="n" class="h-13" />
     </div>
-    <ul v-else-if="store.list.length" class="flex flex-col">
-      <li v-for="ban in store.list" :key="ban.id" class="border-b border-hair py-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex min-w-0 flex-col">
-            <span class="font-strong wrap-anywhere">{{ ban.name }}</span>
-            <span class="text-13 text-muted wrap-anywhere">
-              {{ ban.kind === 'artist' ? t('account.bans.artist') : t('account.bans.track', { artists: ban.artists.join(', ') }) }}
-            </span>
+    <template v-else-if="store.list.length">
+      <ul class="flex flex-col">
+        <li v-for="ban in store.list" :key="ban.id" class="border-b border-hair py-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 flex-col">
+              <span class="font-strong wrap-anywhere">{{ ban.name }}</span>
+              <span class="text-13 text-muted wrap-anywhere">
+                {{ ban.kind === 'artist' ? t('account.bans.artist') : t('account.bans.track', { artists: ban.artists.join(', ') }) }}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-line shrink-0"
+              data-lift
+              :aria-label="
+                ban.kind === 'artist'
+                  ? t('account.bans.liftArtist', { name: ban.name })
+                  : t('account.bans.liftTrack', { name: ban.name, artists: ban.artists.join(', ') })
+              "
+              :aria-disabled="!!lifting"
+              @click="lift(ban)"
+            >
+              {{ t('account.bans.lift') }}
+            </button>
           </div>
-          <button
-            type="button"
-            class="btn btn-line shrink-0"
-            data-lift
-            :aria-label="
-              ban.kind === 'artist'
-                ? t('account.bans.liftArtist', { name: ban.name })
-                : t('account.bans.liftTrack', { name: ban.name, artists: ban.artists.join(', ') })
-            "
-            :aria-disabled="!!lifting"
-            @click="lift(ban)"
-          >
-            {{ t('account.bans.lift') }}
-          </button>
-        </div>
-      </li>
-    </ul>
+        </li>
+      </ul>
+      <SpotifyLogo class="mt-1" />
+    </template>
     <p v-else-if="store.status === 'ready'" class="text-13 text-muted">{{ t('account.bans.empty') }}</p>
   </section>
 </template>

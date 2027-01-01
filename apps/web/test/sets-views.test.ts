@@ -1642,6 +1642,7 @@ describe('banning', () => {
       'Todo lo de One',
       'Todo lo de Two',
     ])
+    expect(openDialog().querySelectorAll('[data-spotify-logo]')).toHaveLength(1)
     const radio = openDialog().querySelectorAll('input')[option]!
     radio.checked = true
     radio.dispatchEvent(new Event('change'))
@@ -1684,6 +1685,8 @@ describe('the bans of the account', () => {
       return new Response(null, { status: 204 })
     })
     expect(lifts(view)).toHaveLength(2)
+    // Empty, the corrections card has none.
+    expect(view.findAll('[data-spotify-logo]')).toHaveLength(1)
 
     await click(lifts(view)[0]!)
 
@@ -1782,6 +1785,7 @@ describe('correcting a track', () => {
 
     await view.get('button[aria-label="Más acciones para Second"]').trigger('click')
     await view.get('button[data-correct]').trigger('click')
+    expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
     expect((view.get('input[name="bpm"]').element as HTMLInputElement).value).toBe('124,5')
     await view.get('button[data-restore]').trigger('click')
     await flushPromises()
@@ -1821,6 +1825,7 @@ describe('the corrections of the account', () => {
   it('undoes one of two that look alike, moving the focus to the other', async () => {
     const { view, restored } = await account(() => new Response(null, { status: 204 }))
     expect(view.text()).toContain('124,5 BPM')
+    expect(view.findAll('[data-spotify-logo]')).toHaveLength(1)
 
     await view.findAll('[data-restore]')[0]!.trigger('click')
     await flushPromises()
