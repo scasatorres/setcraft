@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Móvil: al abrir un menú o una hoja ya no aparece la etiqueta «Cerrar» sobre la X, y en la primera o la última canción de una fase no se ve el botón de «Canción anterior» o «Canción siguiente» detrás de la ficha.
 - Sesión: «Añadir imprescindible», en el menú de tres puntos y en cada hueco. Rellena un hueco que encaje o, si no hay, entra en su fase y la sesión dura más; no quita nada. Si la canción ya estaba, queda marcada en su sitio. Se deshace desde la notificación. No cuenta como generación.
 - Sesión: una lista exportada dice si la sesión ha cambiado desde entonces (canciones u orden) y ofrece primero «Actualizar en Spotify». Las exportaciones anteriores a este cambio se siguen mostrando sin cambios.
 - Sesión: en la ficha de una imprescindible no hay interruptor «Fijar», sino «No cambia al regenerar». La confirmación de regenerar cuenta aparte las fijadas y las imprescindibles. Mover una imprescindible no la fija, y «Deshacer» la devuelve a su sitio. Al usar una alternativa pierde la marca. Quitarla y deshacer funciona aunque estuviera vetada antes de elegirla.
