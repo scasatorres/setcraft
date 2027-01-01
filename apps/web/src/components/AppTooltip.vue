@@ -61,7 +61,9 @@ function over(event: PointerEvent) {
 
 function focused(event: FocusEvent) {
   const target = holder(event)
-  if (target?.matches(':focus-visible')) void show(target)
+  // A sheet focuses its cross when it opens: after a tap (`focusRing.ts`) that is not the keyboard.
+  const byPointer = document.documentElement.hasAttribute('data-pointer')
+  if (!byPointer && target?.matches(':focus-visible')) void show(target)
   else hide()
 }
 

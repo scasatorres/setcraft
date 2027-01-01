@@ -112,6 +112,18 @@ test('system back closes the song; changing song adds no step; the cross leaves 
   await atList(page)
 })
 
+test('the hidden step buttons stay out of sight at both ends of the deck', async ({ page }) => {
+  phoneOnly()
+  const { t } = await fromList(page)
+  await openDetail(page, t[0]!)
+  await expect(page.locator('[data-deck-step="-1"]')).toBeDisabled()
+  await expect(page.locator('[data-deck-step="-1"]')).toHaveCSS('opacity', '0')
+  await page.keyboard.press('Escape')
+  await openDetail(page, t.at(-1)!)
+  await expect(page.locator('[data-deck-step="1"]')).toBeDisabled()
+  await expect(page.locator('[data-deck-step="1"]')).toHaveCSS('opacity', '0')
+})
+
 test('a song opened from a warning offers «Volver a Análisis», and system back returns there', async ({ page }) => {
   phoneOnly()
   const { id } = await fromList(page)
