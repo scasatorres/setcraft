@@ -105,8 +105,7 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  /** A copy that was asked for and not answered yet: here, as its screen may be left meanwhile. */
-  /** The set being copied, until the answer comes. */
+  /** The set being copied, until the answer comes: kept here, as its screen may be left meanwhile. */
   const copying = ref<string | null>(null)
 
   /** Reads the list again behind the back of whoever is looking at it. */
