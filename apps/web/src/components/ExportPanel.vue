@@ -57,6 +57,8 @@ let unchecking: ReturnType<typeof setTimeout> | undefined
 const sendingAs = ref<ActionId>('export')
 /** What was asked for last, to ask again. */
 let asked: ExportRequest = {}
+/** Some attempt made here may have left a playlist, whatever the later ones answer. */
+const maybeMade = ref(false)
 /** The failure of the last attempt made here: success is only a notification. */
 const outcome = ref<ExportFailure | null>(null)
 /** The notification of a half export, to take it back when trying again. */
@@ -86,7 +88,12 @@ function perform(id: string) {
   if (props.busy || sending.value || !props.tracks) return
   if (id === 'update') return updateDialog.value?.open()
   if (id !== 'export') return
-  playlistName.value = (notice.value === 'gone' && asked.name) || props.name
+  askName((notice.value === 'gone' && asked.name) || props.name)
+}
+
+function askName(name: string) {
+  if (props.busy || sending.value || !props.tracks) return
+  playlistName.value = name
   invalidName.value = false
   exportDialog.value?.open()
 }
@@ -100,8 +107,9 @@ async function create() {
     return nameField.value?.focus()
   }
   exportDialog.value?.close()
-  // With the playlist deleted in Spotify, another one has to be asked for.
-  await run(notice.value === 'gone' ? { ...asked, name: input.data, createNew: true } : { name: input.data }, 'export')
+  // With the playlist deleted in Spotify, another one has to be asked for, also after that fails.
+  const another = notice.value === 'gone' || asked.createNew
+  await run(another ? { ...asked, name: input.data, createNew: true } : { name: input.data }, 'export')
 }
 
 async function update() {
@@ -125,6 +133,14 @@ async function run(request: ExportRequest, id: ActionId) {
   const result = await store.exportSet(props.setId, request)
   if (!here) return
   sending.value = false
+  if ('reason' in result) {
+    const added = 'added' in result && result.added !== undefined
+    if (added || result.reason === 'unconfirmed' || result.reason === 'createUnconfirmed') maybeMade.value = true
+    // Deleted in Spotify: there is none again.
+    if (result.reason === 'gone') maybeMade.value = false
+    // The replacement exists now, so a retry must not ask for one more.
+    if (added) asked = { ...asked, createNew: undefined }
+  }
   if ('url' in result) {
     const kind = result.created ? 'created' : 'updated'
     const said = { name: request.name ?? props.name, n: result.total }
@@ -214,6 +230,12 @@ const retryable = computed(
       ['limit', 'quota', 'partial', 'unconfirmed', 'createUnconfirmed', 'failed'].includes(outcome.value?.reason ?? '')),
 )
 
+/** It failed before there was a playlist: trying again can be with another name. */
+const renamable = computed(
+  // With `createNew`, the address is of the deleted playlist.
+  () => !!outcome.value && retryable.value && !maybeMade.value && (!url.value || !!asked.createNew),
+)
+
 function action(id: ActionId): SetMenuItem {
   const base = { id, spotify: true }
   if (id === 'open') return { ...base, label: t('set.export.openList'), href: url.value! }
@@ -273,7 +295,13 @@ defineExpose({ actions, sending, checked, perform })
           <div><button type="button" class="btn btn-primary" data-sign-in @click="signIn">{{ t('set.export.permission.enter') }}</button></div>
           <p v-if="loginFailure" role="alert" class="text-13 text-danger">{{ t(`access.states.${loginFailure}.text`) }}</p>
         </AppNotice>
-        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text" />
+        <AppNotice v-else-if="failure" kind="error" :title="failure.title" :text="failure.text">
+          <div v-if="renamable">
+            <button type="button" class="btn btn-line" data-change-name :aria-disabled="busy" @click="askName(asked.name ?? name)">
+              {{ t('set.export.changeName') }}
+            </button>
+          </div>
+        </AppNotice>
       </template>
     </div>
     <p v-if="!tracks" id="nothing-to-export" class="text-13 text-muted">{{ t('set.export.empty.text') }}</p>

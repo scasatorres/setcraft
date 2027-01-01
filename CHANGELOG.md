@@ -3,6 +3,9 @@
 ## Sin publicar
 
 - Móvil: al abrir un menú o una hoja ya no aparece la etiqueta «Cerrar» sobre la X, y en la primera o la última canción de la sesión no se ve el botón de «Canción anterior» o «Canción siguiente» detrás de la ficha.
+- Crear: el BPM y la popularidad que cambies en una fase se pueden devolver a lo que da el perfil con «Restablecer», junto a cada campo.
+- Sesión: si la exportación falla antes de crear la lista, «Cambiar el nombre de la lista», en el aviso, deja reintentar con otro nombre.
+- Sesión: al deshacer una retirada cuando la canción ya ha vuelto, el aviso ya no dice que está «en otra edición» y deja de ofrecer «Deshacer».
 - El logotipo oficial de Spotify, negro en claro y blanco en oscuro, junto a lo que viene de Spotify o lleva a él: buscadores de artistas y de imprescindibles, pie y ficha de canción de la sesión, «Alternativas», acciones de exportar en los tres puntos, diálogos de la sesión y listas de vetos y correcciones de Cuenta.
 - Sesión: «Añadir imprescindible», en el menú de tres puntos y en cada hueco. Rellena un hueco que encaje o, si no hay, entra en su fase y la sesión dura más; no quita nada. Si la canción ya estaba, queda marcada en su sitio. Se deshace desde la notificación. No cuenta como generación.
 - Sesión: una lista exportada dice si la sesión ha cambiado desde entonces (canciones u orden) y ofrece primero «Actualizar en Spotify». Las exportaciones anteriores a este cambio se siguen mostrando sin cambios.

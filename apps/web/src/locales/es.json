@@ -366,6 +366,9 @@
     "range": "{from} a {to}",
     "phaseBpmError": "Escríbelo como «121 a 123», entre {min} y {max}.",
     "phasePopularity": "Popularidad de la fase",
+    "reset": "Restablecer",
+    "resetBpm": "Restablecer el BPM de {phase}",
+    "resetPopularity": "Restablecer la popularidad de {phase}",
     "allowRepeated": "Permitir canciones repetidas",
     "allowRepeatedHint": "Canciones que ya están en otras sesiones tuyas.",
     "midKnown": "Media",
@@ -570,7 +573,7 @@
       },
       "already": {
         "title": "Ya era imprescindible",
-        "text": "Esa canción ya está en la sesión como imprescindible, en otra edición."
+        "text": "Esa canción ya está en la sesión como imprescindible."
       }
     },
     "rename": {
@@ -687,6 +690,7 @@
       "replaces": "Se sustituye el contenido de la lista por la sesión actual, con {n} canciones, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify. | Se sustituye el contenido de la lista por la sesión actual, con {n} canción, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify. | Se sustituye el contenido de la lista por la sesión actual, con {n} canciones, y pasa a llamarse «{name}». Se pierden los cambios que hayas hecho en Spotify.",
       "name": "Nombre de la lista",
       "confirm": "Crear lista",
+      "changeName": "Cambiar el nombre de la lista",
       "cancel": "Cancelar",
       "sending": "Exportando {n} canciones… | Exportando {n} canción… | Exportando {n} canciones…",
       "progress": "Exportación",

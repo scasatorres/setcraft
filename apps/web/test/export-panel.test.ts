@@ -212,6 +212,111 @@ describe('exporting a set', () => {
     expect(page.toast().text()).toContain('Lista actualizada en Spotify')
   })
 
+  it.each([
+    [502, { error: 'spotify_unavailable' }],
+    [429, { error: 'spotify_limit', quota: false }],
+  ])('lets the name change before trying again when no playlist was created: %i %j', async (status, body) => {
+    const page = await open([refuse(status, body, { 'retry-after': '60' }), ok(true)])
+    await page.click('[data-set-action="export"]')
+    await page.view.find('#playlist-name').setValue('At home')
+    await page.submit()
+
+    await page.click('[data-change-name]')
+    const input = page.view.find('#playlist-name')
+    expect((input.element as HTMLInputElement).value).toBe('At home')
+    await input.setValue('Another')
+    await page.submit()
+
+    expect(page.sent).toEqual([{ name: 'At home' }, { name: 'Another' }])
+    expect(page.toast().text()).toContain('«Another», privada')
+  })
+
+  it.each([
+    [{ error: 'export_partial', added: 0, total: 2 }, 502],
+    [{ error: 'spotify_limit', quota: false, added: 0, total: 2 }, 429],
+    [{ error: 'create_unconfirmed' }, 502],
+  ])('does not offer another name once there is a playlist: %j', async (body, status) => {
+    const page = await open([refuse(status, body, { 'retry-after': '60' })])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
+  it('offers another name when the one that replaces a deleted playlist fails', async () => {
+    const page = await open(
+      [refuse(409, { error: 'playlist_gone' }), refuse(502, { error: 'spotify_unavailable' }), ok(true)],
+      [detail({ export: { state: 'done', url: playlist } })],
+    )
+    await page.click('[data-set-action="update"]')
+    await page.view.findAll('dialog [data-confirm]').find((b) => b.text() === 'Actualizar la lista')!.trigger('click')
+    await flushPromises()
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    await page.click('[data-change-name]')
+    await page.view.find('#playlist-name').setValue('Another')
+    await page.submit()
+
+    expect(page.sent.at(-1)).toMatchObject({ name: 'Another', createNew: true })
+  })
+
+  it('does not offer another name once the replacement of a deleted playlist exists', async () => {
+    const page = await open(
+      [
+        refuse(409, { error: 'playlist_gone' }),
+        refuse(502, { error: 'export_partial', added: 0, total: 2 }),
+        refuse(502, { error: 'spotify_unavailable' }),
+      ],
+      [detail({ export: { state: 'done', url: playlist } })],
+    )
+    await page.click('[data-set-action="update"]')
+    await page.view.findAll('dialog [data-confirm]').find((b) => b.text() === 'Actualizar la lista')!.trigger('click')
+    await flushPromises()
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    await page.click('[data-set-action="retry"]')
+
+    expect(page.sent).toHaveLength(3)
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['the answer was lost', () => { throw new TypeError('offline') }],
+    ['creation was unconfirmed', refuse(502, { error: 'create_unconfirmed' })],
+  ])('keeps not offering another name after %s and a retry fails', async (_, first) => {
+    const page = await open([first, refuse(502, { error: 'spotify_unavailable' })])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    await page.click('[data-set-action="retry"]')
+
+    expect(page.sent).toHaveLength(2)
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
+  it('does not offer another name when the answer was lost: there may be a playlist', async () => {
+    const page = await open([
+      () => {
+        throw new TypeError('offline')
+      },
+    ])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+
+    expect(page.status().text()).not.toBe('')
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
+  it('does not offer another name when updating a playlist fails', async () => {
+    const page = await open([refuse(502, { error: 'spotify_unavailable' })], [detail({ export: { state: 'done', url: playlist } })])
+    await page.click('[data-set-action="update"]')
+    await page.view.findAll('dialog [data-confirm]').find((b) => b.text() === 'Actualizar la lista')!.trigger('click')
+    await flushPromises()
+
+    expect(page.status().text()).toContain('No se ha podido exportar')
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
   it('shows a half export left from before', async () => {
     const page = await open([ok(false)], [detail({ export: { state: 'partial', url: playlist } })])
 
