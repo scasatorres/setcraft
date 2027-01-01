@@ -759,6 +759,21 @@ describe('editing a set', () => {
   const headText = (view: View, phase: number) => head(view, phase).text().replace(/\s+/g, ' ')
   const listShown = (view: View, phase: number) => !view.get(`ol[data-phase="${phase}"]`).classes('hidden')
 
+  it('sends no change of the original while it is being copied: no move, no pin', async () => {
+    const sent: string[] = []
+    const { view } = await open(`/sesiones/${id}`, (path, method) => {
+      if (method === 'GET') return Response.json(made)
+      sent.push(`${method} ${path}`)
+      return new Promise<Response>(() => {})
+    })
+    await click(view.get('[data-set-action="duplicate"]'))
+
+    for (const key of ['Enter', 'ArrowDown', 'Enter']) await press(view, 'Mover Second', key)
+    await pin(view, 'Second')
+
+    expect(sent).toEqual([`POST /api/sets/${id}/duplicate`])
+  })
+
   describe('its phases', () => {
     it('keeps exactly one open, and a closed one says what comes in and goes out', async () => {
       const { view } = await edit(vi.fn())

@@ -106,7 +106,8 @@ export const useSetsStore = defineStore('sets', () => {
   }
 
   /** A copy that was asked for and not answered yet: here, as its screen may be left meanwhile. */
-  const duplicating = ref(false)
+  /** The set being copied, until the answer comes. */
+  const copying = ref<string | null>(null)
 
   /** Reads the list again behind the back of whoever is looking at it. */
   async function refresh() {
@@ -120,7 +121,7 @@ export const useSetsStore = defineStore('sets', () => {
 
   /** `unconfirmed`: no answer came, so the copy may or may not have been made. */
   async function duplicate(id: string): Promise<{ id: string } | 'missing' | 'expired' | 'limit' | 'failed' | 'unconfirmed'> {
-    duplicating.value = true
+    copying.value = id
     let response: Response | undefined
     try {
       response = await send(`/${encodeURIComponent(id)}/duplicate`, { method: 'POST' })
@@ -133,7 +134,7 @@ export const useSetsStore = defineStore('sets', () => {
     } catch {
       return !response || response.ok ? 'unconfirmed' : 'failed'
     } finally {
-      duplicating.value = false
+      copying.value = null
     }
   }
 
@@ -287,5 +288,5 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { exportSet, status, list, removed, load, get, hand, take, create, rename, duplicating, duplicate, refresh, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
+  return { exportSet, status, list, removed, load, get, hand, take, create, rename, copying, duplicate, refresh, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
 })

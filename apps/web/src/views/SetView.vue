@@ -474,21 +474,18 @@ let fromRow = false
 const spotify = computed<SetMenuItem[]>(() => exportPanel.value?.actions ?? [])
 const primary = computed(() => (wide.value ? spotify.value[0] : undefined))
 
-/** One change at a time, and none while the set is being copied. */
-const locked = computed(() => editing.value || store.duplicating)
-
 const menuItems = computed<SetMenuItem[]>(() => [
   // In the row on wide screens; here, first and filled.
   ...(wide.value ? spotify.value.slice(1) : spotify.value.map((item, index) => ({ ...item, main: index === 0 }))),
-  { id: 'must-have', label: t('set.mustHave.open'), disabled: locked.value },
-  { id: 'rename', label: t('set.rename.open'), disabled: locked.value },
+  { id: 'must-have', label: t('set.mustHave.open'), disabled: editing.value },
+  { id: 'rename', label: t('set.rename.open'), disabled: editing.value },
   {
     id: 'regenerate',
     label: t('set.regenerate.open'),
     hint: free.value ? undefined : t(nothingFree()),
-    disabled: locked.value || !free.value,
+    disabled: editing.value || !free.value,
   },
-  { id: 'duplicate', label: t('set.duplicate.open'), hint: t('set.duplicate.hint'), disabled: locked.value },
+  { id: 'duplicate', label: t('set.duplicate.open'), hint: t('set.duplicate.hint'), disabled: editing.value || store.copying !== null },
   { id: 'delete', label: t('set.delete.open'), danger: true },
 ])
 
