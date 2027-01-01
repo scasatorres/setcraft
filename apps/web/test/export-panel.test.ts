@@ -281,6 +281,19 @@ describe('exporting a set', () => {
     expect(page.view.find('[data-change-name]').exists()).toBe(false)
   })
 
+  it.each([
+    ['the answer was lost', () => { throw new TypeError('offline') }],
+    ['creation was unconfirmed', refuse(502, { error: 'create_unconfirmed' })],
+  ])('keeps not offering another name after %s and a retry fails', async (_, first) => {
+    const page = await open([first, refuse(502, { error: 'spotify_unavailable' })])
+    await page.click('[data-set-action="export"]')
+    await page.submit()
+    await page.click('[data-set-action="retry"]')
+
+    expect(page.sent).toHaveLength(2)
+    expect(page.view.find('[data-change-name]').exists()).toBe(false)
+  })
+
   it('does not offer another name when the answer was lost: there may be a playlist', async () => {
     const page = await open([
       () => {

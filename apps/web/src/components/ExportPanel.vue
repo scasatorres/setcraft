@@ -56,6 +56,8 @@ let unchecking: ReturnType<typeof setTimeout> | undefined
 const sendingAs = ref<ActionId>('export')
 /** What was asked for last, to ask again. */
 let asked: ExportRequest = {}
+/** Some attempt made here may have left a playlist, whatever the later ones answer. */
+const maybeMade = ref(false)
 /** The failure of the last attempt made here: success is only a notification. */
 const outcome = ref<ExportFailure | null>(null)
 /** The notification of a half export, to take it back when trying again. */
@@ -130,8 +132,14 @@ async function run(request: ExportRequest, id: ActionId) {
   const result = await store.exportSet(props.setId, request)
   if (!here) return
   sending.value = false
-  // The replacement of a deleted playlist exists now: the address is no longer of the old one.
-  if ('added' in result && result.added !== undefined) asked = { ...asked, createNew: undefined }
+  if ('reason' in result) {
+    const added = 'added' in result && result.added !== undefined
+    if (added || result.reason === 'unconfirmed' || result.reason === 'createUnconfirmed') maybeMade.value = true
+    // Deleted in Spotify: there is none again.
+    if (result.reason === 'gone') maybeMade.value = false
+    // The replacement exists now, so a retry must not ask for one more.
+    if (added) asked = { ...asked, createNew: undefined }
+  }
   if ('url' in result) {
     const kind = result.created ? 'created' : 'updated'
     const said = { name: request.name ?? props.name, n: result.total }
@@ -222,12 +230,10 @@ const retryable = computed(
 )
 
 /** It failed before there was a playlist: trying again can be with another name. */
-const renamable = computed(() => {
-  const last = outcome.value
-  // A lost or unconfirmed answer may have left a playlist. With `createNew`, the address is of the deleted one.
-  if (!last || last.reason === 'unconfirmed' || last.reason === 'createUnconfirmed' || !retryable.value) return false
-  return (!url.value || !!asked.createNew) && !('added' in last && last.added !== undefined)
-})
+const renamable = computed(
+  // With `createNew`, the address is of the deleted playlist.
+  () => !!outcome.value && retryable.value && !maybeMade.value && (!url.value || !!asked.createNew),
+)
 
 function action(id: ActionId): SetMenuItem {
   const base = { id, spotify: true }
