@@ -587,6 +587,29 @@
         "text": "Comprueba tu conexión y vuelve a intentarlo."
       }
     },
+    "duplicate": {
+      "open": "Duplicar",
+      "hint": "Crea una copia para editar aparte",
+      "done": "Copia creada. Estás en ella.",
+      "made": "Copia de «{name}» creada",
+      "see": "Ver copia",
+      "missing": {
+        "title": "No se ha duplicado",
+        "text": "«{name}» ya no existe."
+      },
+      "limit": {
+        "title": "Demasiadas copias seguidas",
+        "text": "Puedes hacer 30 cada 10 minutos. Vuelve a intentarlo en un rato."
+      },
+      "failed": {
+        "title": "No se ha podido duplicar",
+        "text": "Comprueba tu conexión."
+      },
+      "unconfirmed": {
+        "title": "No se ha confirmado la copia",
+        "text": "Comprueba tu conexión. Mira en «Mis sesiones» antes de repetirlo."
+      }
+    },
     "delete": {
       "open": "Borrar sesión",
       "title": "¿Borrar «{name}»?",

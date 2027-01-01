@@ -9,7 +9,7 @@ const on = defineModel<boolean>({ required: true })
     type="button"
     role="switch"
     :aria-checked="on"
-    class="group inline-flex min-h-11 items-center gap-2 font-strong disabled:opacity-50"
+    class="group inline-flex min-h-11 items-center gap-2 font-strong disabled:opacity-50 aria-disabled:opacity-50"
     @click="on = !on"
   >
     <span aria-hidden="true" class="relative h-7.5 w-13 shrink-0 rounded-full border border-line bg-soft group-aria-checked:bg-ink">

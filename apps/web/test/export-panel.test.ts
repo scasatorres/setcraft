@@ -433,7 +433,7 @@ describe('one place for each action of a set', () => {
       removeEventListener: () => {},
     }))
   }
-  const rest = ['must-have', 'rename', 'regenerate', 'delete']
+  const rest = ['must-have', 'rename', 'regenerate', 'duplicate', 'delete']
   const states: [string, object | null, string[]][] = [
     ['not exported', null, ['export']],
     ['being exported', { state: 'exporting', url: null }, ['export']],

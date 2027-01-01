@@ -105,6 +105,38 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
+  /** The set being copied, until the answer comes: kept here, as its screen may be left meanwhile. */
+  const copying = ref<string | null>(null)
+
+  /** Reads the list again behind the back of whoever is looking at it. */
+  async function refresh() {
+    try {
+      const response = await send('')
+      if (response.ok) list.value = setListSchema.parse(await response.json()).sets
+    } catch {
+      // What was there stays.
+    }
+  }
+
+  /** `unconfirmed`: no answer came, so the copy may or may not have been made. */
+  async function duplicate(id: string): Promise<{ id: string } | 'missing' | 'expired' | 'limit' | 'failed' | 'unconfirmed'> {
+    copying.value = id
+    let response: Response | undefined
+    try {
+      response = await send(`/${encodeURIComponent(id)}/duplicate`, { method: 'POST' })
+      if (response.status === 401) return 'expired'
+      if (response.status === 404) return 'missing'
+      if (response.ok) return createdSetSchema.parse(await response.json())
+      const { error } = (await response.json()) as { error?: unknown }
+      // The firewall also answers 429: only the API's own says there are too many copies.
+      return error === 'too_many_copies' ? 'limit' : 'failed'
+    } catch {
+      return !response || response.ok ? 'unconfirmed' : 'failed'
+    } finally {
+      copying.value = null
+    }
+  }
+
   /** Both can be sent again without harm, so a lost answer is one more failure. */
   async function change(id: string, init: RequestInit): Promise<'done' | 'missing' | 'expired' | 'failed'> {
     try {
@@ -255,5 +287,5 @@ export const useSetsStore = defineStore('sets', () => {
     }
   }
 
-  return { exportSet, status, list, removed, load, get, hand, take, create, rename, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
+  return { exportSet, status, list, removed, load, get, hand, take, create, rename, copying, duplicate, refresh, remove, edit, ban, correct, regenerate, alternatives, addMustHave, undoMustHave }
 })

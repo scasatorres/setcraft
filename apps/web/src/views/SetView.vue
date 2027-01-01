@@ -31,6 +31,7 @@ import { analyse } from '../analysis'
 import { enter, vEnter } from '../enter'
 import { phaseOf, placeOf, step, type Place, type TrackEntry } from '../entries'
 import { useSetsStore } from '../stores/sets'
+import { useToastsStore } from '../stores/toasts'
 import { usePhaseSizes } from '../usePhaseSizes'
 import { useSetEditing } from '../useSetEditing'
 import { useSetHistory, type SetPage } from '../useSetHistory'
@@ -42,6 +43,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useSetsStore()
+const toasts = useToastsStore()
 
 const set = ref<SetDetail | null>(null)
 const status = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading')
@@ -208,9 +210,13 @@ async function onWidth() {
 }
 media.addEventListener('change', onWidth)
 
-// A page keeps where it was left, so the browser does not restore the scroll itself.
-const restoration = window.history.scrollRestoration
-window.history.scrollRestoration = 'manual'
+// A page keeps where it was left, so the browser does not restore the scroll itself. Taken once
+// mounted: going from a set to another, the one left gives it back first.
+let restoration: History['scrollRestoration']
+onMounted(() => {
+  restoration = window.history.scrollRestoration
+  window.history.scrollRestoration = 'manual'
+})
 onUnmounted(() => {
   media.removeEventListener('change', onWidth)
   window.history.scrollRestoration = restoration
@@ -479,6 +485,7 @@ const menuItems = computed<SetMenuItem[]>(() => [
     hint: free.value ? undefined : t(nothingFree()),
     disabled: editing.value || !free.value,
   },
+  { id: 'duplicate', label: t('set.duplicate.open'), hint: t('set.duplicate.hint'), disabled: editing.value || store.copying !== null },
   { id: 'delete', label: t('set.delete.open'), danger: true },
 ])
 
@@ -493,9 +500,29 @@ function choose(id: string) {
   more.value?.focus()
   if (id === 'must-have') return askMustHave()
   if (id === 'rename') return renameDialog.value?.open()
+  if (id === 'duplicate') return duplicate()
   if (id === 'regenerate') return askRegenerate()
   if (id === 'delete') return deleteDialog.value?.open()
   exportPanel.value?.perform(id)
+}
+
+/** Opens the copy. Whoever left is not moved: the notification leads there. */
+async function duplicate() {
+  const { id, name } = set.value!
+  const result = await store.duplicate(id)
+  // Whoever is back on the list read it before the copy was there.
+  if (!here && (typeof result === 'object' || result === 'unconfirmed')) void store.refresh()
+  if (typeof result === 'object') {
+    const to = `/sesiones/${result.id}`
+    const action = here ? undefined : { label: t('set.duplicate.see'), to }
+    const text = here ? t('set.duplicate.done') : t('set.duplicate.made', { name })
+    toasts.notify({ kind: 'done', text, action })
+    if (here) await router.push(to)
+    return
+  }
+  if (result === 'expired') return here ? router.push('/entrar') : undefined
+  if (result === 'missing' && here) return gone()
+  toasts.notify({ kind: 'error', title: t(`set.duplicate.${result}.title`), text: t(`set.duplicate.${result}.text`, { name }) })
 }
 
 function doPrimary(event: MouseEvent) {

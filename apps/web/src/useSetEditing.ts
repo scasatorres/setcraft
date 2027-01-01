@@ -53,7 +53,9 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   // Editing the entries: one change at a time, over the last revision read.
 
   /** An edit that was asked for and not answered yet. */
-  const editing = ref(false)
+  const waiting = ref(false)
+  /** No change can be asked for: one is on its way, or the set is being copied and would leave it behind. */
+  const editing = computed(() => waiting.value || (!!set.value && store.copying === set.value.id))
   /** The entry being moved and where it is shown meanwhile. */
   const moving = ref<(Place & { id: string }) | null>(null)
   /** Taken with the keyboard and not dropped yet. */
@@ -137,7 +139,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   /** True once the change is made and shown. Otherwise the set is read again if it may have changed. */
   async function change(send: (asked: SetDetail) => Promise<Answer>) {
     const asked = set.value!
-    editing.value = true
+    waiting.value = true
     // Read before what is pressed takes its notification away.
     const offering = offer !== undefined && toasts.current?.id === offer && !!toasts.current.action
     // The failure that made way may be what carried "Deshacer".
@@ -152,7 +154,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
       read = await store.get(asked.id)
     }
     if (!isHere()) return false
-    editing.value = false
+    waiting.value = false
     if (read === 'expired') {
       await router.push('/entrar')
       return false
