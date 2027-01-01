@@ -4,6 +4,7 @@ import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { placeOf, step, type TrackEntry } from '../entries'
 import AppDialog from './AppDialog.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 /** What can be done with a track. Whoever uses it closes it. */
 const props = defineProps<{ entry: TrackEntry | undefined; phases: SetDetail['phases'] }>()
@@ -32,6 +33,7 @@ defineExpose({ open: () => dialog.value?.open(), close: () => dialog.value?.clos
 <template>
   <AppDialog ref="dialog" :title="entry?.title ?? ''">
     <template v-if="entry">
+      <SpotifyLogo />
       <p class="text-13 text-muted wrap-anywhere">
         {{ [entry.artists.join(', '), entry.bpm !== null && `${Math.round(entry.bpm)} BPM`, entry.camelot].filter(Boolean).join(', ') }}
       </p>

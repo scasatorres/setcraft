@@ -632,6 +632,7 @@ describe('editing a set', () => {
   const fromMenu = async (view: View, title: string, item: string) => {
     await openTrack(view, title)
     await click(control(view, `Más acciones para ${title}`))
+    expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
     await click(view.get('dialog[open]').findAll('button').find((b) => b.text() === item)!)
   }
   const remove = (view: View, title: string) => fromMenu(view, title, 'Quitar de esta sesión')
@@ -1120,6 +1121,7 @@ describe('editing a set', () => {
       await openTrack(view, 'First')
       await click(control(view, 'Más acciones para First'))
       await click(button(view, 'Mover a otra fase'))
+      expect(view.get('dialog[open]').findAll('[data-spotify-logo]')).toHaveLength(1)
       await undo()
       const dialog = view.get('dialog[open]')
       await dialog.get('select').setValue('end')

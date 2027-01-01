@@ -105,7 +105,7 @@ onMounted(load)
           </div>
         </li>
       </ul>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="mt-1 flex flex-wrap items-center gap-3">
         <SpotifyLogo />
         <p class="text-11 text-muted">{{ t('set.attribution') }}</p>
       </div>

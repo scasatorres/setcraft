@@ -4,6 +4,7 @@ import { computed, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { placeOf, type Place, type TrackEntry } from '../entries'
 import AppDialog from './AppDialog.vue'
+import SpotifyLogo from './SpotifyLogo.vue'
 
 // The phases as they are now: "Deshacer" can change them with the dialog open.
 const props = defineProps<{ phases: SetDetail['phases'] }>()
@@ -52,6 +53,7 @@ defineExpose({ open })
 <template>
   <AppDialog ref="dialog" :title="moving ? t('set.edit.toPhase.title', { title: moving.title }) : ''">
     <form v-if="moving && present" class="flex flex-col gap-4" @submit.prevent="confirm">
+      <SpotifyLogo />
       <fieldset class="flex flex-col gap-1">
         <legend class="text-13 font-strong">{{ t('set.edit.toPhase.phase') }}</legend>
         <label v-for="other in others" :key="other.index" class="flex min-h-11 cursor-pointer items-center gap-3">

@@ -446,7 +446,7 @@ Crea o sustituye una lista en la cuenta de la persona: **no comparte nada**. Sin
 
 «Abrir lista en Spotify» queda disponible después de exportar; no depende de la notificación.
 
-**Marca de Spotify** (`SpotifyLogo`): el logotipo completo oficial (`src/assets/spotify/`, sin tocar los archivos), negro en claro y blanco en oscuro, de 72px de ancho (mínimo de sus normas: 70) y con al menos media altura de aire (`gap-3`). Sin redibujar, recolorear, deformar ni girar; nunca dentro de una frase, un botón, una fila ni sobre una imagen. **Uno por bloque:** pie y ficha de la sesión, buscadores de artistas y de imprescindibles, «Alternativas», los tres puntos si llevan algo de Spotify, los diálogos de exportar, actualizar, vetar, corregir y «ver todo» del análisis, y las listas de vetos y correcciones de Cuenta.
+**Marca de Spotify** (`SpotifyLogo`): el logotipo completo oficial (`src/assets/spotify/`, sin tocar los archivos), negro en claro y blanco en oscuro, de 72px de ancho (mínimo de sus normas: 70) y con al menos media altura de aire (`gap-3`). Sin redibujar, recolorear, deformar ni girar; nunca dentro de una frase, un botón, una fila ni sobre una imagen. **Uno por bloque:** pie y ficha de la sesión, buscadores de artistas y de imprescindibles, «Alternativas», los tres puntos si llevan algo de Spotify, los diálogos de exportar, actualizar, «Más acciones», «Mover a otra fase», vetar, corregir y «ver todo» del análisis, y las listas de vetos y correcciones de Cuenta.
 
 ## Patrones
 
