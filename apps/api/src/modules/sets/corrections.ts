@@ -3,9 +3,11 @@ import { and, asc, eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Router, type RequestHandler } from 'express'
 import { artists, trackArtists, trackOverrides, tracks } from '../../db/schema'
+import type { createCatalog } from '../catalog'
 
 export interface CorrectionsDependencies {
   db: NodePgDatabase
+  catalog: ReturnType<typeof createCatalog>
   /** Leaves the user in `response.locals.userId`, or answers 401. */
   requireUser: RequestHandler
 }
@@ -14,7 +16,7 @@ export interface CorrectionsDependencies {
  * The corrections of a user, to undo them even when no set holds the track any more.
  * They are made from a set.
  */
-export function correctionsRouter({ db, requireUser }: CorrectionsDependencies) {
+export function correctionsRouter({ db, catalog, requireUser }: CorrectionsDependencies) {
   const router = Router()
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store')
@@ -23,6 +25,11 @@ export function correctionsRouter({ db, requireUser }: CorrectionsDependencies) 
   router.use(requireUser)
 
   router.get('/', async (_request, response) => {
+    const corrected = await db
+      .select({ id: trackOverrides.trackId })
+      .from(trackOverrides)
+      .where(eq(trackOverrides.userId, response.locals.userId))
+    await catalog.refreshTracks(corrected.map((row) => row.id))
     const rows = await db
       .select({
         trackId: trackOverrides.trackId,

@@ -60,6 +60,17 @@ const reccoBeats = createServer((request, response) => {
         .map((id) => ({ href: link('track', id), tempo: 120 + (owners.get(id)! % 12), key: 9, mode: 0, energy: 0.5 })),
     })
   }
+  if (pathname === '/v1/track') {
+    const ids = searchParams.get('ids')!.split(',').filter((id) => owners.has(id))
+    return json({
+      content: ids.map((id) => ({
+        trackTitle: `Fresh ${id}`,
+        href: link('track', id),
+        artists: [{ name: 'Someone', href: link('artist', 'someone') }],
+        popularity: 1,
+      })),
+    })
+  }
   const artist = pathname.split('/')[3]!
   json({
     totalPages: 1,
@@ -1286,3 +1297,90 @@ describe('corrections', () => {
 })
 
 const listedOne = <T>(list: T[]) => list[0]
+
+describe('an expired catalog', () => {
+  const expire = () => pool.query("update tracks set fetched_at = now() - interval '31 days'")
+  const stored = (set: SetDetail) => tracksOf(set).map(({ id, url, bpm, camelot, position }) => ({ id, url, bpm, camelot, position }))
+
+  it('shows fresh data when a set is opened, without changing the set', async () => {
+    const cookie = await signIn()
+    const id = (await create(cookie)).body.id
+    const before = await read(cookie, id)
+    await expire()
+
+    const after = await read(cookie, id)
+
+    expect(tracksOf(after)[0]!.title).toMatch(/^Fresh /)
+    expect(stored(after)).toEqual(stored(before))
+  })
+
+  it('opens the set with what there is when ReccoBeats fails', async () => {
+    const cookie = await signIn()
+    const id = (await create(cookie)).body.id
+    await expire()
+    down = true
+
+    const set = await read(cookie, id)
+
+    expect(tracksOf(set)[0]!.title).toMatch(/^Song /)
+    const calls = catalogCalls
+    await read(cookie, id)
+    expect(catalogCalls).toBe(calls)
+  })
+
+  it('makes a set with a chosen artist whose tracks were deleted', async () => {
+    const cookie = await signIn()
+    const chosen = referenceArtists.house.slice(0, 2).map((artist) => artist.id)
+    const mine = 'm'.repeat(22)
+    chosen.push(mine)
+    await call('/api/artists', { method: 'POST', cookie, json: { id: mine } })
+    const first = await create(cookie, { artistIds: chosen })
+    expect(first.status).toBe(201)
+    await call(`/api/sets/${first.body.id}`, { method: 'DELETE', cookie })
+    await expire()
+    // What the purge leaves of it.
+    await pool.query('delete from tracks')
+    await pool.query('update artists set loaded_at = null where spotify_id = $1', [mine])
+
+    const shown = await call('/api/artists/reference/house', { cookie })
+    expect(shown.body.artists.map((a: { name: string }) => a.name)).toContain(`Name of ${mine}`)
+    expect((await create(cookie, { artistIds: chosen })).status).toBe(201)
+  })
+
+  it('purges on an ordinary request', async () => {
+    const cookie = await signIn()
+    await create(cookie)
+    await pool.query('delete from sets')
+    await expire()
+    // The app of the other tests has purged within the hour.
+    const { auth } = loadConfig({
+      DATABASE_URL: url.href,
+      SPOTIFY_CLIENT_ID: 'client',
+      OWNER_SPOTIFY_ID: 'owner-id',
+      APP_SECRET: 'x'.repeat(48),
+      PUBLIC_URL,
+    })
+    const fresh = await listen(createApp(pool, { auth, music, reccoBeatsUrl: catalogUrl }))
+
+    await fetch(`${fresh}/api/sets`, { headers: { cookie } })
+
+    expect(await count('tracks')).toBe(0)
+    expect(await count('artists')).toBe(0)
+  })
+
+  it.each([
+    ['corrections', "insert into track_overrides (user_id, track_id, bpm) select id, $1, 100 from users"],
+    ['bans', "insert into bans (user_id, kind, spotify_id, name, artists) select id, 'track', $1, 'x', '{}' from users"],
+  ])('fetches again the tracks of the list of %s', async (list, insert) => {
+    const cookie = await signIn()
+    const set = await read(cookie, (await create(cookie)).body.id)
+    const id = tracksOf(set)[0]!.url.split('/').at(-1)!
+    await pool.query(insert, [id])
+    await expire()
+
+    expect((await call(`/api/${list}`, { cookie })).status).toBe(200)
+
+    const { rows } = await pool.query('select spotify_id from tracks where title like $1', ['Fresh %'])
+    expect(rows).toEqual([{ spotify_id: id }])
+  })
+})

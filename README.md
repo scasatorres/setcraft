@@ -19,7 +19,7 @@ Preparar una sesión obliga a elegir canciones que encajen en estilo, BPM y popu
 ## Lo que demuestra
 
 - **Motor de sesiones puro y repetible:** sin base de datos ni red; la misma semilla y las mismas canciones dan la misma sesión, y con él se buscan las alternativas y se rehace lo no fijado. Reparte las fases, no repite canciones ni versiones, separa al mismo artista, nunca propone saltos de más del 6 % y explica cada hueco.
-- **Integración con una API que limita:** ReccoBeats validada con Zod, dos peticiones a la vez, respeto de `Retry-After`, plazo total con resultado parcial y catálogo en caché 30 días, compartido entre usuarios.
+- **Integración con una API que limita:** ReccoBeats validada con Zod, dos peticiones a la vez, respeto de `Retry-After`, plazo total con resultado parcial y catálogo que caduca a los 30 días, compartido entre usuarios.
 - **Acceso con OAuth hecho a mano:** Authorization Code con PKCE y `state`, intercambio en el servidor. El navegador nunca recibe los tokens de Spotify. El token caducado se renueva en el servidor, una sola vez aunque lleguen peticiones a la vez; si Spotify da el permiso por terminado, se pide entrar de nuevo sin perder las sesiones.
 - **Exportación que se puede repetir:** el identificador de la lista se guarda nada más crearla, así que reintentar tras un fallo a medias completa la misma, y dos peticiones a la vez no crean dos. Ante un 429 espera `Retry-After` si es corto, y si se ha agotado el cupo no insiste.
 - **Invitaciones sin carreras:** un enlace sirve una vez y nunca hay más de 5 plazas, también con peticiones simultáneas (bloqueo de transacción en PostgreSQL). El código va tras `#`, así que no llega a los registros del servidor, y solo se guarda su HMAC.
@@ -66,6 +66,8 @@ Arranca PostgreSQL 17 en Docker, aplica las migraciones y levanta la API y la we
 Exportar pide los permisos `playlist-modify-private` y `playlist-read-private` (este, para saber si borraste la lista). Quien entró antes de que se pidiera el segundo tiene que volver a entrar para exportar; sus sesiones se conservan.
 
 Crear sesiones usa la API pública de [ReccoBeats](https://reccobeats.com), sin clave. La primera de cada perfil carga su catálogo y tarda unos segundos, y añadir un artista carga el suyo. Buscar artistas o canciones usa Spotify, así que necesita la entrada configurada.
+
+Los datos del catálogo caducan a los 30 días. No hay tarea programada: las peticiones a `/api/sets` borran, por lotes y como mucho una vez por hora en cada instancia, las canciones caducadas que no usa ninguna sesión, veto ni corrección; las usadas se vuelven a pedir al abrir la sesión, los vetos o las correcciones. Si nadie usa la app, no se borra ni se actualiza nada hasta la siguiente visita.
 
 Para usar otra base de datos, copia `.env.example` a `.env` y define `DATABASE_URL`. Los tests no la usan.
 

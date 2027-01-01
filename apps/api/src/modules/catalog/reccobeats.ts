@@ -161,6 +161,20 @@ export function reccoBeats(baseUrl: string): CandidateSource & TrackFeatures & T
       return { ...sourceTrack(found), features: features ? featuresOf(features) : null }
     },
 
+    async lookup(spotifyIds, deadline) {
+      const found = []
+      for (const ids of chunks(spotifyIds, BATCH)) {
+        const list = ids.map(encodeURIComponent).join(',')
+        const { content } = await get(`/track?ids=${list}`, deadline)
+        const known = readable(trackSchema, content).filter((track) => ids.includes(track.href))
+        if (!known.length) continue
+        const data = await get(`/audio-features?ids=${list}`, deadline)
+        const features = new Map(readable(featuresSchema, data.content).map((f) => [f.href, featuresOf(f)]))
+        found.push(...known.map((track) => ({ ...sourceTrack(track), features: features.get(track.href) ?? null })))
+      }
+      return found
+    },
+
     async features(trackIds, deadline) {
       const found = new Map()
       for (const ids of chunks(trackIds, BATCH)) {

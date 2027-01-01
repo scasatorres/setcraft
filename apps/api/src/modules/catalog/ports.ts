@@ -18,8 +18,12 @@ export interface TrackFeatures {
 
 export interface TrackLookup {
   /** The track the source knows by that Spotify ID or ISRC, or null. */
-  track(ref: string, deadline: Deadline): Promise<(SourceTrack & { features: Features | null }) | null>
+  track(ref: string, deadline: Deadline): Promise<FoundSourceTrack | null>
+  /** Those it knows of these Spotify IDs, asked for in batches. */
+  lookup(spotifyIds: string[], deadline: Deadline): Promise<FoundSourceTrack[]>
 }
+
+export type FoundSourceTrack = SourceTrack & { features: Features | null }
 
 export interface SourceArtist {
   spotifyId: string
