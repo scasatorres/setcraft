@@ -37,12 +37,7 @@ export async function checkPermissions(
 ) {
   const check = permissionCheck(db, auth, music)
   const accounts = await db
-    .select({
-      id: users.id,
-      lostAt: users.permissionLostAt,
-      owner: sql<boolean>`${users.role} = 'owner' or ${users.spotifyId} = ${auth.ownerSpotifyId}`,
-      expired,
-    })
+    .select({ id: users.id, lostAt: users.permissionLostAt, expired })
     .from(users)
     .innerJoin(spotifyTokens, eq(spotifyTokens.userId, users.id))
     // Those waiting to be deleted go first, in case the time is not enough.
@@ -81,8 +76,8 @@ export async function checkPermissions(
   // Several new refusals and not one permission that works: more likely a fault of Spotify
   // or of this installation than people leaving at once. Nothing is marked nor deleted.
   // With one that works, they count: otherwise two people leaving the same day would never
-  // be deleted, being new every run. The owner, never deleted, does not count.
-  const fresh = refused.filter((account) => !account.lostAt && !account.owner).length
+  // be deleted, being new every run.
+  const fresh = refused.filter((account) => !account.lostAt).length
   if (fresh >= 2 && !counts.renewed) {
     counts.held = refused.length
     console.error(`Permission check held: ${fresh} new refusals and no permission renewed`)

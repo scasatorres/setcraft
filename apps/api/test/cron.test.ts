@@ -288,13 +288,24 @@ describe('daily task: removed permissions', () => {
     expect(await accounts()).toEqual(['ana', 'bea', 'eva', 'owner-id'])
   })
 
-  it('does not count the owner, never deleted, to hold a run', async () => {
+  // The owner is never deleted, but their refusal is still a sign of a fault.
+  it('counts the owner to hold a run', async () => {
     await signIn('owner-id')
     await signIn('ana')
     answers = { ana: 'invalid_grant', 'owner-id': 'invalid_grant' }
 
-    expect((await daily()).body).toMatchObject({ refused: 2, held: 0 })
-    expect(await marked()).toContain('ana')
+    const run = await daily()
+
+    expect(run.status).toBe(500)
+    expect(run.body).toMatchObject({ refused: 2, held: 2, marked: 0 })
+  })
+
+  it('answers 500, and stores the run, when no permission can be checked', async () => {
+    await signIn('ana')
+    answers = { ana: 'down', 'owner-id': 'down' }
+
+    expect((await daily()).status).toBe(500)
+    expect(await rows('select 1 from cron_runs')).toHaveLength(1)
   })
 
   it('deletes two who leave the same day while another permission works', async () => {

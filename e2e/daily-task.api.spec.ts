@@ -175,7 +175,8 @@ test('3: two new rejections and no success mark and delete nothing, not even an 
   const before = await sql('select spotify_id, permission_lost_at::text from users order by 1')
   await spotifyMode({ removed: ['ana-id', 'bea-id', 'eva-id'], failing: { 'owner-id': 500 } })
 
-  expect(await runDaily()).toMatchObject({ renewed: 0, marked: 0, deleted: 0 })
+  // A held run answers 500, to be seen.
+  expect(await runDaily(500)).toMatchObject({ renewed: 0, marked: 0, deleted: 0 })
 
   expect(await sql('select spotify_id, permission_lost_at::text from users order by 1')).toEqual(before)
   expect(await accounts()).toHaveLength(4)

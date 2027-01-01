@@ -10,12 +10,12 @@ export const bearer = { authorization: `Bearer ${CRON_SECRET}` }
 export type Counts = Record<string, number>
 
 /** One run of the daily task, as Vercel calls it: no cookie. */
-export async function runDaily() {
+export async function runDaily(status = 200) {
   const cron = await playwright.newContext()
   try {
     // A renewal may be waited for 8 s before it is given up.
     const response = await cron.get(DAILY, { headers: bearer, timeout: 30_000 })
-    expect(response.status(), await response.text()).toBe(200)
+    expect(response.status(), await response.text()).toBe(status)
     return (await response.json()) as Counts
   } finally {
     await cron.dispose()

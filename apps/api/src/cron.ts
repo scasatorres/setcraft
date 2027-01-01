@@ -48,8 +48,8 @@ export function cronRouter(pool: Pool, options: IdentityOptions & { cronSecret?:
     if (auth) await step('permission check', () => checkPermissions(db, auth, started + ACCOUNTS_TIME, music))
     await step('catalog purge', async () => ({ purgeFinished: Number(await purgeAll(db, started + RUN_TIME)) }))
 
-    // Not one permission could be renewed nor refused: removed ones are not being found out.
-    if (counts.failed && !counts.renewed && !counts.refused) ok = false
+    // Held, or not one permission renewed nor refused: removed ones are not being dealt with.
+    if (counts.held || (counts.failed && !counts.renewed && !counts.refused)) ok = false
 
     await db.insert(cronRuns).values({ counts })
     const kept = db.select({ id: cronRuns.id }).from(cronRuns).orderBy(desc(cronRuns.ranAt)).limit(KEPT_RUNS)
