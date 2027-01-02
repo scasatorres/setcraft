@@ -1,12 +1,13 @@
 // The changes to the entries of the set on screen, with what is said about them.
-import type { Alternative, BanEntry, EditEntry, MustHaveDone, SetDetail, SetEntry, TrackRef } from '@setcraft/shared'
+import type { Alternative, BanEntry, EditEntry, MustHaveDone, SetDetail, SetEntry, TrackRef, VoteValue } from '@setcraft/shared'
 import { computed, nextTick, onUnmounted, ref, type Ref, type ShallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Written } from './components/CorrectionDialog.vue'
-import { movedTo, phaseOf, placeOf, type Place, type TrackEntry } from './entries'
+import { movedTo, phaseOf, placeOf, trackIdOf, type Place, type TrackEntry } from './entries'
 import { useSetsStore } from './stores/sets'
 import { useToastsStore, type Toast } from './stores/toasts'
+import { useVotesStore } from './stores/votes'
 
 /** The last removal or move, to take it back. */
 interface Undoable {
@@ -40,6 +41,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
   const router = useRouter()
   const store = useSetsStore()
   const toasts = useToastsStore()
+  const votes = useVotesStore()
 
   const entries = computed(() => set.value?.phases.flatMap((phase) => phase.entries) ?? [])
   const tracks = computed(() => entries.value.flatMap((entry) => (entry.type === 'track' ? [entry] : [])))
@@ -359,6 +361,24 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     })
   }
 
+  /** A vote edits no set: nothing is recalculated or read again, and "Deshacer" stays as it was. */
+  async function vote(entry: TrackEntry, value: VoteValue | null) {
+    if (busy()) return
+    // Meanwhile no edit is sent: its answer could bring the vote as it was before.
+    editing.value = true
+    toasts.dismiss(failure)
+    const trackId = trackIdOf(entry)
+    const result = await votes.vote(trackId, value)
+    // Also whoever left is told it was not saved.
+    if (result === 'failed') {
+      failure = toasts.notify({ kind: 'error', title: t('set.vote.failed.title'), text: t('set.vote.failed.text') })
+    }
+    if (!isHere()) return
+    editing.value = false
+    if (result === 'expired') return router.push('/entrar')
+    if (result === 'done') for (const track of tracks.value) if (trackIdOf(track) === trackId) track.vote = value
+  }
+
   // Corrections, alternatives and making the set again.
 
   async function correct(entryId: string, written: Written) {
@@ -433,6 +453,7 @@ export function useSetEditing({ set, region, title, unreadBox, gone, isHere }: S
     removeEntry,
     moveEntry,
     ban,
+    vote,
     correct,
     useAlternative,
     addMustHave,

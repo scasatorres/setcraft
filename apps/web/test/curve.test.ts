@@ -10,6 +10,7 @@ const track = (position: number, bpm: number | null, energy: number | null, warn
   position,
   title: 'Same title',
   artists: ['One'], artistIds: [],
+  vote: null,
   bpm,
   camelot: null,
   energy,

@@ -101,23 +101,25 @@ describe('purging the catalog', () => {
     ])
   })
 
-  it('keeps banned and corrected tracks, and the name of a chosen artist but not as loaded', async () => {
+  it('keeps banned, voted and corrected tracks, and the name of a chosen artist but not as loaded', async () => {
     const catalog = catalogWith()
-    await catalog.load(['a', 'b'])
+    await catalog.load(['a', 'b', 'c'])
     const owner = await user()
     await pool.query(
       `insert into bans (user_id, kind, spotify_id, name, artists) values ('${owner}', 'track', 'a-1', 'x', '{}');
        insert into track_overrides (user_id, track_id, bpm) values ('${owner}', 'a-2', 100);
+       insert into track_votes (user_id, track_id, value, name, artists, artist_ids) values ('${owner}', 'c-1', -1, 'x', '{}', '{}');
        insert into reference_artists (user_id, profile, artist_id, position) values ('${owner}', 'house', 'b', 0)`,
     )
     await age()
 
     await catalog.purgeExpired()
 
-    expect(await trackIds()).toEqual(['a-1', 'a-2'])
+    expect(await trackIds()).toEqual(['a-1', 'a-2', 'c-1'])
     expect(await artistRows()).toEqual([
       { id: 'a', loaded: true },
       { id: 'b', loaded: false },
+      { id: 'c', loaded: true },
     ])
     expect(await catalog.names(['b'])).toEqual(new Map([['b', 'b']]))
     expect((await catalog.load(['b'])).tracks).toHaveLength(2)

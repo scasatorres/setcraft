@@ -197,6 +197,27 @@ export const bans = pgTable(
 )
 
 /**
+ * Songs a user likes (1) or not (-1): they weigh on what is proposed, never excluding. No
+ * foreign key to the catalog, and the names kept to list them, as for bans.
+ */
+export const trackVotes = pgTable(
+  'track_votes',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Spotify ID. */
+    trackId: text('track_id').notNull(),
+    value: integer('value').$type<1 | -1>().notNull(),
+    name: text('name').notNull(),
+    artists: text('artists').array().notNull(),
+    artistIds: text('artist_ids').array().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.trackId] })],
+)
+
+/**
  * BPM and key a user wrote over those of a track, to read it with in their sets. A null
  * one keeps the original. No foreign key to the catalog, as for bans.
  */

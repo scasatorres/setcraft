@@ -5,6 +5,9 @@ type Phases = SetDetail['phases']
 export type TrackEntry = Extract<SetEntry, { type: 'track' }>
 export type GapEntry = Extract<SetEntry, { type: 'gap' }>
 
+/** The Spotify ID of its song, which is what a vote is about. */
+export const trackIdOf = (entry: TrackEntry) => entry.url.slice(entry.url.lastIndexOf('/') + 1)
+
 /** `index` among the entries of the phase without the one that moves. */
 export interface Place {
   phase: number

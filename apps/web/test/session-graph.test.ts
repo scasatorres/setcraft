@@ -18,6 +18,7 @@ const track = (id: string, over: object = {}): SetEntry => ({
   title: 'Same title',
   artists: ['One', 'Two'],
   artistIds: [],
+  vote: null,
   bpm: 124,
   camelot: '8A',
   energy: 0.5,

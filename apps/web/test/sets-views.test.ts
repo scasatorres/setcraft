@@ -31,7 +31,9 @@ async function open(path: string, answer: Answer) {
       ? Response.json({ role: 'member' })
       : url.startsWith('/api/artists/reference/')
         ? Response.json(references)
-        : answer(url, init.method ?? 'GET', init.body as string),
+        : url === '/api/votes'
+          ? Response.json({ votes: [] })
+          : answer(url, init.method ?? 'GET', init.body as string),
   )
   const pinia = createPinia()
   // The guard of the router reads the session before the app is mounted.
@@ -873,6 +875,8 @@ describe('editing a set', () => {
     expect(detail.findAll('button').map((b) => b.attributes('aria-label') ?? b.text())).toEqual([
       'Más acciones para Second',
       'Cerrar la canción',
+      'Me gusta',
+      'No me gusta',
       'Fijar',
       'Alternativas',
     ])
@@ -2130,5 +2134,46 @@ describe('adding a must-have to a saved set', () => {
 
     expect(reads).toBe(2)
     expect(toast()).toContain(title)
+  })
+})
+
+describe('voting in a set', () => {
+  /** The same song twice, as a set that allows repeating can hold it. */
+  const twice = {
+    ...detail,
+    phases: [{ ...detail.phases[0]!, entries: [track(0), track(1, { url: track(0).url, title: 'Second' })] }],
+  }
+
+  it('marks every row of the song, sending only the vote', async () => {
+    const sent: [string, string, string?][] = []
+    const { view } = await open(`/sesiones/${id}`, (path, method, body) => {
+      if (method === 'GET') return Response.json(twice)
+      sent.push([path, method, body])
+      return new Response(null, { status: 204 })
+    })
+    await view.get('button[aria-label="Ver la ficha de Second"]').trigger('click')
+    await flushPromises()
+    const like = () => view.findAll('[data-action="like"]').find((b) => !b.element.closest('[inert]'))!
+
+    await like().trigger('click')
+    await flushPromises()
+
+    expect(sent).toEqual([['/api/votes/t0', 'PUT', '{"value":1}']])
+    expect(view.findAll('[data-vote-mark]')).toHaveLength(2)
+    expect(like().attributes('aria-pressed')).toBe('true')
+  })
+
+  it('says that the vote was not saved, leaving the song unmarked', async () => {
+    const { view } = await open(`/sesiones/${id}`, (_path, method) =>
+      method === 'GET' ? Response.json(twice) : new Response(null, { status: 500 }),
+    )
+    await view.get('button[aria-label="Ver la ficha de Second"]').trigger('click')
+    await flushPromises()
+
+    await view.findAll('[data-action="like"]').find((b) => !b.element.closest('[inert]'))!.trigger('click')
+    await flushPromises()
+
+    expect(view.get('[data-toast][role="alert"]').text()).toContain('No se ha guardado el voto')
+    expect(view.find('[data-vote-mark]').exists()).toBe(false)
   })
 })

@@ -32,6 +32,7 @@ import {
   trackArtists,
   trackOverrides,
   tracks,
+  trackVotes,
 } from '../../db/schema'
 import { CatalogUnavailableError, type CatalogTrack, type createCatalog } from '../catalog'
 import { exportOf } from '../export'
@@ -46,6 +47,7 @@ import {
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
+  tastesOf,
   transition,
   uncorrected,
   type Correction,
@@ -118,6 +120,9 @@ async function correctionsOf(db: Transaction | NodePgDatabase, userId: string) {
   const rows = await db.select().from(trackOverrides).where(eq(trackOverrides.userId, userId))
   return new Map<string, Correction>(rows.map(({ trackId, bpm, camelot }) => [trackId, { bpm, camelot }]))
 }
+
+const votesOf = (db: Transaction | NodePgDatabase, userId: string) =>
+  db.select().from(trackVotes).where(eq(trackVotes.userId, userId))
 
 /** The proposed entries as they are kept: with the data of the catalog, not the corrected ones. */
 function asCatalogued(phases: ProposedPhase[], catalogued: CatalogTrack[], corrections: Map<string, Correction>) {
@@ -284,7 +289,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       const mustHaves = correctTracks(asked, corrections)
       const shape = { ...settings, profile, duration, bpm, candidates }
       const placed = mustHaves.length ? placeMustHaves({ ...shape, mustHaves }) : undefined
-      const proposed = generateSet({ ...shape, ...placed, seed, used })
+      const tastes = tastesOf(await votesOf(tx, userId))
+      const proposed = generateSet({ ...shape, ...placed, seed, used, tastes })
       const phases = asCatalogued(proposed, [...loaded.tracks, ...asked], corrections)
       const names = await tx.select({ name: sets.name }).from(sets).where(eq(sets.userId, userId))
       const made = { userId, profile, duration, bpm, seed, settings }
@@ -414,6 +420,8 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       .orderBy(trackArtists.position)
 
     const corrections = await correctionsOf(db, set.userId)
+    // The set was read as this user's: their votes, nobody else's.
+    const votes = new Map((await votesOf(db, set.userId)).map((vote) => [vote.trackId, vote.value]))
     let previous: { bpm: number | null; camelot: string | null } | null = null
     const toEntry = ({ set_tracks: row, tracks: track }: (typeof entries)[number]): SetEntry => {
       const at = { id: row.id, position: row.position }
@@ -437,6 +445,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         ...sounds,
         correction: written ? { ...written, original: { bpm: row.bpm, camelot: row.camelot } } : null,
         energy: track.energy,
+        vote: votes.get(track.spotifyId) ?? null,
         url: `https://open.spotify.com/track/${track.spotifyId}`,
         transition: from && transition(from, sounds),
       }
@@ -541,6 +550,7 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
       candidates: correctTracks((await catalog.keep(tx, candidates)).filter((track) => !isBanned(track)), corrections),
       // What was removed too: it can still be brought back, unless a ban took it out.
       used: [...others, ...rows.flatMap((row) => (row.trackId && !row.banned ? [songs.get(row.trackId)!] : []))],
+      tastes: tastesOf(await votesOf(tx, set.userId)),
     })
     return ranked.map((found) => ({ ...found, corrected: corrections.has(found.trackId) }))
   }
@@ -771,8 +781,10 @@ export function setsRouter({ db, catalog, requireUser, generations }: SetsDepend
         const isBanned = await bannedBy(tx, userId)
         const corrections = await correctionsOf(tx, userId)
         const there = await catalog.keep(tx, loaded.tracks)
+        const tastes = tastesOf(await votesOf(tx, userId))
         const made = generateSet({
           ...settings,
+          tastes,
           profile: set.profile,
           duration: set.duration,
           bpm: set.bpm,

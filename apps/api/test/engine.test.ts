@@ -9,6 +9,7 @@ import {
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
+  tastesOf,
   transition,
   type Candidate,
   type EngineInput,
@@ -660,5 +661,76 @@ describe('a track asked for in a saved set', () => {
     const { index } = place(entries, song('new', { bpm: 127, ...twin }))
 
     expect(index).toBeGreaterThan(1)
+  })
+})
+
+describe('tastes', () => {
+  const vote = (id: string, value: 1 | -1, artistIds = [`artist-${id}`]) => ({ trackId: id, artistIds, value })
+  const phase = { key: 'warm' as const, bpmFrom: 124, bpmTo: 124, popularity: 20 }
+  const place = { profile: 'house' as const, phase, index: 0, positions: 1, others: [], used: [] }
+  const ids = (list: ReturnType<typeof rankAlternatives>) => list.map((c) => c.trackId)
+  const equal = ['a', 'b', 'c'].map((id) => song(id, { bpm: 124 }))
+
+  it('puts the liked one before and the disliked one after its equals, with any seed', () => {
+    const tastes = tastesOf([vote('c', 1), vote('a', -1)])
+
+    expect(ids(rankAlternatives({ ...place, candidates: equal, tastes }))).toEqual(['c', 'b', 'a'])
+    for (let seed = 0; seed < 20; seed++) {
+      const made = trackIds(make({ seed, candidates: equal.map((c) => ({ ...c, bpm: 126 })), duration: 20, tastes }))
+      expect(made.slice(0, 3)).toEqual(['c', 'b', 'a'])
+    }
+  })
+
+  it('gives 15 points to the song and 6 to its artist, capped at 20 together', () => {
+    const tastes = tastesOf([vote('one', 1, ['x']), vote('two', 1, ['x']), vote('three', -1, ['y'])])
+
+    expect(tastes.songs).toEqual(new Map([['one', 15], ['two', 15], ['three', -15]]))
+    expect(tastes.artists).toEqual(new Map([['x', 6], ['y', -6]]))
+    // The other song of a liked artist goes first, whatever the order of the ids.
+    const candidates = [song('a', { bpm: 124 }), song('z', { bpm: 124, artistIds: ['x'] })]
+    expect(ids(rankAlternatives({ ...place, candidates, tastes }))).toEqual(['z', 'a'])
+    // 21 points of liking count as 20: 30 of popularity apart (3 points of score) decide.
+    const capped = [
+      song('one', { bpm: 124, artistIds: ['x'], popularity: 20 }),
+      song('other', { bpm: 124, popularity: 20 }),
+    ]
+    const rank = (bpm: number) =>
+      ids(rankAlternatives({ ...place, candidates: [capped[0]!, { ...capped[1]!, bpm }], tastes }))
+    // 2.6 % away from the position is 26 points, and 2 % is about 20.
+    expect(rank(124 * 1.021)[0]).toBe('one')
+    expect(rank(124)[0]).toBe('one')
+  })
+
+  it('never excludes a disliked song', () => {
+    const only = [song('a', { bpm: 124 })]
+    const tastes = tastesOf([vote('a', -1)])
+
+    expect(ids(rankAlternatives({ ...place, candidates: only, tastes }))).toEqual(['a'])
+    expect(trackIds(make({ candidates: [song('a')], duration: 20, tastes }))).toEqual(['a'])
+  })
+
+  it.each([
+    ['key', { bpm: 123, key: 7, mode: 1 }],
+    ['BPM', { bpm: 122 }],
+  ])('never lets a liking beat a %s clash', (_, clash) => {
+    const previous = { artistIds: ['neighbour'], bpm: 126, camelot: '8A' }
+    // The clean one is disliked and far in everything else; the clashing one, liked and exact.
+    const candidates = [song('clean', { bpm: 126.5, popularity: 100, energy: 1 }), song('clash', clash)]
+    const tastes = tastesOf([vote('clean', -1), vote('clash', 1)])
+    const at123 = { ...phase, bpmFrom: 123, bpmTo: 123 }
+
+    expect(ids(rankAlternatives({ ...place, phase: at123, candidates, previous, tastes }))).toEqual(['clean', 'clash'])
+    const start = { id: 's', titleKey: 's', isrc: null, ...previous }
+    for (let seed = 0; seed < 20; seed++) {
+      const made = make({ seed, candidates, slots: [[start, null]], phases: [{ key: 'warm' }], tastes })
+      expect(trackIds(made)).toEqual(['s', 'clean'])
+    }
+  })
+
+  it('changes nothing without votes, nor for songs and artists nobody voted', () => {
+    for (const seed of [1, 2, 3]) {
+      expect(make({ seed, tastes: tastesOf([]) })).toEqual(make({ seed }))
+      expect(make({ seed, tastes: tastesOf([vote('elsewhere', 1)]) })).toEqual(make({ seed }))
+    }
   })
 })

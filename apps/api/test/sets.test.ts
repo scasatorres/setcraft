@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { alternativesSchema, banListSchema, correctionListSchema, setDetailSchema, setListSchema, type SetDetail } from '@setcraft/shared'
+import { alternativesSchema, banListSchema, correctionListSchema, setDetailSchema, setListSchema, voteListSchema, type SetDetail } from '@setcraft/shared'
 import type { Express } from 'express'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1130,6 +1130,133 @@ describe('bans', () => {
     } else await call('/api/me', { method: 'DELETE', cookie: friend })
 
     expect(await count('bans')).toBe(0)
+  })
+})
+
+describe('votes', () => {
+  const put = (cookie: string, track: string, value: unknown) =>
+    call(`/api/votes/${track}`, { method: 'PUT', cookie, json: { value } })
+  const remove = (cookie: string, track: string) => call(`/api/votes/${track}`, { method: 'DELETE', cookie })
+  const listed = async (cookie: string) => voteListSchema.parse((await call('/api/votes', { cookie })).body).votes
+  const idOf = (url: string) => url.split('/').at(-1)!
+  const made = async (cookie: string, over: object = {}) => {
+    const { id } = (await create(cookie, over)).body
+    return { id: id as string, set: await read(cookie, id) }
+  }
+
+  it('sets, changes and removes a vote, shown in every set without editing any', async () => {
+    const cookie = await signIn()
+    const { id, set } = await made(cookie)
+    const other = await made(cookie, { allowRepeated: true })
+    const [entry] = tracksOf(set)
+    const track = idOf(entry!.url)
+    expect(entry!.vote).toBeNull()
+
+    expect((await put(cookie, track, 1)).status).toBe(204)
+    expect((await put(cookie, track, -1)).status).toBe(204)
+
+    // Only the vote changes: same revision, same songs, in the same order.
+    const marked = (of: SetDetail) => ({
+      ...of,
+      phases: of.phases.map((phase) => ({
+        ...phase,
+        entries: phase.entries.map((e) => (e.type === 'track' && e.url === entry!.url ? { ...e, vote: -1 } : e)),
+      })),
+    })
+    expect(await read(cookie, id)).toEqual(marked(set))
+    expect(await read(cookie, other.id)).toEqual(marked(other.set))
+    expect(await listed(cookie)).toEqual([
+      { trackId: track, value: -1, title: entry!.title, artists: entry!.artists, restorable: true },
+    ])
+
+    expect((await remove(cookie, track)).status).toBe(204)
+    expect(await listed(cookie)).toEqual([])
+    expect((await remove(cookie, track)).status).toBe(404)
+    expect(await read(cookie, id)).toEqual(set)
+  })
+
+  it('keeps a vote of a song no set has, without a way to cast it again', async () => {
+    const cookie = await signIn()
+    const { set } = await made(cookie)
+    const track = idOf(tracksOf(set)[0]!.url)
+    await put(cookie, track, 1)
+
+    await pool.query('delete from sets')
+
+    expect(await listed(cookie)).toMatchObject([{ trackId: track, restorable: false }])
+    expect((await put(cookie, track, -1)).status).toBe(404)
+  })
+
+  it("keeps one person's votes from another, and takes only songs of one's sets", async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const mine = await made(owner)
+    const track = idOf(tracksOf(mine.set)[0]!.url)
+
+    expect((await put(friend, track, 1)).status).toBe(404)
+    expect((await put('', track, 1)).status).toBe(401)
+    expect((await call('/api/votes')).status).toBe(401)
+    expect((await put(owner, 'z'.repeat(22), 1)).status).toBe(404)
+    expect((await put(owner, track, 2)).status).toBe(400)
+    expect((await put(owner, track, 1)).status).toBe(204)
+
+    expect(await listed(friend)).toEqual([])
+    expect((await remove(friend, track)).status).toBe(404)
+    // The same song in the friend's own set carries no vote.
+    const theirs = await made(friend)
+    expect(tracksOf(theirs.set).map((t) => t.vote)).toEqual(tracksOf(theirs.set).map(() => null))
+    expect(await listed(owner)).toHaveLength(1)
+  })
+
+  it('weighs on the sets made, made again and on the alternatives', async () => {
+    const cookie = await signIn()
+    const { id, set } = await made(cookie)
+    const [first] = tracksOf(set)
+    const path = `/api/sets/${id}/entries/${first!.id}/alternatives`
+    const offered = async () => {
+      const { body } = await call(path, { method: 'POST', cookie, json: { revision: 0, page: 0 } })
+      return alternativesSchema.parse(body).alternatives.map((a) => idOf(a.url))
+    }
+    const before = await offered()
+    await put(cookie, idOf(first!.url), -1)
+    // The last one offered, once liked, goes first: it is as near as the others.
+    for (const track of before.slice(0, -1)) {
+      await pool.query(
+        `insert into track_votes (user_id, track_id, value, name, artists, artist_ids)
+         select id, $1, -1, 'x', '{}', '{}' from users`,
+        [track],
+      )
+    }
+    await pool.query(
+      `insert into track_votes (user_id, track_id, value, name, artists, artist_ids)
+       select id, $1, 1, 'x', '{}', '{}' from users`,
+      [before.at(-1)],
+    )
+    expect((await offered())[0]).toBe(before.at(-1))
+
+    // Every song of the set disliked, and one not in it liked: both ways of making take it in.
+    await pool.query('delete from track_votes; delete from sets')
+    const again = await made(cookie)
+    const inIt = tracksOf(again.set).map((t) => idOf(t.url))
+    for (const track of inIt) await put(cookie, track, -1)
+    const regenerated = await call(`/api/sets/${again.id}/regenerate`, { method: 'POST', cookie, json: { revision: 0 } })
+    expect(regenerated.status).toBe(200)
+    const after = tracksOf(setDetailSchema.parse(regenerated.body))
+    expect(after.filter((t) => inIt.includes(idOf(t.url)))).toEqual([])
+    const fresh = await made(cookie, { allowRepeated: true })
+    expect(tracksOf(fresh.set).filter((t) => t.vote === -1).length).toBeLessThan(inIt.length / 2)
+  })
+
+  it('goes away when the person deletes their data', async () => {
+    const owner = await signIn()
+    const friend = await member(owner, 'friend')
+    const { set } = await made(friend)
+    await put(friend, idOf(tracksOf(set)[0]!.url), 1)
+    expect(await count('track_votes')).toBe(1)
+
+    await call('/api/me', { method: 'DELETE', cookie: friend })
+
+    expect(await count('track_votes')).toBe(0)
   })
 })
 

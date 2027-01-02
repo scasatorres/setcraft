@@ -189,6 +189,39 @@ export function banned({ songs: list, artistIds }: Bans) {
   return (song: SongRef) => taken.has(song) || song.artistIds.some((id) => ids.has(id))
 }
 
+/**
+ * How much this user likes songs and artists, in points of score by their Spotify ID:
+ * positive for what is liked. A weaker signal than a vote only needs fewer points.
+ */
+export interface Tastes {
+  songs: Map<string, number>
+  artists: Map<string, number>
+}
+
+const noTastes: Tastes = { songs: new Map(), artists: new Map() }
+
+/** What a vote is worth to its song and to its artists, and the most of an artist and of both. */
+const VOTE = { song: 15, artist: 6 }
+const ARTIST_CAP = 6
+const TASTE_CAP = 20
+
+const clamp = (value: number, cap: number) => Math.max(-cap, Math.min(cap, value))
+
+export function tastesOf(votes: { trackId: string; artistIds: string[]; value: 1 | -1 }[]): Tastes {
+  const songs = new Map(votes.map(({ trackId, value }) => [trackId, value * VOTE.song]))
+  const net = new Map<string, number>()
+  for (const { artistIds, value } of votes) {
+    for (const id of artistIds) net.set(id, (net.get(id) ?? 0) + value)
+  }
+  return { songs, artists: new Map([...net].map(([id, sum]) => [id, Math.sign(sum) * VOTE.artist])) }
+}
+
+/** The points of a track: what it takes off its score, where lower is better. */
+function liking({ songs, artists }: Tastes, track: Pick<Candidate, 'id' | 'artistIds'>) {
+  const ofArtists = track.artistIds.reduce((sum, id) => sum + (artists.get(id) ?? 0), 0)
+  return clamp((songs.get(track.id) ?? 0) + clamp(ofArtists, ARTIST_CAP), TASTE_CAP)
+}
+
 /** The candidates in a fixed order, with their scales from 0 to 100. */
 function ranked(candidates: Candidate[]) {
   const sorted = [...candidates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -244,6 +277,7 @@ export interface AlternativesInput {
   candidates: Candidate[]
   /** Songs that cannot be proposed: the one of the position among them. */
   used: SongRef[]
+  tastes?: Tastes
 }
 
 /**
@@ -251,7 +285,7 @@ export interface AlternativesInput {
  * artist with a neighbour or jumps more than 6 % from one, or from what the position looks for.
  */
 export function rankAlternatives(input: AlternativesInput) {
-  const { profile, phase, previous, next, others } = input
+  const { profile, phase, previous, next, others, tastes = noTastes } = input
   const { target, energy } = aim(profile, phase, input.index, input.positions)
   const taken = songs(input.used)
   const fitting = ranked(input.candidates).flatMap((c) => {
@@ -271,7 +305,11 @@ export function rankAlternatives(input: AlternativesInput) {
     const rank = [
       Math.max(0, ...repeats.map((n) => n + 1 - ARTIST_PER_HOUR)),
       Number(above(((bpm - target) / target) * 100, WINDOW)),
-      warnings.length * 100 +
+      // With tastes, warnings are compared first: no liking makes up for a clash. Without them
+      // the score alone decides, as the points of its warnings say.
+      tastes.songs.size ? warnings.length : 0,
+      warnings.length * 100 -
+        liking(tastes, c) +
         (Math.abs(bpm - target) / target) * 1000 +
         Math.abs(c.popularity - phase.popularity) / 10 +
         Math.abs(c.energy - energy) / 10 +
@@ -501,10 +539,11 @@ export interface EngineInput {
   slots?: (FixedTrack | null)[][]
   /** Songs proposed only where there is nothing else. */
   avoid?: SongRef[]
+  tastes?: Tastes
 }
 
 export function generateSet(input: EngineInput): ProposedPhase[] {
-  const { profile, duration, bpm, trackMinutes = SET_LIMITS.trackMinutes.default } = input
+  const { profile, duration, bpm, trackMinutes = SET_LIMITS.trackMinutes.default, tastes = noTastes } = input
   const asked = resolvePhases(profile, bpm, input)
   const shares = asked.map((phase) => phase.share)
   const positions =
@@ -550,17 +589,24 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
       )
     }
 
-    function choose(list: Pooled[], score: (c: Pooled) => number) {
-      let best: Pooled | undefined
-      let bestRank: number[] = [Infinity]
-      for (const c of list) {
-        const rank = [excess(c), Number(avoided.has(c)), score(c) + next() * 8]
-        if (before(rank, bestRank)) {
-          best = c
-          bestRank = rank
+    function choose(list: Pooled[], score: (c: Pooled) => number, clashes: (c: Pooled) => number = () => 0) {
+      const scored = list.map((c) => ({ c, rank: [excess(c), Number(avoided.has(c))], score: score(c) + next() * 8 }))
+      const first = (rank: (item: (typeof scored)[number]) => number[]) => {
+        let best: (typeof scored)[number] | undefined
+        let bestRank: number[] = [Infinity]
+        for (const item of scored) {
+          const of = rank(item)
+          if (before(of, bestRank)) {
+            best = item
+            bestRank = of
+          }
         }
+        return best?.c
       }
-      return best
+      // What would be chosen with no tastes: they may change the song, never add a clash to it.
+      const plain = first((item) => [...item.rank, item.score + liking(tastes, item.c)])
+      const most = plain ? clashes(plain) : 0
+      return first((item) => [...item.rank, Number(clashes(item.c) > most), item.score])
     }
 
     const result: ProposedPhase[] = phases.map((phase) => {
@@ -580,7 +626,8 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         const mood = (c: Pooled) =>
           Math.abs(c.popularity - phase.popularity) / 10 +
           Math.abs(c.energy - energy) / 10 +
-          c.artistIds.reduce((sum, id) => sum + (perArtist.get(id) ?? 0) * 5, 0)
+          c.artistIds.reduce((sum, id) => sum + (perArtist.get(id) ?? 0) * 5, 0) -
+          liking(tastes, c)
         const follows = (c: Pooled) =>
           (!previous || !sharesArtist(previous, c)) && (!ahead || !sharesArtist(ahead, c))
 
@@ -593,13 +640,13 @@ export function generateSet(input: EngineInput): ProposedPhase[] {
         const reachable = apart.filter(
           (c) => !jumps(lastBpm, c.bpm) && !jumps(c.bpm, ahead?.bpm ?? null),
         )
+        const clashes = (c: Pooled) =>
+          Number(!!adjacent && transition(adjacent, c).warnings.length > 0) +
+          Number(!!ahead && transition(c, ahead).warnings.length > 0)
         let chosen = choose(
           reachable,
-          (c) =>
-            (Math.abs(c.bpm! - target) / target) * 1000 +
-            mood(c) +
-            (adjacent && transition(adjacent, c).warnings.length ? 100 : 0) +
-            (ahead && transition(c, ahead).warnings.length ? 100 : 0),
+          (c) => (Math.abs(c.bpm! - target) / target) * 1000 + mood(c) + clashes(c) * 100,
+          clashes,
         )
         if (!chosen && unknown < unknownLimit) {
           chosen = choose(

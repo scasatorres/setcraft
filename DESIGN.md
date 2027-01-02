@@ -280,13 +280,14 @@ Marcas: «Fijada» rellena, «Imprescindible» y «Corregido por ti» con borde,
 
 ### Detalle y ficha
 - **Orden de arriba abajo** (escritorio y móvil), cada grupo separado 16px (8px por debajo de 736px de alto), con 16 a 20px de aire interior:
-  1. **Primera línea (escritorio):** «Fase, N de M» en `--muted` y, a la derecha y **en la misma línea**, «Más acciones» (tres puntos) y el **aspa** en la esquina. En móvil no hay esta línea: los tres puntos van junto al título y el aspa está en la cabecera de la fase.
+  1. **Primera línea (escritorio):** «Fase, N de M» en `--muted` y, a la derecha y **en la misma línea**, «Más acciones» (tres puntos) y el **aspa** en la esquina. En móvil no hay esta línea: los tres puntos van junto al título y el aspa está en la cabecera de la fase. En escritorio con menos de 52rem de alto, «Fase, N de M» solo se lee y los dos botones van junto al título (20px), para que la ficha quepa.
   2. Quién: título (24 a 28px; 20px en móvil), artista (15px) y sus etiquetas.
+  Entre «Quién» y las cifras va el **voto**: «Me gusta» y «No me gusta» a partes iguales, con icono y texto, `aria-pressed` (pulsado, `--solid` e icono relleno; volver a pulsar lo quita) y una línea de ayuda (12px `--muted`) que en escritorio con menos de 52rem de alto solo se lee, igual que la ayuda de «Fijar». En escritorio, por debajo de 54rem de alto, los grupos se separan 8px. En la fila queda una marca con borde (pulgar relleno y texto para lector). Votar no recalcula nada.
   3. Cifras: BPM, Tonalidad y Energía en tres columnas iguales, rótulo encima, separadas por una raya `--hair`.
   4. Entrada: nota con «Desde «anterior»» y lo que pasa. Siempre está, para que la ficha no cambie de alto.
   5. Acciones, tras una raya y sobre la misma superficie que el resto (sin banda ni fondo propio, sin quedarse pegadas), con botones de 15px en los dos tamaños: «Fijar» con su ayuda a la izquierda (en una imprescindible, en su lugar, «No cambia al regenerar» con un visto, que no es un control), «Alternativas» y «Abrir en Spotify». En móvil, la ficha de una imprescindible separa sus grupos 12px.
 - **No hay papelera en la ficha:** «Quitar de la sesión» vive en los tres puntos, con «Vetar canción o artista», tras una raya, las dos en `danger`. Así el aspa nunca tiene al lado algo que borre. El **hueco** no tiene tres puntos: lleva el botón «Quitar el hueco» (`danger`, con papelera) al pie, junto a «Cambiar ajustes».
-- **Ayuda de «Fijar»:** «No cambia al regenerar», 12px `--muted`, bajo el interruptor y unida a él con `aria-describedby`. La ficha no hace scroll por ella (a 1024x700, 1280x640 y en móvil).
+- **Ayuda de «Fijar»:** «No cambia al regenerar», 12px `--muted`, bajo el interruptor y unida a él con `aria-describedby` (en escritorio con menos de 52rem de alto solo se lee). La ficha no hace scroll por ella (a 1024x700, 1280x640 y en móvil).
 - **Fijar no recarga nada:** cambian el interruptor y la etiqueta de esa canción (ficha y fila). Sin volver a montar la ficha ni la lista, sin animación de entrada y conservando scroll y foco; igual al desfijar. En Vue: estado reactivo por canción, sin `key` que dependa de `pinned`.
 - **Superficies iguales en móvil y escritorio:** la ficha no tiene fondo propio distinto del panel o tarjeta donde va; todas las aspas son el botón redondo con borde (también en la cabecera de la fase en móvil y en las hojas de «Crear»).
 - **Sin flechas de anterior y siguiente**: se cambia pulsando otra canción de la lista o su barra; con el foco en la ficha, las flechas del teclado también.
@@ -408,7 +409,7 @@ Píldora de 44px, borde `--line`, texto de 16px, etiqueta siempre visible. Error
 Para listas cortas de valores (posición, tonalidad). `appearance: none`, 48px de margen derecho y flecha propia de 8px a 20px del borde (`.sel::after`, sin eventos, en `--ink`). La flecha nativa quedaba pegada a la curva de la píldora. La lista desplegada sigue siendo la del sistema.
 
 ### Pantallas de cuenta y acceso
-Acceso, Mis sesiones, Cuenta, Invitaciones y Estado: columna de 28rem (Mis sesiones, rejilla de 2 desde 48rem), tarjetas de cristal, un solo botón `solid`, tira de fases como identidad en acceso, lista y vacío. Plazas: lleno, rayado y vacío. Estados de invitación y de servicio con forma y texto. Cuenta: Idioma, Apariencia, Canciones y artistas vetados (con «Quitar veto»), Este dispositivo y Tus datos.
+Acceso, Mis sesiones, Cuenta, Invitaciones y Estado: columna de 28rem (Mis sesiones, rejilla de 2 desde 48rem), tarjetas de cristal, un solo botón `solid`, tira de fases como identidad en acceso, lista y vacío. Plazas: lleno, rayado y vacío. Estados de invitación y de servicio con forma y texto. Cuenta: Idioma, Apariencia, Tus votos (tres a la vista y «Ver N más»; «Quitar voto» con «Deshacer» mientras la canción siga en alguna sesión), Canciones y artistas vetados (con «Quitar veto»), Este dispositivo y Tus datos.
 
 ### Fila del nombre y acciones
 Bajo el header, una raya de 1px `--line` y la fila sobre el fondo, sin banda ni tarjeta. Nombre y resumen a la izquierda (una línea cada uno, recortados con puntos suspensivos).
@@ -446,7 +447,7 @@ Crea o sustituye una lista en la cuenta de la persona: **no comparte nada**. Sin
 
 «Abrir lista en Spotify» queda disponible después de exportar; no depende de la notificación.
 
-**Marca de Spotify** (`SpotifyLogo`): el logotipo completo oficial (`src/assets/spotify/`, sin tocar los archivos), negro en claro y blanco en oscuro, de 72px de ancho (mínimo de sus normas: 70) y con al menos media altura de aire (`gap-3`). Sin redibujar, recolorear, deformar ni girar; nunca dentro de una frase, un botón, una fila ni sobre una imagen. **Uno por bloque:** pie y ficha de la sesión, buscadores de artistas y de imprescindibles, «Alternativas», los tres puntos si llevan algo de Spotify, los diálogos de exportar, actualizar, «Más acciones», «Mover a otra fase», vetar, corregir y «ver todo» del análisis, y las listas de vetos y correcciones de Cuenta.
+**Marca de Spotify** (`SpotifyLogo`): el logotipo completo oficial (`src/assets/spotify/`, sin tocar los archivos), negro en claro y blanco en oscuro, de 72px de ancho (mínimo de sus normas: 70) y con al menos media altura de aire (`gap-3`). Sin redibujar, recolorear, deformar ni girar; nunca dentro de una frase, un botón, una fila ni sobre una imagen. **Uno por bloque:** pie y ficha de la sesión, buscadores de artistas y de imprescindibles, «Alternativas», los tres puntos si llevan algo de Spotify, los diálogos de exportar, actualizar, «Más acciones», «Mover a otra fase», vetar, corregir y «ver todo» del análisis, y las listas de votos, vetos y correcciones de Cuenta.
 
 ## Patrones
 

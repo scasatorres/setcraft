@@ -65,7 +65,7 @@ describe('account lists while loading', () => {
 
     const loading = view.findAll('[role="status"]').filter((node) => node.find('[data-skeleton]').exists())
 
-    expect(loading.map((node) => node.text())).toEqual(['Cargando tus vetos…', 'Cargando tus correcciones'])
+    expect(loading.map((node) => node.text())).toEqual(['Cargando tus votos…', 'Cargando tus vetos…', 'Cargando tus correcciones'])
     view.unmount()
   })
 })
