@@ -75,6 +75,8 @@ async function shot(page: Page, name: string) {
 }
 
 test('1, 5, 8: from an empty list to a set that stays after reloading, then in English', async ({ page }) => {
+  // A whole journey: on a phone it takes over the default 30 s.
+  test.slow()
   const problems: string[] = []
   page.on('pageerror', (error) => problems.push(error.message))
   await signIn(page.request)

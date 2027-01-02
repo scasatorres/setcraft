@@ -30,6 +30,7 @@ const track = (position: number, over: Partial<Track> = {}): SetEntry => ({
   camelot: '8A',
   energy: 0.5,
   url: 'https://open.spotify.com/track/x',
+  vote: null,
   correction: null,
   transition: null,
   ...over,

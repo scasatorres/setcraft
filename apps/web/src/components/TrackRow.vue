@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
 import { useToastsStore } from '../stores/toasts'
 import { useTransitionText } from '../useTransitionText'
+import VoteIcon from './VoteIcon.vue'
 
 /** A track as a card with two controls: the one that opens it and the handle that moves it. */
 const props = defineProps<{
@@ -85,6 +86,10 @@ function onEscape(event: KeyboardEvent) {
             :class="open ? 'bg-on-solid text-solid' : 'bg-solid text-on-solid'"
           >{{ t('set.edit.pinned') }}</span>
           <span v-if="entry.correction" class="rounded-full border border-line px-1.5 font-strong">{{ t('set.correct.mark') }}</span>
+          <span v-if="entry.vote" data-vote-mark class="inline-flex items-center rounded-full border border-line px-1.5 py-0.5">
+            <VoteIcon :value="entry.vote" filled class="size-3" />
+            <span class="sr-only">{{ t(entry.vote > 0 ? 'set.vote.likedMark' : 'set.vote.dislikedMark') }}</span>
+          </span>
         </span>
       </span>
       <span :id="`${id}-change`" class="justify-self-end text-12 leading-tight tabular-nums">

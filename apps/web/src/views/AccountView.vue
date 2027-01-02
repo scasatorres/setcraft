@@ -11,6 +11,7 @@ import { useSessionStore } from '../stores/session'
 import { useToastsStore } from '../stores/toasts'
 import { useLanguage } from '../useLanguage'
 import SegmentedControl from '../components/SegmentedControl.vue'
+import VoteList from '../components/VoteList.vue'
 
 const { t } = useI18n()
 const { locale, choose } = useLanguage()
@@ -67,6 +68,8 @@ async function deleteData() {
     </section>
 
     <AppearanceCard />
+
+    <VoteList />
 
     <BanList />
 

@@ -776,6 +776,7 @@ onMounted(async () => {
                     v-bind="placed(entry.id)"
                     :editing="editing || grabbed"
                     @pin="pin(entry.id, $event)"
+                    @vote="editor.vote(entry, $event)"
                     @alternatives="askAlternatives(entry, placed(entry.id).phase)"
                     @menu="openMenu(entry.id)"
                     @close="closeDetail"

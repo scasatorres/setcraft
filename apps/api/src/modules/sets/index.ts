@@ -3,6 +3,7 @@ export { referenceArtists } from './artists'
 export { artistsRouter, type ArtistsDependencies } from './artists-router'
 export { tracksRouter, type TracksDependencies } from './tracks-router'
 export { bansRouter, type BansDependencies } from './bans'
+export { votesRouter, type VotesDependencies } from './votes'
 export { correctionsRouter, type CorrectionsDependencies } from './corrections'
 export {
   banned,
@@ -15,6 +16,7 @@ export {
   placeMustHaves,
   rankAlternatives,
   remainingMinutes,
+  tastesOf,
   transition,
   uncorrected,
   type AlternativesInput,
@@ -27,5 +29,6 @@ export {
   type PlaceInSetInput,
   type SetPlace,
   type ProposedEntry,
+  type Tastes,
 } from './engine'
 export { setsRouter, type SetsDependencies } from './router'

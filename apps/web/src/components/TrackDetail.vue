@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PhaseKey, SetEntry } from '@setcraft/shared'
+import type { PhaseKey, SetEntry, VoteValue } from '@setcraft/shared'
 import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TrackEntry } from '../entries'
@@ -7,6 +7,7 @@ import { useToastsStore } from '../stores/toasts'
 import { useTransitionText } from '../useTransitionText'
 import SpotifyLogo from './SpotifyLogo.vue'
 import SwitchControl from './SwitchControl.vue'
+import VoteIcon from './VoteIcon.vue'
 
 /** An opened track: what it is, where it comes from and what can be done with it. */
 const props = defineProps<{
@@ -26,6 +27,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   pin: [pinned: boolean]
+  /** `null` takes the vote back. */
+  vote: [value: VoteValue | null]
   alternatives: []
   menu: []
   close: []
@@ -59,6 +62,14 @@ const stats = computed(() => {
   ]
 })
 
+const votes = [
+  { value: 1, label: 'set.vote.like' },
+  { value: -1, label: 'set.vote.dislike' },
+] as const
+const voteHelp = computed(() =>
+  t(props.entry.vote === 1 ? 'set.vote.liked' : props.entry.vote === -1 ? 'set.vote.disliked' : 'set.vote.none'),
+)
+
 const from = computed(() => {
   const { previous, entry } = props
   if (!previous) return { head: t('set.detail.entry'), text: t('set.detail.first') }
@@ -90,15 +101,57 @@ function onKey(event: KeyboardEvent) {
     ref="root"
     :data-detail="preview ? undefined : entry.id"
     :aria-label="t('set.detail.of', { title: entry.title })"
-    :class="[card && entry.mustHave ? 'gap-3!' : 'gap-4!', '[@media(height<46rem)]:gap-2!']"
+    :class="[card && entry.mustHave ? 'gap-3!' : 'gap-4!', '[@media(height<46rem)]:gap-2!', '[@media(width>=64rem)_and_(height<54rem)]:gap-2!']"
     @keydown="onKey"
   >
-    <div v-if="!card" class="flex items-center justify-between gap-2">
-      <p class="min-w-0 text-12 font-strong leading-tight text-muted">
-        {{ t('set.detail.position', { phase: t(`phases.${phase}`), n: position, total }) }}
-      </p>
-      <div class="flex shrink-0 gap-2">
+    <!-- On a low desktop window the position is only read and the buttons go next to the title. -->
+    <div class="contents [@media(width>=64rem)_and_(height<52rem)]:flex [@media(width>=64rem)_and_(height<52rem)]:flex-row-reverse [@media(width>=64rem)_and_(height<52rem)]:items-start [@media(width>=64rem)_and_(height<52rem)]:gap-2">
+      <div v-if="!card" class="flex items-center justify-between gap-2">
+        <p class="min-w-0 text-12 font-strong leading-tight text-muted [@media(width>=64rem)_and_(height<52rem)]:sr-only">
+          {{ t('set.detail.position', { phase: t(`phases.${phase}`), n: position, total }) }}
+        </p>
+        <div class="flex shrink-0 gap-2">
+          <button
+            type="button"
+            data-action="more"
+            class="btn btn-line w-11 px-0"
+            :aria-label="t('set.edit.more', { title: entry.title })"
+            :data-tip="t('tips.more')"
+            aria-haspopup="dialog"
+            :aria-disabled="editing"
+            @click="emit('menu')"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+              <path d="M5 12h.01M12 12h.01M19 12h.01" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            data-action="close"
+            class="btn btn-line w-11 px-0"
+            :aria-label="t('set.detail.close')"
+            :data-tip="t('set.detail.closeTip')"
+            @click="emit('close')"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-start gap-2 [@media(width>=64rem)_and_(height<52rem)]:min-w-0 [@media(width>=64rem)_and_(height<52rem)]:flex-1">
+        <div class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+          <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24 [@media(width>=64rem)_and_(height<52rem)]:text-20">{{ entry.title }}</h2>
+          <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{{ entry.artists.join(', ') }}</span>
+            <span v-if="entry.mustHave" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.mustHave.badge') }}</span>
+            <span v-if="entry.pinned && !entry.mustHave" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
+            <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
+          </p>
+        </div>
         <button
+          v-if="card"
           type="button"
           data-action="more"
           class="btn btn-line w-11 px-0"
@@ -112,52 +165,34 @@ function onKey(event: KeyboardEvent) {
             <path d="M5 12h.01M12 12h.01M19 12h.01" />
           </svg>
         </button>
-        <button
-          type="button"
-          data-action="close"
-          class="btn btn-line w-11 px-0"
-          :aria-label="t('set.detail.close')"
-          :data-tip="t('set.detail.closeTip')"
-          @click="emit('close')"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
       </div>
     </div>
 
-    <div class="flex items-start gap-2">
-      <div class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
-        <h2 ref="heading" tabindex="-1" class="text-20 font-strong leading-tight tracking-title lg:text-24">{{ entry.title }}</h2>
-        <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>{{ entry.artists.join(', ') }}</span>
-          <span v-if="entry.mustHave" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.mustHave.badge') }}</span>
-          <span v-if="entry.pinned && !entry.mustHave" class="rounded-full bg-solid px-2 text-12 font-strong text-on-solid">{{ t('set.edit.pinned') }}</span>
-          <span v-if="entry.correction" class="rounded-full border border-line px-2 text-12 font-strong">{{ t('set.correct.mark') }}</span>
-        </p>
+    <div data-votes role="group" :aria-label="t('set.vote.label')" class="flex flex-col gap-1.5">
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          v-for="vote in votes"
+          :key="vote.value"
+          type="button"
+          :data-action="vote.value > 0 ? 'like' : 'dislike'"
+          class="btn min-w-0 px-2"
+          :class="entry.vote === vote.value ? 'btn-primary' : 'btn-line'"
+          :aria-pressed="entry.vote === vote.value"
+          :aria-disabled="editing"
+          @click="emit('vote', entry.vote === vote.value ? null : vote.value)"
+        >
+          <VoteIcon :value="vote.value" :filled="entry.vote === vote.value" class="size-5 shrink-0" />
+          {{ t(vote.label) }}
+        </button>
       </div>
-      <button
-        v-if="card"
-        type="button"
-        data-action="more"
-        class="btn btn-line w-11 px-0"
-        :aria-label="t('set.edit.more', { title: entry.title })"
-        :data-tip="t('tips.more')"
-        aria-haspopup="dialog"
-        :aria-disabled="editing"
-        @click="emit('menu')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-          <path d="M5 12h.01M12 12h.01M19 12h.01" />
-        </svg>
-      </button>
+      <!-- On a low desktop window it is only read: the panel does not scroll. -->
+      <p aria-live="polite" class="text-12 leading-tight text-muted [@media(width>=64rem)_and_(height<52rem)]:sr-only">{{ voteHelp }}</p>
     </div>
 
     <dl class="grid grid-cols-3">
       <div v-for="stat in stats" :key="stat.name" class="flex min-w-0 flex-col gap-0.5 border-hair not-first:border-l not-first:pl-3">
         <dt class="text-12 leading-tight text-muted">{{ stat.name }}</dt>
-        <dd class="text-24 font-heavy leading-tight tracking-display tabular-nums">
+        <dd class="text-24 font-heavy leading-tight tracking-display tabular-nums [@media(width>=64rem)_and_(height<52rem)]:text-20">
           <template v-if="stat.value !== null">{{ stat.value }}</template>
           <template v-else><span aria-hidden="true">?</span><span class="sr-only">{{ t('set.detail.unknown') }}</span></template>
         </dd>
@@ -185,7 +220,7 @@ function onKey(event: KeyboardEvent) {
     </p>
 
     <!-- On a low desktop window the link joins the row above, if it fits: the panel does not scroll. -->
-    <div class="flex flex-wrap items-start justify-between gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2">
+    <div class="flex flex-wrap items-start justify-between gap-2 border-t border-hair pt-4 [@media(height<46rem)]:pt-2 [@media(width>=64rem)_and_(height<52rem)]:pt-2">
       <!-- Nothing to switch: what was asked for never changes when made again. -->
       <p v-if="entry.mustHave" data-kept class="flex min-h-11 items-center gap-1 text-13 font-strong">
         <svg aria-hidden="true" viewBox="0 0 24 24" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -203,7 +238,7 @@ function onKey(event: KeyboardEvent) {
           :aria-disabled="editing"
           @update:model-value="emit('pin', $event)"
         />
-        <p :id="helpId" class="text-12 leading-tight text-muted">{{ t('set.detail.pinHelp') }}</p>
+        <p :id="helpId" class="text-12 leading-tight text-muted [@media(width>=64rem)_and_(height<52rem)]:sr-only">{{ t('set.detail.pinHelp') }}</p>
       </div>
       <button
         type="button"

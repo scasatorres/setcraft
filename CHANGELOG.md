@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Votar canciones: «Me gusta» y «No me gusta» en la ficha de canción, con una marca en su fila. Cambia lo que se propone al crear, regenerar y pedir alternativas (la canción votada y, menos, otras de su artista), sin excluir nada ni pasar por delante de un choque de BPM o tonalidad; no cambia la sesión abierta. «Cuenta» lista tus votos y deja quitarlos. Solo los ves tú y se borran con tus datos.
 - Si quitas el acceso de setcraft en Spotify, tu cuenta y tus datos se borran solos en un plazo de 5 días. Una tarea diaria renueva cada permiso para saberlo; no borra la cuenta del propietario, ni las de permisos caducados a los seis meses, ni nada si varias fallan a la vez y ninguna funciona. Volver a entrar a tiempo lo evita.
 - La tarea diaria borra también las canciones caducadas que nadie usa, aunque nadie abra la app.
 - Política de privacidad (`/privacidad`) y condiciones de uso (`/condiciones`), en español e inglés y sin necesidad de entrar. Junto a cada botón de entrar con Spotify se avisa de que continuar las acepta, y «Cuenta» las enlaza. El aviso de datos del acceso dice ahora qué permiso se pide y quién responde de tus datos.

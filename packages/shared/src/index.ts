@@ -151,6 +151,11 @@ export const TRACK_BPM = { min: 40, max: 250 } as const
 
 export const CAMELOT_KEYS = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat()
 
+/** 1: liked. -1: disliked. */
+export const voteValueSchema = z.union([z.literal(1), z.literal(-1)])
+
+export type VoteValue = z.infer<typeof voteValueSchema>
+
 const soundShape = { bpm: z.number().nullable(), camelot: z.string().nullable() }
 
 /** Splits `total` in proportion to the weights: whole parts first, then the largest remainders. */
@@ -365,6 +370,8 @@ export const setEntrySchema = z.discriminatedUnion('type', [
     /** From 0 to 1. */
     energy: z.number().nullable(),
     url: z.url(),
+    /** That of this user. */
+    vote: voteValueSchema.nullable().default(null),
     /**
      * What this user wrote over the data of the track, null where nothing, and what
      * there was before. `bpm` and `camelot` of the entry already have it applied.
@@ -568,3 +575,22 @@ export const banListSchema = z.object({
 })
 
 export type Ban = z.infer<typeof banListSchema>['bans'][number]
+
+/** Body of PUT /api/votes/:trackId, of a song of one of the sets of the user. */
+export const voteSchema = z.strictObject({ value: voteValueSchema })
+
+/** Body of GET /api/votes, the latest first. */
+export const voteListSchema = z.object({
+  votes: z.array(
+    z.object({
+      trackId: spotifyIdSchema,
+      value: voteValueSchema,
+      title: z.string(),
+      artists: z.array(z.string()),
+      /** Still in a set of the user: once removed, it can be voted again. */
+      restorable: z.boolean(),
+    }),
+  ),
+})
+
+export type TrackVote = z.infer<typeof voteListSchema>['votes'][number]

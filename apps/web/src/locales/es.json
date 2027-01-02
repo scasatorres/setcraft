@@ -135,20 +135,40 @@
     },
     "data": {
       "title": "Tus datos",
-      "text": "Desconecta Spotify y borra tus sesiones, vetos, correcciones, apariencia y accesos.",
+      "text": "Desconecta Spotify y borra tus sesiones, vetos, votos, correcciones, apariencia y accesos.",
       "open": "Desconectar y borrar mis datos",
       "failedTitle": "No se ha confirmado el borrado",
       "failedText": "Ha fallado la conexión. Comprueba si tus datos siguen ahí y vuelve a intentarlo."
     },
     "dialog": {
       "title": "¿Borrar todos tus datos?",
-      "text": "Se borran ahora tus sesiones, tus vetos, tus correcciones, tu apariencia y el permiso guardado de Spotify. No se puede deshacer.",
+      "text": "Se borran ahora tus sesiones, tus vetos, tus votos, tus correcciones, tu apariencia y el permiso guardado de Spotify. No se puede deshacer.",
       "kept": "Las listas que ya exportaste siguen en tu Spotify.",
       "deleting": "Borrando tus datos…",
       "understood": "Entiendo que no se puede deshacer",
       "confirm": "Borrar mis datos",
       "cancel": "Cancelar",
       "label": "El propietario conserva el apodo que te puso hasta que lo quite de su lista."
+    },
+    "votes": {
+      "title": "Tus votos",
+      "text": "Cambian lo que se propone en tus próximas sesiones. No excluyen nada: para eso están los vetos.",
+      "loading": "Cargando tus votos…",
+      "empty": "Todavía no has votado nada. Abre una canción de una sesión y pulsa «Me gusta» o «No me gusta».",
+      "remove": "Quitar voto",
+      "removeOf": "Quitar voto a {name}, de {artists}",
+      "removed": "Voto quitado: {name}",
+      "restored": "Voto recuperado: {name}",
+      "more": "Ver {n} más",
+      "error": {
+        "title": "No se han podido cargar tus votos",
+        "text": "Siguen guardados. Comprueba tu conexión y vuelve a intentarlo.",
+        "reload": "Volver a cargar"
+      },
+      "failed": {
+        "title": "No se ha confirmado el cambio",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
     },
     "bans": {
       "title": "Vetos",
@@ -772,6 +792,20 @@
         "text": "La sesión ha cambiado desde que se exportó. Actualiza la lista en Spotify."
       }
     },
+    "vote": {
+      "label": "Tu voto",
+      "like": "Me gusta",
+      "dislike": "No me gusta",
+      "none": "Cambia tus próximas sesiones, no esta.",
+      "liked": "Saldrá más en tus próximas sesiones.",
+      "disliked": "Saldrá menos, pero puede salir. No es un veto.",
+      "likedMark": "Te gusta",
+      "dislikedMark": "No te gusta",
+      "failed": {
+        "title": "No se ha guardado el voto",
+        "text": "Comprueba tu conexión y vuelve a intentarlo."
+      }
+    },
     "detail": {
       "open": "Ver la ficha de {title}",
       "of": "Ficha de {title}",
@@ -1002,7 +1036,7 @@
             "El permiso de Spotify (dos claves, guardadas cifradas), los permisos concedidos y sus fechas, incluida, si Spotify lo rechaza, desde cuándo.",
             "Tus accesos web: una huella del identificador de la cookie y su fecha de caducidad.",
             "Tus sesiones: nombre, ajustes, fases, canciones y artistas elegidos.",
-            "Tus artistas de referencia, vetos y correcciones de BPM y tonalidad.",
+            "Tus artistas de referencia, vetos, correcciones de BPM y tonalidad y votos («Me gusta» o «No me gusta», con el título y los artistas de la canción), que cambian lo que se te propone.",
             "De cada exportación, el identificador de la lista, las canciones escritas en ella, su estado y sus fechas.",
             "Tu invitación: el apodo que te puso quien te invitó, una huella del enlace y las fechas en que se creó, caduca, se usó, se anuló o Spotify rechazó tu cuenta.",
             "Para limitar abusos, contadores de intentos ligados a una huella de tu dirección IP o a tu usuario."
@@ -1012,7 +1046,7 @@
           "title": "Catálogo de canciones",
           "text": [
             "Aparte de tus datos hay un catálogo común a todas las personas, con identificadores de Spotify, ISRC, títulos, artistas, duración, BPM, tonalidad, energía y popularidad. No dice quién pidió cada canción.",
-            "Las canciones de más de 30 días que no usa ninguna sesión, veto ni corrección se borran con una tarea diaria y al usar la app; las que se usan se vuelven a pedir al abrirlas."
+            "Las canciones de más de 30 días que no usa ninguna sesión, veto, voto ni corrección se borran con una tarea diaria y al usar la app; las que se usan se vuelven a pedir al abrirlas."
           ]
         },
         {
@@ -1062,7 +1096,7 @@
         {
           "title": "Cómo borrar tus datos",
           "text": [
-            "En Cuenta, «Desconectar y borrar mis datos» borra al momento tu usuario, el permiso de Spotify, tus accesos, sesiones, artistas de referencia, vetos, correcciones y exportaciones.",
+            "En Cuenta, «Desconectar y borrar mis datos» borra al momento tu usuario, el permiso de Spotify, tus accesos, sesiones, artistas de referencia, vetos, votos, correcciones y exportaciones.",
             "No se borran: la invitación con tu apodo, hasta que el propietario la quite de su lista; el catálogo común; los contadores de intentos, hasta la siguiente limpieza; el idioma guardado en tu navegador; ni las listas que exportaste, que siguen en tu Spotify."
           ]
         },

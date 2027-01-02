@@ -236,7 +236,7 @@ test('the card: sizes, keyboard, focus, motion, languages, and nothing lost in t
   await page.emulateMedia({ colorScheme: 'light' })
   await signIn(page.request)
   await account(page)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Apariencia', 'Vetos', 'Tus correcciones', 'Este dispositivo', 'Tus datos', 'Privacidad y condiciones'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Apariencia', 'Tus votos', 'Vetos', 'Tus correcciones', 'Este dispositivo', 'Tus datos', 'Privacidad y condiciones'])
   await expect(page.getByRole('group', { name: 'Idioma' }).getByRole('radio')).toHaveCount(2)
   await expect(card(page).getByRole('radio')).toHaveCount(3)
   await expect(page.getByRole('banner').getByRole('radio')).toHaveCount(0)

@@ -2,7 +2,7 @@
 // expires after 30 days. One in use is fetched again; any other is deleted.
 import { and, eq, exists, inArray, isNotNull, isNull, lt, not, notExists, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { artists, bans, referenceArtists, sets, setTracks, trackArtists, trackOverrides, tracks } from '../../db/schema'
+import { artists, bans, referenceArtists, sets, setTracks, trackArtists, trackOverrides, tracks, trackVotes } from '../../db/schema'
 
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
 
@@ -21,7 +21,7 @@ const idle = or(isNull(tracks.triedAt), lt(tracks.triedAt, sql`now() - interval 
  */
 export function purge(db: NodePgDatabase) {
   return db.transaction(async (tx) => {
-    // A track banned or corrected is in use too: without it neither could be applied nor listed.
+    // A track banned, voted or corrected is in use too: it must still be there to apply and list.
     const old = and(
       expired,
       idle,
@@ -29,6 +29,7 @@ export function purge(db: NodePgDatabase) {
       notExists(
         tx.select({ id: bans.id }).from(bans).where(and(eq(bans.kind, 'track'), eq(bans.spotifyId, tracks.spotifyId))),
       ),
+      notExists(tx.select({ id: trackVotes.userId }).from(trackVotes).where(eq(trackVotes.trackId, tracks.spotifyId))),
       notExists(
         tx.select({ id: trackOverrides.userId }).from(trackOverrides).where(eq(trackOverrides.trackId, tracks.spotifyId)),
       ),

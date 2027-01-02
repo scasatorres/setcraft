@@ -19,7 +19,7 @@ import {
   type MusicService,
   type MusicTracks,
 } from './modules/identity'
-import { artistsRouter, bansRouter, correctionsRouter, setsRouter, tracksRouter } from './modules/sets'
+import { artistsRouter, bansRouter, correctionsRouter, setsRouter, tracksRouter, votesRouter } from './modules/sets'
 
 const safeMethods = ['GET', 'HEAD', 'OPTIONS']
 
@@ -73,6 +73,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
     app.use('/api/sets/:id/export', exportRouter({ db, requireUser: signedIn, playlists }))
     app.use('/api/sets', setsRouter({ db, catalog, requireUser: signedIn, generations: generationLimit(db) }))
     app.use('/api/bans', bansRouter({ db, catalog, requireUser: signedIn }))
+    app.use('/api/votes', votesRouter({ db, catalog, requireUser: signedIn }))
     app.use('/api/corrections', correctionsRouter({ db, catalog, requireUser: signedIn }))
     const { search, isrc } = trackSearch(db, auth, options.musicTracks)
     app.use(
@@ -98,7 +99,7 @@ export function createApp(pool: Pool, options: AppOptions = {}) {
       }),
     )
   } else {
-    app.use(['/api/sets', '/api/tracks', '/api/artists', '/api/bans', '/api/corrections'], (_request, response) => {
+    app.use(['/api/sets', '/api/tracks', '/api/artists', '/api/bans', '/api/votes', '/api/corrections'], (_request, response) => {
       response.status(503).json({ error: 'login_unavailable' })
     })
   }
